@@ -1,0 +1,31 @@
+name: 不具合
+description: 動かない・思ったのと違う動きをする
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        書ける所だけで大丈夫です。**ここは誰でも読めます。** 会社のデータ・名前・パスワードなどは書かないでください。
+  - type: textarea
+    id: what
+    attributes:
+      label: 何をしたら、どうなりましたか
+      description: エラーの文があれば、そのまま貼ってください
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: どうなると思いましたか
+  - type: textarea
+    id: script
+    attributes:
+      label: スクリプト
+      description: 同じことが起きる、短いもの
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: アプリの版
+      description: 「ヘルプ」→「バージョンとライセンス情報…」
+      placeholder: 0.1.0-beta.1

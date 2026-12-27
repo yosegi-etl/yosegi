@@ -1,0 +1,18 @@
+name: ほしい機能・感想
+description: あったらいいもの、迷った所、使ってみた感想
+body:
+  - type: markdown
+    attributes:
+      value: |
+        書ける所だけで大丈夫です。**ここは誰でも読めます。** 会社のデータ・名前・パスワードなどは書かないでください。
+  - type: textarea
+    id: idea
+    attributes:
+      label: ほしいもの・感じたこと
+      description: 「ここで迷った」の一言だけでもかまいません
+    validations:
+      required: true
+  - type: textarea
+    id: scene
+    attributes:
+      label: どんな作業で使いたいですか

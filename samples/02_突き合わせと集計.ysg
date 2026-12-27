@@ -1,0 +1,16 @@
+/* 見本 2: 顧客マスタから名前を引いて、顧客ごとに合計する
+
+   売上明細には、マスタに無い顧客（C009）が 2 件、わざと入れてあります。 */
+
+CSV 見本 'data' parser=auto;
+
+STREAM 見本.売上明細;
+   LOOKUP 見本.顧客マスタ keep=(顧客名 地域) key=顧客ID in=あり;   /* 見つかれば あり = 1 */
+   金額 = 単価 * 数量;
+   IF あり = 1 THEN OUTPUT work.売上;
+   ELSE OUTPUT work.マスタに無い;
+RUN;
+
+STREAM work.売上;
+   GROUPBY work.顧客別 key=(顧客ID 顧客名 地域) sum=(金額 数量);
+RUN;

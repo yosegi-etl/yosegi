@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Yosegi の印（小さく出すとき用）: 板を 3×3 枚ぶんにしたもの（藤色の板の場所は同じ）。エディタの中の Parquet の印と、アプリのアイコンの 48 ピクセル以下に使う -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs><clipPath id="yosegi"><rect x="9" y="9" width="46" height="46" rx="7" transform="rotate(45 32 32)"/></clipPath></defs>
+  <g clip-path="url(#yosegi)">
+    <rect width="64" height="64" fill="#c9d8c5"/>
+    <g transform="translate(32 32) rotate(45)" stroke="#3c5a66" stroke-width="1.4">
+      <rect x="-61.333" y="0" width="30.667" height="15.333" fill="#eef2ea"/>
+      <rect x="-46" y="-46" width="30.667" height="15.333" fill="#c9d8c5"/>
+      <rect x="-46" y="-30.667" width="15.333" height="30.667" fill="#9fbfc4"/>
+      <rect x="-46" y="15.333" width="30.667" height="15.333" fill="#c9d8c5"/>
+      <rect x="-46" y="30.667" width="15.333" height="30.667" fill="#9fbfc4"/>
+      <rect x="-30.667" y="-30.667" width="30.667" height="15.333" fill="#eef2ea"/>
+      <rect x="-30.667" y="-15.333" width="15.333" height="30.667" fill="#5f8fa0"/>
+      <rect x="-30.667" y="30.667" width="30.667" height="15.333" fill="#eef2ea"/>
+      <rect x="-15.333" y="-61.333" width="15.333" height="30.667" fill="#9fbfc4"/>
+      <rect x="-15.333" y="-15.333" width="30.667" height="15.333" fill="#b3a3dc"/>
+      <rect x="-15.333" y="0" width="15.333" height="30.667" fill="#9fbfc4"/>
+      <rect x="0" y="-46" width="15.333" height="30.667" fill="#5f8fa0"/>
+      <rect x="0" y="0" width="30.667" height="15.333" fill="#eef2ea"/>
+      <rect x="0" y="15.333" width="15.333" height="30.667" fill="#5f8fa0"/>
+      <rect x="15.333" y="-46" width="30.667" height="15.333" fill="#c9d8c5"/>
+      <rect x="15.333" y="-30.667" width="15.333" height="30.667" fill="#9fbfc4"/>
+      <rect x="15.333" y="15.333" width="30.667" height="15.333" fill="#c9d8c5"/>
+      <rect x="15.333" y="30.667" width="15.333" height="30.667" fill="#9fbfc4"/>
+      <rect x="30.667" y="-30.667" width="30.667" height="15.333" fill="#eef2ea"/>
+      <rect x="30.667" y="-15.333" width="15.333" height="30.667" fill="#5f8fa0"/>
+      <rect x="30.667" y="30.667" width="30.667" height="15.333" fill="#eef2ea"/>
+    </g>
+  </g>
+  <g fill="none" stroke="#3c5a66" stroke-width="3" stroke-linejoin="round"><rect x="9" y="9" width="46" height="46" rx="7" transform="rotate(45 32 32)"/></g>
+</svg>

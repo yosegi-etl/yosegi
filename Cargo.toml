@@ -1,0 +1,63 @@
+[package]
+name = "etl_engine"
+version = "0.1.0-beta.1"
+authors = ["Sano"]
+license = "MIT"
+edition = "2024"
+
+# コマンドの名前は yosegi（yosegi スクリプト.ysg）。部品としての名前（etl_engine）は、そのまま
+[[bin]]
+name = "yosegi"
+path = "src/main.rs"
+
+[dependencies]
+hnsw_rs = "0.3.5"
+rayon = "1"
+datafusion = "54.2.0"
+foldhash = "0.2.0"
+# DataFusion と同じ版（GROUP BY の索引に HashTable を使う）
+hashbrown = { version = "0.17.2", default-features = false }
+futures = "0.3.34"
+# 正規表現（capture・match 関数。DataFusion が使っているものと同じ版）
+regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "signal", "time"] }
+mimalloc = "0.1.52"
+object_store = { version = "0.13.2", features = ["aws"] }
+async-trait = "0.1.92"
+bytes = "1.12.2"
+encoding_rs = "0.8.44"
+encoding_rs_io = "0.1.8"
+# 文の埋め込み（.vds の EMBEDDING。文字列 → ベクトル）。モデルの取得は自前でするので、部品の取得の機能（hf-hub）は入れない
+model2vec-rs = { version = "0.6.1", default-features = false }
+# model2vec-rs が使う部品。正規表現の機能だけを入れる（model2vec-rs の onig 機能を通すと esaxx_fast も入り、
+# その C++ の部品が mimalloc と違う C ランタイムの設定でビルドされて、リンクできなくなる）
+tokenizers = { version = "0.21", default-features = false, features = ["onig"] }
+# モデルの取得（object_store が使っているのと同じ版・同じ機能）と、モデルのファイルの見出しを読むため
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "stream", "http2"] }
+serde_json = "1"
+# モデルのファイルのハッシュ（ベクトルの出自。どのモデルで作ったかを、名前ではなく中身で見分ける）
+sha2 = "0.11"
+toml_edit = "0.25.22"
+# DB への書き出し（ODBC。Windows に元からある odbc32.dll を使う。相手の DB 用のドライバーは、使う PC に入れておく）
+odbc-api = "30.1.0"
+sysinfo = { version = "0.40", default-features = false, features = ["system", "disk"] }
+calamine = { version = "0.41.0", features = ["chrono"] }
+
+# 配る・速さを測るときのビルド（cargo build --profile dist。target/dist にできる）。
+# プログラム全体をまとめて最適化する（LTO）。普段の --release より 5〜20% 速いが、ビルドに 10 分ほどかかる（spec §8 の P2）
+# 開発のビルドでも、ハッシュの計算だけは最適化する（モデルは 500 MB あるので、最適化なしだと数十秒かかる）
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+
+# エディタ（ui/src-tauri）を同じワークスペースに入れ、target を共有する（DataFusion を二重にビルドしない）
+[workspace]
+members = [".", "ui/src-tauri"]
+
+[dev-dependencies]
+rust_xlsxwriter = "0.107.0"

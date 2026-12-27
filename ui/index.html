@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Yosegi ETL</title>
+    <script type="module" src="/src/main.ts" defer></script>
+  </head>
+  <body>
+    <div id="menubar"></div>
+    <div id="main">
+    <div id="tree-pane">
+      <div class="tree-head">ライブラリ<button id="tree-refresh" title="更新（フォルダを読み直す）" aria-label="更新"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13.2 6.4A5.4 5.4 0 0 0 3.3 5.2"/><path d="M3 2.6v2.8h2.8"/><path d="M2.8 9.6a5.4 5.4 0 0 0 9.9 1.2"/><path d="M13 13.4v-2.8h-2.8"/></svg></button></div>
+      <div id="tree"></div>
+    </div>
+    <div id="tree-splitter" title="ドラッグで幅を変える"></div>
+    <div id="work">
+    <div id="upper">
+    <div id="editor-area">
+      <div class="tabs" id="editor-tabs"></div>
+      <div id="editor-stack"><div id="source"></div><div id="flow-pane" hidden></div></div>
+    </div>
+    <div id="debug-splitter" title="ドラッグで幅を変える" hidden></div>
+    <div id="debug-pane" hidden>
+      <div class="tabs">
+        <button class="tab active" data-dtab="vars" title="今の行の変数（PDV）の値。値はダブルクリックで書き換えられます">変数</button>
+        <button class="tab" data-dtab="binds" title="バインド変数の、このステップを始めるときの値">バインド</button>
+        <button class="tab" data-dtab="tables" title="LOOKUP・FOREACH・RECALL の表の中身">問合せ表</button>
+        <button class="tab" data-dtab="groups" title="GROUP BY の、途中の集計">集計表</button>
+      </div>
+      <div class="pane active" id="pane-vars"></div>
+      <div class="pane" id="pane-binds"></div>
+      <div class="pane" id="pane-tables"></div>
+      <div class="pane" id="pane-groups"></div>
+    </div>
+    </div>
+    <div id="splitter" title="ドラッグで大きさを変える"></div>
+    <div id="panel">
+      <div class="tabs">
+        <button class="tab" data-tab="output"><span class="tab-icon"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="#fff" stroke="#5f8fa0"/><path d="M1.5 6h13" stroke="#5f8fa0"/><rect x="2" y="3" width="12" height="3" fill="#9fbfc4"/><path d="M6 6v7.5M10.5 6v7.5M1.5 9.7h13" stroke="#9fbfc4"/></svg></span>出力</button>
+        <button class="tab" data-tab="result"><span class="tab-icon"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 1.5v13" stroke="#5f8fa0" stroke-linecap="round"/><rect x="2.5" y="3" width="10.5" height="2.6" rx="0.8" fill="#5f8fa0"/><rect x="2.5" y="6.7" width="6.5" height="2.6" rx="0.8" fill="#b3a3dc"/><rect x="2.5" y="10.4" width="8.5" height="2.6" rx="0.8" fill="#9fbfc4"/></svg></span>統計</button>
+        <button class="tab" data-tab="problems" title="スクリプトを読むだけで分かる誤りと注意（実行しなくても出ます）と、実行したときにパンドラの箱に入ったもの"><span class="tab-icon"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 1.8L14.6 13.6H1.4z" fill="#fff" stroke="#5f8fa0" stroke-linejoin="round"/><path d="M8 6v3.8" stroke="#5f8fa0" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11.6" r="0.9" fill="#5f8fa0"/></svg></span>問題<span id="problems-count" class="badge"></span></button>
+        <button class="tab" data-tab="bindlog" title="バインド変数の値の移り変わり（初期値と、ステップが変えるたびの版）。太字が今の値です"><span class="tab-icon"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="#fff" stroke="#5f8fa0"/><path d="M6 2.5v11M10.3 2.5v11" stroke="#5f8fa0"/><path d="M3 6h1.6M7.3 6h1.7M11.6 6h1.6M3 9.5h1.6M7.3 9.5h1.7" stroke="#4d4275" stroke-linecap="round"/></svg></span>バインドログ</button>
+        <button class="tab" data-tab="records" id="records-tab" hidden title="デバッグで1文ずつ進めた（F10・F11）ときの、止まるたびの PDV を1行ずつ積みます。続行（F5）で空に戻ります"><span class="tab-icon"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2" y="1.5" width="12" height="13" rx="1.5" fill="#fff" stroke="#4d4275"/><path d="M4.5 5h7M4.5 8h7" stroke="#b3a3dc" stroke-linecap="round"/><path d="M4.5 11h7" stroke="#4d4275" stroke-width="1.6" stroke-linecap="round"/></svg></span>インスタントログ</button>
+      </div>
+      <div class="pane" id="pane-output"><div id="steps"></div><div id="steps-splitter" title="ドラッグで幅を変える"></div><div id="step-view"></div></div>
+      <div class="pane" id="pane-result"><div class="note">実行すると、エラーと、文ごとの行数・読込サイズ・メモリ・時間を出します</div></div>
+      <div class="pane" id="pane-problems"></div>
+      <div class="pane" id="pane-bindlog"></div>
+      <div class="pane" id="pane-records"></div>
+    </div>
+    </div>
+    </div>
+    <div id="statusbar">
+      <span id="folder"></span>
+      <button id="root" type="button" hidden></button>
+      <span class="spacer"></span>
+      <span id="file" title="開いているスクリプトのファイル"></span>
+      <span id="cursor" title="カーソルのある行と桁"></span>
+      <button id="args-show" type="button" title="スクリプトに渡す値（sys.args で受け取る）。押すと、変えられます"></button>
+      <span id="status"></span>
+    </div>
+  </body>
+</html>

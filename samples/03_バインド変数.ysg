@@ -1,0 +1,22 @@
+/* 見本 3: 条件をバインド変数にまとめる
+
+   地域を変えたいときは、下の BIND の行だけを直します。
+   値の移り変わりは、エディタの「バインドログ」のタブで見られます。 */
+
+BIND str 地域 = ('東京' '大阪');
+
+CSV 見本 'data' parser=auto;
+
+STREAM 見本.顧客マスタ where=(地域 in (@地域));
+   OUTPUT work.対象の顧客;
+RUN;
+
+/* 値を足すと、この後のステップから効く */
+APPEND bind.地域;
+   value = '長野';
+   INSERT;
+RUN;
+
+STREAM 見本.顧客マスタ where=(地域 in (@地域));
+   OUTPUT work.足した後の顧客;
+RUN;
