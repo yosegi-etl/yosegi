@@ -501,7 +501,7 @@ impl Libraries {
 
     /// 全部のライブラリの、読めるデータセット（Parquet と、CSV のライブラリの CSV）: (ライブラリ名, データセット名, 更新日時, 大きさ)。
     /// ライブラリは LIB に書いた順（最後が work）、その中は名前の順。更新日時は、この PC の時刻のマイクロ秒（S3 は分からないので None）。
-    /// sys.ds が返す行（リファレンス 17.4）
+    /// sys.ds が返す行（リファレンス 24章）
     pub fn datasets(&self) -> Result<Vec<(String, String, Option<i64>, Option<u64>)>> {
         let mut out = Vec::new();
         for lib in &self.names {
