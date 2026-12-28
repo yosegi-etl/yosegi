@@ -454,6 +454,7 @@ input::placeholder { color: #bbb; }
 .bind-log td { max-width: 720px; overflow: hidden; text-overflow: ellipsis; user-select: text; color: #666; }
 .bind-log td.latest { color: #000; font-weight: 600; }
 .bind-log td .null { color: #999; font-style: italic; font-weight: normal; }
+.bind-log td .more { color: #6a5aa8; font-weight: normal; font-size: 12px; }
 .bind-log thead th { position: sticky; top: 0; z-index: 1; background: var(--wis-head); font-weight: 600; }
 .bind-log tbody th { position: sticky; left: 0; background: var(--wis-bg); font-weight: normal; }
 .bind-log thead th:first-child { left: 0; z-index: 2; }

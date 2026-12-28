@@ -1028,15 +1028,20 @@ fn sync_binds(source: String, work: State<'_, WorkState>, run: State<'_, RunStat
     .map_err(|_| "途中で止まりました".to_string())?
 }
 
+/// バインドログで、1 つの版について画面へ渡す値の数（画面は先頭の 10 個を出し、マウスを置くとここまで見せる）
+const BIND_LOG_VALUES: usize = 200;
+
 /// 「バインドログ」の表: 宣言したバインド変数の、版ごとの値（名前, 版 1 から順の値の並び）。BIND の文が打ちかけで読めないなら None（画面は、前の表のまま）
 #[tauri::command(async)]
-fn bind_history(source: String, work: State<'_, WorkState>) -> Result<Option<Vec<(String, Vec<Vec<String>>)>>, String> {
+fn bind_history(source: String, work: State<'_, WorkState>) -> Result<Option<Vec<(String, Vec<(Vec<String>, usize)>)>>, String> {
     let Ok(decls) = parser::bind_decls(&source) else { return Ok(None) };
     let slot = work.0.lock().unwrap().clone();
     let Some(work) = slot else { return Ok(Some(decls.into_iter().map(|d| (d.name, Vec::new())).collect())) };
     std::thread::spawn(move || {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
-        runtime.block_on(exec::bind_history(&decls, &work)).map(Some).map_err(|e| e.message().into_owned())
+        let rows = runtime.block_on(exec::bind_history(&decls, &work)).map_err(|e| e.message().into_owned())?;
+        // 値の数に上限は無いので、画面には先頭の BIND_LOG_VALUES 個と、全部の数だけを渡す
+        Ok(Some(rows.into_iter().map(|(name, versions)| (name, versions.into_iter().map(|mut v| { let n = v.len(); v.truncate(BIND_LOG_VALUES); (v, n) }).collect())).collect()))
     })
     .join()
     .map_err(|_| "途中で止まりました".to_string())?

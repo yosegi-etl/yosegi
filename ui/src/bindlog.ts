@@ -10,17 +10,21 @@ function el(tag: string, text = "", cls = ""): HTMLElement {
   return e;
 }
 
-/** 1 つの欄に、1 行に 1 つずつ出す値の数（残りは、数だけ出す） */
-const SHOWN = 20;
+/** 1 つの欄に、1 行に 1 つずつ出す値の数（残りは、数だけ出す。値の数に上限は無いので、欄が縦に伸びすぎないように） */
+const SHOWN = 10;
 
 export function createBindLog(pane: HTMLElement, source: () => string) {
   let seq = 0; // 古い答えが後から届いても使わないための番号
 
-  const cell = (values: string[], latest: boolean) => {
+  // values は先頭の何個かだけ（裏で切ってある）。total が、全部の数
+  const cell = ([values, total]: [string[], number], latest: boolean) => {
     const td = el("td", "", latest ? "latest" : "");
     if (!values.length) td.append(el("span", tx("（空）"), "null"));
-    else td.textContent = values.slice(0, SHOWN).join("\n") + (values.length > SHOWN ? "\n" + tx(`… 全部で {0} 個`, values.length) : "");
-    td.title = values.slice(0, 200).join("\n");
+    else {
+      td.textContent = values.slice(0, SHOWN).join("\n");
+      if (total > SHOWN) td.append("\n", el("span", tx(`… ほか {0} 個（全部で {1} 個）`, (total - SHOWN).toLocaleString(), total.toLocaleString()), "more"));
+    }
+    td.title = values.join("\n") + (total > values.length ? "\n" + tx(`… ほか {0} 個`, (total - values.length).toLocaleString()) : "");
     return td;
   };
 
@@ -28,7 +32,7 @@ export function createBindLog(pane: HTMLElement, source: () => string) {
     /** 今の中身を読んで、出し直す */
     async reload() {
       const mine = ++seq;
-      let rows: [string, string[][]][] | null;
+      let rows: [string, [string[], number][]][] | null;
       try {
         rows = await invoke("bind_history", { source: source() });
       } catch (e) {
