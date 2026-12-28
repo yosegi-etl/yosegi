@@ -17,7 +17,7 @@
 //!    FOREACH データセット名 keep=列 [where=(条件)] [in=フラグ名] [key=列];
 //!       文...
 //!    END;
-//!    FOREACH 変数 in (開始 .. 終了);  FOREACH 変数 in (値, 値, ...);  FOREACH 別名 in (of 変数1-変数N ...);   （繰り返し。リファレンス 2.4）
+//!    FOREACH 変数 in (開始 .. 終了);  FOREACH 変数 in (値, 値, ...);  FOREACH 別名 in (of 変数1-変数N ...);   （繰り返し。リファレンス 22.11）
 //!       文...
 //!    END;
 //!    ...（上記の文を0個以上、書いた順に実行）
@@ -506,7 +506,7 @@ pub enum Stmt {
     If(If),
     /// 内側の FOREACH
     ForEach(InnerForEach),
-    /// 繰り返し（FOREACH 変数 in (...)。リファレンス 2.3）
+    /// 繰り返し（FOREACH 変数 in (...)。リファレンス 22.10）
     Iterate(Iterate),
     /// GROUPBY（集計）
     GroupBy(GroupBy),
@@ -524,7 +524,7 @@ pub struct InnerForEach {
     pub line: usize,
 }
 
-/// 繰り返し（FOREACH 変数 in (...); 文... END;。リファレンス 2.3）
+/// 繰り返し（FOREACH 変数 in (...); 文... END;。リファレンス 22.10）
 #[derive(Debug, Clone, PartialEq)]
 pub struct Iterate {
     /// 繰り返す変数
@@ -1002,7 +1002,7 @@ pub struct Lookup {
     pub var_names: Vec<String>,
     /// where=（参照データの行を絞り込む条件）
     pub where_: Option<Expr>,
-    /// sortkey=（内側 FOREACH で、行を回す順番の列。小さい順だけ。where= とは一緒に書けない。リファレンス 2.2）
+    /// sortkey=（内側 FOREACH で、行を回す順番の列。小さい順だけ。where= とは一緒に書けない。リファレンス 3.10）
     pub order: Vec<String>,
     /// rows=（仮想データセットの FOREACH で、where= に合った行をいくつ受け取るか。spec §3A）
     pub rows: Option<Expr>,
@@ -3079,7 +3079,7 @@ impl Parser {
 
         // 順にたどりながら、どの行をどう扱うかは、中の IF に書く（条件が、並べる前と後のどちらに効くのか迷わないように。利用者の決定）
         if let (Some(at), true) = (&sort_at, lookup.where_.is_some()) {
-            return Err(self.error_at(at, "FOREACH に where= と sortkey= は一緒に書けません。順に回すときは、行を選ぶ条件を FOREACH の中の IF に書きます（先に絞っておくなら、別のステップで OUTPUT したデータセットを回します。リファレンス 2.2）"));
+            return Err(self.error_at(at, "FOREACH に where= と sortkey= は一緒に書けません。順に回すときは、行を選ぶ条件を FOREACH の中の IF に書きます（先に絞っておくなら、別のステップで OUTPUT したデータセットを回します。リファレンス 3.10）"));
         }
         // key= が必要かどうかはデータセットの種類で決まる（仮想データセットでは省略できる）ので、コンパイル時に確かめる
         self.check_key_duplicates(&lookup.key, &lookup_token, stmt_name)?;
@@ -3405,7 +3405,7 @@ impl Parser {
         Ok(Recall { key, var, in_flag, conflict, line: token.line })
     }
 
-    /// データセット名を読む。keep= / where= を含むすべてのオプションは文のオプションとして書く（リファレンス 2章）ので、
+    /// データセット名を読む。keep= / where= を含むすべてのオプションは文のオプションとして書く（リファレンス 22.7）ので、
     /// データセット名の直後の ( ) はエラーにする。
     fn parse_dataset(&mut self) -> Result<String, ParseError> {
         let at = self.peek().clone();
@@ -5422,7 +5422,7 @@ RUN;";
 
     #[test]
     fn エラー_データセット名の後の_かっこ() {
-        // 以前のデータセットオプションの書き方は使えない（リファレンス 2章）
+        // 以前のデータセットオプションの書き方は使えない（リファレンス 22.7）
         for src in [
             "STREAM 明細(keep=a); RUN;",
             "STREAM 明細; LOOKUP m(keep=v) key=k; RUN;",
