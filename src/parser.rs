@@ -414,7 +414,7 @@ pub struct Stream {
     pub rows: Option<Expr>,
     /// firstrow=（仮想データセットでだけ使える。spec §3A）
     pub firstrow: Option<Expr>,
-    /// version=（UPDATE で更新した Parquet の、どの版の姿を読むか。None なら最新。リファレンス 8章）
+    /// version=（UPDATE で更新した Parquet の、どの版の姿を読むか。None なら最新。リファレンス 7章）
     pub version: Option<u32>,
     /// 文の行番号（エラー表示用）
     pub line: usize,
@@ -899,7 +899,7 @@ pub struct Output {
     pub drop: Vec<String>,
     /// APPEND 文（今あるファイルの後ろに足す。リファレンス 6章）。OUTPUT 文なら false
     pub append: bool,
-    /// MODIFY 文の key=（DB の表の、この列が合う行を変更する。リファレンス 8.7）。MODIFY 文でなければ空
+    /// MODIFY 文の key=（DB の表の、この列が合う行を変更する。リファレンス 7.5）。MODIFY 文でなければ空
     pub modify_key: Vec<String>,
     /// UPDATE 文（読んでいる STREAM のデータセットの、今の行を更新する。out はそのデータセット。keep の最後は行番号。
     /// 構文解析のときは、keep は行番号だけで、drop が更新しない列。実行のときに、変える列を keep に入れて drop を空にする）
@@ -969,7 +969,7 @@ pub struct GroupBy {
     pub line: usize,
 }
 
-/// RECALL 文（spec §3.8。リファレンス 7章）
+/// RECALL 文（spec §3.8。リファレンス 8章）
 #[derive(Debug, Clone, PartialEq)]
 pub struct Recall {
     pub key: Vec<String>,
@@ -2248,7 +2248,7 @@ impl Parser {
             match opt.name.as_str() {
                 "rows" => rows = Some(self.row_value(opt)?),
                 "firstrow" => firstrow = Some(self.row_value(opt)?),
-                // version=版の番号 / version=last（UPDATE で更新した Parquet の、その版の時点の姿を読む。リファレンス 8章）
+                // version=版の番号 / version=last（UPDATE で更新した Parquet の、その版の時点の姿を読む。リファレンス 7章）
                 "version" => {
                     let at = opt.token.clone();
                     version = match self.row_value(opt)? {
@@ -3166,9 +3166,9 @@ impl Parser {
         Ok(Stmt::Output(Output { out, keep, names, drop, append: false, modify_key: Vec::new(), update: false, delete: false, erase: false, insert: false, partition, line }))
     }
 
-    /// MODIFY データセット key=列 [keep=変数 ｜ drop=変数];（DB の表の、キーが合う行を変更する。リファレンス 8.7）
+    /// MODIFY データセット key=列 [keep=変数 ｜ drop=変数];（DB の表の、キーが合う行を変更する。リファレンス 7.5）
     /// UPDATE [drop=(列 …)];（読んでいる STREAM のデータセットの、今の行を更新する。変えるのは、ステップの中で値を入れた列。
-    /// drop= は、更新しない列。どの列かは、実行のときにデータセットの列と見比べて決める（exec::set_update_columns）。リファレンス 8章）
+    /// drop= は、更新しない列。どの列かは、実行のときにデータセットの列と見比べて決める（exec::set_update_columns）。リファレンス 7章）
     fn parse_update(&mut self) -> Result<Stmt, ParseError> {
         self.check_semi()?;
         let token = self.next(); // UPDATE
@@ -3205,7 +3205,7 @@ impl Parser {
         Ok(Stmt::Output(Output { out: Some(out), keep: row.clone(), names: row, drop, append: false, modify_key: Vec::new(), update: true, delete: false, erase: false, insert: false, partition: Vec::new(), line }))
     }
 
-    /// DELETE;（読んでいる STREAM のデータセットの、今の行を消す。リファレンス 8章）
+    /// DELETE;（読んでいる STREAM のデータセットの、今の行を消す。リファレンス 7章）
     fn parse_delete(&mut self) -> Result<Stmt, ParseError> {
         self.check_semi()?;
         let token = self.next(); // DELETE
@@ -3229,7 +3229,7 @@ impl Parser {
         Ok(Stmt::Output(Output { out: Some(out), keep: row.clone(), names: row, drop: Vec::new(), append: false, modify_key: Vec::new(), update: true, delete: true, erase: false, insert: false, partition: Vec::new(), line }))
     }
 
-    /// ERASE データセット key=列;（DB の表の、キーが合う行を消す。リファレンス 8.7）
+    /// ERASE データセット key=列;（DB の表の、キーが合う行を消す。リファレンス 7.5）
     fn parse_erase(&mut self) -> Result<Stmt, ParseError> {
         self.check_semi()?;
         let token = self.next(); // ERASE

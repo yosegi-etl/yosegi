@@ -76,7 +76,7 @@ pub enum PStmt {
         index: usize,
         /// 文の行番号（書き出しで日時の細かい部分を切り捨てたときに、パンドラの箱に書く）
         line: usize,
-        /// この行の処理を、ここで終える（UPDATE・DELETE。次の行に移る。リファレンス 8章）
+        /// この行の処理を、ここで終える（UPDATE・DELETE。次の行に移る。リファレンス 7章）
         end_row: bool,
     },
     /// 変数 = 式;

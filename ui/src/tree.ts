@@ -197,7 +197,7 @@ export function createTree(container: HTMLElement, context: () => { source: stri
     // 仮想データセットの定義: 名前（小文字）→ 定義のファイルの名前（祝日.vds・埋め込み.ysgio）
     const virtualFile = new Map(virtuals.map((file) => [file.replace(/\.[^.]*$/, "").toLowerCase(), file]));
     const datasets = names;
-    // 版のあるデータセット（UPDATE・DELETE で更新したもの。リファレンス 8章）には、印を付ける:
+    // 版のあるデータセット（UPDATE・DELETE で更新したもの。リファレンス 7章）には、印を付ける:
     // ほかの道具からは最初の姿（版 1）しか見えないので、このエンジンでだけ正しく読めることを知らせる
     const updated = lib.name.toLowerCase() === "sys" ? [] : await invoke<[string, number, number, number, number][]>("list_updates", { ...context(), datasets: names.map((n) => `${lib.name}.${n}`) }).catch((): [string, number, number, number, number][] => []);
     const versions = new Map(updated.map(([name, version]) => [name.toLowerCase(), version]));

@@ -180,7 +180,7 @@ pub fn view_output(path: &Path, condition: Option<&str>, limit: usize, cancel: &
     view_version(path, None, condition, limit, cancel)
 }
 
-/// view_output と同じ。version があれば、Parquet のその版の時点の姿を見せる（リファレンス 8章。None なら最新）
+/// view_output と同じ。version があれば、Parquet のその版の時点の姿を見せる（リファレンス 7章。None なら最新）
 pub fn view_version(path: &Path, version: Option<u32>, condition: Option<&str>, limit: usize, cancel: &AtomicBool) -> Result<View, String> {
     if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("csv")) {
         // 更新分（UPDATE 文で繋いだもの）があるファイルは、重ねた最新の姿を見せる（src/update.rs）

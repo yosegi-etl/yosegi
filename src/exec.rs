@@ -3476,7 +3476,7 @@ fn assigned(stmts: &[Stmt], out: &mut Vec<String>) {
     }
 }
 
-/// UPDATE 文の変える列を決める（リファレンス 8.1）: ステップの中で値を入れた変数のうち、データセットの列のもの。drop= の列は除く。
+/// UPDATE 文の変える列を決める（リファレンス 7.1）: ステップの中で値を入れた変数のうち、データセットの列のもの。drop= の列は除く。
 /// 値を入れていない列は、今の値のままなので、書かない（全部の列を書いても、結果は同じ）。
 /// 更新できないデータセット（CSV・DB・S3 など）なら何もしない（この後の、出力先の確かめが知らせる）
 fn set_update_columns(program: &Program, libs: &Libraries) -> Result<Program> {
@@ -3708,7 +3708,7 @@ async fn run_step_bound(program: &Program, opts: &RunOptions, work: &WorkDir, bi
         let schema = with_origins(&ctx, &libs, &fe.dataset, df.schema().as_arrow().clone()).await;
         Source::Parquet(Box::new(df), schema)
     } else if let Some(version) = fe.version {
-        // version=: その版の時点の姿を読む（手元の Parquet だけ。リファレンス 8章）
+        // version=: その版の時点の姿を読む（手元の Parquet だけ。リファレンス 7章）
         let at = |m: String| plan_err(format!("{}行目: STREAM {} の version=: {m}", fe.line, fe.dataset));
         const ONLY: &str = "版を選んで読めるのは、手元の Parquet のデータセットだけです";
         if resolve_sys(&fe.dataset)?.is_some() || libs.remote(&fe.dataset).is_some() {

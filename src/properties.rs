@@ -38,7 +38,7 @@ pub struct Properties {
     pub columns: Vec<ColumnProperties>,
     /// Row Group ごとの内訳（Parquet。多すぎるときは、頭の MAX_GROUPS 個まで）
     pub groups: Vec<GroupProperties>,
-    /// 版（UPDATE・DELETE で繋いだ更新分。リファレンス 8章）。版 2 から。無ければ空
+    /// 版（UPDATE・DELETE で繋いだ更新分。リファレンス 7章）。版 2 から。無ければ空
     pub versions: Vec<VersionProperties>,
     /// 補足（統計が無い、などの知らせ）
     pub notes: Vec<String>,

@@ -1,4 +1,4 @@
-//! UPDATE 文（Parquet の行の更新。版つき。リファレンス 8章）
+//! UPDATE 文（Parquet の行の更新。版つき。リファレンス 7章）
 use datafusion::dataframe::DataFrameWriteOptions;
 use datafusion::prelude::*;
 use etl_engine::exec::{run, RunOptions};

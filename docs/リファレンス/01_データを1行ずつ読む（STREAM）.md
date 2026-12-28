@@ -208,7 +208,7 @@ RUN;
 
 エラーは出ないので、気づきにくい所です。前の行までの値を使いたいときは、用途に合わせた文があります。
 
-- 通し番号・累計・前の行との差など、**行ごと**に前の値を使う → `RECALL` を 1 行足します。この例の続きは [7章](07_前の行の値を使う（RECALL）.md#71-行に番号を付ける)にあります。
+- 通し番号・累計・前の行との差など、**行ごと**に前の値を使う → `RECALL` を 1 行足します。この例の続きは [8章](08_前の行の値を使う（RECALL）.md#81-行に番号を付ける)にあります。
 - 合計や件数を、**まとまりごとに 1 行**にする → `GROUPBY` を使います（5章）。
 
 ## 1.3 読む列と行を選ぶ（keep=・drop=・where=）
@@ -367,7 +367,7 @@ RUN;
 
 ### 変数の決まり
 
-- 変数ができるのは、入力の列、`LOOKUP`・`FOREACH` の `keep=`（2章・3章）、代入の左辺、`RECALL` の `keep=`（7章）です。
+- 変数ができるのは、入力の列、`LOOKUP`・`FOREACH` の `keep=`（2章・3章）、代入の左辺、`RECALL` の `keep=`（8章）です。
 - 型（数・文字列・日付など）は、最初に代入した値で決まり、後から変えられません。違う型を入れると、実行する前にエラーになります。
 - NULL に戻るのは、`STREAM` の行が替わるときだけです。1 行の中の `FOREACH` の繰り返し（3.2）の間は、値が残ります。
 
@@ -527,10 +527,10 @@ RUN;
 | `CREATE TABLE 出力先 AS SELECT … GROUP BY …` と `sum`・`min`・`max`・`avg` | `GROUPBY 出力先 key=列 sum=列 min=列 max=列 mean=列;` | 5.1 |
 | `count(*)`・`count(distinct …)` | 件数は `sum=(1 -> 件数)`。種類の数は `GROUPBY` を 2 回 | 5.2・5.3 |
 | `UNION ALL`（同じ形の表をつなげて読む） | 名前の頭で選ぶ（`STREAM 月.m26:;`） | 10.3 |
-| `sum(…) OVER (…)`・`lag(…)` | 前の行までの値を `RECALL` で思い出す | 7章 |
+| `sum(…) OVER (…)`・`lag(…)` | 前の行までの値を `RECALL` で思い出す | 8章 |
 | `INSERT` | `APPEND 表;` … `INSERT;` … `RUN;` | 6章 |
-| `UPDATE … SET … WHERE …` | `STREAM 表 where=(条件);` 値を代入して `UPDATE;`（DB の表は `MODIFY`） | 8.1・8.7 |
-| `DELETE … WHERE …` | `STREAM 表 where=(条件);` `DELETE;`（DB の表は `ERASE`） | 8.8・8.7 |
+| `UPDATE … SET … WHERE …` | `STREAM 表 where=(条件);` 値を代入して `UPDATE;`（DB の表は `MODIFY`） | 7.1・7.5 |
+| `DELETE … WHERE …` | `STREAM 表 where=(条件);` `DELETE;`（DB の表は `ERASE`） | 7.2・7.5 |
 
 `OUTPUT` は、画面に見せるだけの `SELECT` ではなく、**出力先のデータセットを作る**文です。エディタで見える表は、作ったデータセットの中身です。
 
