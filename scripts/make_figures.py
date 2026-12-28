@@ -9,6 +9,9 @@ class Fig:
     def text(s,x,y,t,size=15,fill=INK,weight=400,anchor='start',mono=False):
         f=f' font-family="{MONO}"' if mono else ''
         s.o.append(f'<text x="{x}" y="{y}" font-size="{size}" fill="{fill}" font-weight="{weight}" text-anchor="{anchor}"{f} xml:space="preserve">{esc(t)}</text>')
+    def parts(s,x,y,ps,size=14.5):
+        sp=''.join(f'<tspan fill="{c}" font-weight="{w}">{esc(tx)}</tspan>' for tx,c,w in ps)
+        s.o.append(f'<text x="{x}" y="{y}" font-size="{size}" font-family="{MONO}" xml:space="preserve">{sp}</text>')
     def rect(s,x,y,w,h,fill=BLUEF,stroke=BLUE,rx=8,sw=1.5,dash=None):
         d=f' stroke-dasharray="{dash}"' if dash else ''
         s.o.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}"{d}/>')
@@ -248,4 +251,62 @@ f.arrow([(292,a[2]+8),(648,m[0]+8)],ORG); f.text(470,a[2]+34,'② 2 + 5 = 7 を�
 f.text(160,252,'今読んでいる行（明細 3）',12.5,ORG,700,'middle')
 f.text(450,282,'顧客ごとに別々に覚えるので、同じ顧客の行が離れていても、続きから足せる',14,INK,700,'middle')
 f.save('ref_recall.svg')
+
+# 14. バインド変数は、ステップが始まるときに値へ置き換わる
+f=Fig(900,330,'BIND で空の対象を宣言し、ステップ 1 が bind.対象 に C003 と C002 を足す。ステップ 2 が始まるときに 1 回だけ bind.対象 を読み、書いてある @対象 を C003 と C002 に置き換えてから実行する')
+f.rect(30,56,190,64,'#ffffff',BLUE,10); f.text(125,82,'BIND str 対象;',14.5,INK,700,'middle',mono=True); f.text(125,104,'空で始まる',12.5,SUB,400,'middle')
+f.arrow([(222,88),(268,88)])
+f.rect(270,56,250,64,'#ffffff',BLUE,10); f.text(395,82,'ステップ 1',15,INK,700,'middle'); f.text(395,104,'APPEND bind.対象; … INSERT;',12.5,SUB,400,'middle',mono=True)
+f.arrow([(522,88),(608,88)],ORG); f.text(565,78,'足す',12.5,ORG,700,'middle')
+f.rect(610,48,260,80,ORGF,ORG,40); f.text(740,78,'bind.対象',15,INK,700,'middle',mono=True); f.text(740,104,"'C003'　'C002'",15,INK,400,'middle',mono=True)
+f.arrow([(740,130),(740,176)],ORG); f.text(728,150,'ステップ 2 が始まるときに、',12.5,ORG,700,'end'); f.text(728,167,'1 回だけ読む',12.5,ORG,700,'end')
+f.rect(30,178,840,112,'#ffffff',BLUE,10); f.text(50,204,'ステップ 2',15,INK,700)
+f.text(50,236,'書いたもの',13,SUB,700); f.parts(170,236,[('STREAM 例.売上 where=(顧客ID in (',INK,400),('@対象',ORG,700),('));',INK,400)])
+f.text(50,268,'実行されるもの',13,SUB,700); f.parts(170,268,[('STREAM 例.売上 where=(顧客ID in (',INK,400),("'C003', 'C002'",ORG,700),('));',INK,400)])
+f.text(450,314,'置き換えるのは、ステップごとに 1 回。最初の行から最後の行まで、同じ値で動く',14,INK,700,'middle')
+f.save('ref_bind.svg')
+
+# 15. STREAM と LOOKUP のメモリの使い方
+f=Fig(900,330,'STREAM は、大きな表を数千行ずつ読んでは処理して手放すので、行が増えてもメモリはほとんど増えない。LOOKUP と FOREACH は、初めに表の全部を読んでメモリに置くので、表の大きさだけメモリを使う')
+def panel(x,title,sub,rows,hi,note1,note2,copy):
+    f.text(x,40,title,17,INK,700); f.text(x,62,sub,13,SUB)
+    f.text(x+50,92,'ファイル',12.5,SUB,700,'middle')
+    h=22
+    for i in range(rows):
+        on=i in hi
+        f.rect(x,100+i*h,100,h-3,ORGF if on else BLUEF,ORG if on else BLUE,4,1.2)
+    my=100+rows*h/2-11 if not copy else 100+rows*h/2-11
+    f.arrow([(x+104,100+(min(hi)+len(hi)/2)*h-2),(x+178,170)],ORG)
+    f.rect(x+180,100,190,150,'#ffffff',GRN,10); f.text(x+275,92,'メモリ',12.5,GRN,700,'middle')
+    if copy:
+        for i in range(rows): f.rect(x+225,120+i*h,100,h-3,ORGF,ORG,4,1.2)
+        f.text(x+275,120+rows*h+18,'キーですぐ引ける表',12.5,INK,700,'middle')
+    else:
+        f.rect(x+225,158,100,h-3,ORGF,ORG,4,1.2); f.text(x+275,200,'今の数千行だけ',12.5,INK,700,'middle')
+    f.text(x,278,note1,13.5,INK,700); f.text(x,298,note2,12.5,SUB)
+panel(40,'STREAM','大きな表を書く',7,(2,),'少しずつ読んで、処理したら手放す','行が増えても、メモリはほとんど増えない',False)
+f.o.append(f'<path d="M450 30V300" stroke="{LINE}" stroke-width="1.5"/>')
+panel(480,'LOOKUP・FOREACH','小さな表を書く',3,(0,1,2),'初めに全部を読んで、メモリに置く','表の大きさだけ、メモリを使う',True)
+f.save('ref_memory.svg')
+
+# 16. HIVE 形式のフォルダ
+f=Fig(900,300,'蓄積フォルダの下に 年=2026 フォルダがあり、その下に 月=10・月=11・月=12 のフォルダがあって、それぞれに Parquet のファイルが入っている。where=(月 = 11) と書くと、月=11 のフォルダだけを開き、ほかは開かない')
+def folder(x,y,name,on=True,hi=False):
+    c=ORG if hi else (BLUE if on else GREY); fc=ORGF if hi else (BLUEF if on else '#f4f5f3')
+    f.o.append(f'<path d="M{x} {y+6}h14l5 6h{150-19}v26H{x}z" fill="{fc}" stroke="{c}" stroke-width="1.5" stroke-linejoin="round"/>')
+    f.text(x+12,y+31,name,14,INK if on or hi else SUB,700,mono=True)
+def filebox(x,y,name,hi=False):
+    c=ORG if hi else GREY; f.rect(x,y+8,210,28,'#ffffff',c,5,1.2); f.text(x+10,y+27,name,12.5,INK if hi else SUB,400,mono=True)
+f.text(30,36,'データ/置き場',14,SUB,700)
+folder(30,44,'蓄積/')
+f.o.append(f'<path d="M50 84V118H70" fill="none" stroke="{GREY}" stroke-width="1.5"/>'); folder(72,96,'年=2026/')
+for i,(m,hi) in enumerate((('月=10/',False),('月=11/',True),('月=12/',False))):
+    y=148+i*48
+    f.o.append(f'<path d="M92 {136 if i==0 else y-30}V{y+24}H112" fill="none" stroke="{GREY}" stroke-width="1.5"/>')
+    folder(114,y,m,False,hi); f.o.append(f'<path d="M264 {y+24}H284" stroke="{ORG if hi else GREY}" stroke-width="1.5"/>'); filebox(286,y,'part-0000'+str(i)+'-….parquet',hi)
+f.rect(560,60,310,58,'#ffffff',ORG,10); f.text(715,84,'STREAM 置き場.蓄積',14,INK,700,'middle',mono=True); f.text(715,105,"where=(月 = '11');",14,ORG,700,'middle',mono=True)
+f.arrow([(715,120),(715,196),(500,220)],ORG); f.text(728,170,'合うフォルダだけを開く',13,ORG,700)
+f.text(520,178,'開かない',12.5,SUB); f.text(520,274,'開かない',12.5,SUB)
+f.text(700,262,'何年分たまっても、',13,INK,700,'middle'); f.text(700,281,'読む量は 1 か月分',13,INK,700,'middle')
+f.save('ref_hive.svg')
 print('ok')

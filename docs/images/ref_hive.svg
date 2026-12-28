@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 300" width="900" height="300" role="img" aria-label="蓄積フォルダの下に 年=2026 フォルダがあり、その下に 月=10・月=11・月=12 のフォルダがあって、それぞれに Parquet のファイルが入っている。where=(月 = 11) と書くと、月=11 のフォルダだけを開き、ほかは開かない" font-family="'Yu Gothic UI','Hiragino Sans','Noto Sans JP','Noto Sans CJK JP',Meiryo,sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5f8fa3"/></marker><marker id="o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#d08a2c"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#aab3b7"/></marker><marker id="n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4f8a5b"/></marker></defs>
+<rect x="1" y="1" width="898" height="298" rx="14" fill="#fbfaf7" stroke="#d9dcd6"/>
+<text x="30" y="36" font-size="14" fill="#5b6e76" font-weight="700" text-anchor="start" xml:space="preserve">データ/置き場</text>
+<path d="M30 50h14l5 6h131v26H30z" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="42" y="75" font-size="14" fill="#2f4a55" font-weight="700" text-anchor="start" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">蓄積/</text>
+<path d="M50 84V118H70" fill="none" stroke="#aab3b7" stroke-width="1.5"/>
+<path d="M72 102h14l5 6h131v26H72z" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="84" y="127" font-size="14" fill="#2f4a55" font-weight="700" text-anchor="start" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">年=2026/</text>
+<path d="M92 136V172H112" fill="none" stroke="#aab3b7" stroke-width="1.5"/>
+<path d="M114 154h14l5 6h131v26H114z" fill="#f4f5f3" stroke="#aab3b7" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="126" y="179" font-size="14" fill="#5b6e76" font-weight="700" text-anchor="start" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">月=10/</text>
+<path d="M264 172H284" stroke="#aab3b7" stroke-width="1.5"/>
+<rect x="286" y="156" width="210" height="28" rx="5" fill="#ffffff" stroke="#aab3b7" stroke-width="1.2"/>
+<text x="296" y="175" font-size="12.5" fill="#5b6e76" font-weight="400" text-anchor="start" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">part-00000-….parquet</text>
+<path d="M92 166V220H112" fill="none" stroke="#aab3b7" stroke-width="1.5"/>
+<path d="M114 202h14l5 6h131v26H114z" fill="#fdf1dc" stroke="#d08a2c" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="126" y="227" font-size="14" fill="#2f4a55" font-weight="700" text-anchor="start" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">月=11/</text>
+<path d="M264 220H284" stroke="#d08a2c" stroke-width="1.5"/>
+<rect x="286" y="204" width="210" height="28" rx="5" fill="#ffffff" stroke="#d08a2c" stroke-width="1.2"/>
+<text x="296" y="223" font-size="12.5" fill="#2f4a55" font-weight="400" text-anchor="start" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">part-00001-….parquet</text>
+<path d="M92 214V268H112" fill="none" stroke="#aab3b7" stroke-width="1.5"/>
+<path d="M114 250h14l5 6h131v26H114z" fill="#f4f5f3" stroke="#aab3b7" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="126" y="275" font-size="14" fill="#5b6e76" font-weight="700" text-anchor="start" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">月=12/</text>
+<path d="M264 268H284" stroke="#aab3b7" stroke-width="1.5"/>
+<rect x="286" y="252" width="210" height="28" rx="5" fill="#ffffff" stroke="#aab3b7" stroke-width="1.2"/>
+<text x="296" y="271" font-size="12.5" fill="#5b6e76" font-weight="400" text-anchor="start" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">part-00002-….parquet</text>
+<rect x="560" y="60" width="310" height="58" rx="10" fill="#ffffff" stroke="#d08a2c" stroke-width="1.5"/>
+<text x="715" y="84" font-size="14" fill="#2f4a55" font-weight="700" text-anchor="middle" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">STREAM 置き場.蓄積</text>
+<text x="715" y="105" font-size="14" fill="#d08a2c" font-weight="700" text-anchor="middle" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">where=(月 = '11');</text>
+<path d="M715 120 L715 196 L500 220" fill="none" stroke="#d08a2c" stroke-width="2" marker-end="url(#o)" stroke-linejoin="round"/>
+<text x="728" y="170" font-size="13" fill="#d08a2c" font-weight="700" text-anchor="start" xml:space="preserve">合うフォルダだけを開く</text>
+<text x="520" y="178" font-size="12.5" fill="#5b6e76" font-weight="400" text-anchor="start" xml:space="preserve">開かない</text>
+<text x="520" y="274" font-size="12.5" fill="#5b6e76" font-weight="400" text-anchor="start" xml:space="preserve">開かない</text>
+<text x="700" y="262" font-size="13" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">何年分たまっても、</text>
+<text x="700" y="281" font-size="13" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">読む量は 1 か月分</text>
+</svg>

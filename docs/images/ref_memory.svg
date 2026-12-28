@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 330" width="900" height="330" role="img" aria-label="STREAM は、大きな表を数千行ずつ読んでは処理して手放すので、行が増えてもメモリはほとんど増えない。LOOKUP と FOREACH は、初めに表の全部を読んでメモリに置くので、表の大きさだけメモリを使う" font-family="'Yu Gothic UI','Hiragino Sans','Noto Sans JP','Noto Sans CJK JP',Meiryo,sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5f8fa3"/></marker><marker id="o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#d08a2c"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#aab3b7"/></marker><marker id="n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4f8a5b"/></marker></defs>
+<rect x="1" y="1" width="898" height="328" rx="14" fill="#fbfaf7" stroke="#d9dcd6"/>
+<text x="40" y="40" font-size="17" fill="#2f4a55" font-weight="700" text-anchor="start" xml:space="preserve">STREAM</text>
+<text x="40" y="62" font-size="13" fill="#5b6e76" font-weight="400" text-anchor="start" xml:space="preserve">大きな表を書く</text>
+<text x="90" y="92" font-size="12.5" fill="#5b6e76" font-weight="700" text-anchor="middle" xml:space="preserve">ファイル</text>
+<rect x="40" y="100" width="100" height="19" rx="4" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.2"/>
+<rect x="40" y="122" width="100" height="19" rx="4" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.2"/>
+<rect x="40" y="144" width="100" height="19" rx="4" fill="#fdf1dc" stroke="#d08a2c" stroke-width="1.2"/>
+<rect x="40" y="166" width="100" height="19" rx="4" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.2"/>
+<rect x="40" y="188" width="100" height="19" rx="4" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.2"/>
+<rect x="40" y="210" width="100" height="19" rx="4" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.2"/>
+<rect x="40" y="232" width="100" height="19" rx="4" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.2"/>
+<path d="M144 153.0 L218 170" fill="none" stroke="#d08a2c" stroke-width="2" marker-end="url(#o)" stroke-linejoin="round"/>
+<rect x="220" y="100" width="190" height="150" rx="10" fill="#ffffff" stroke="#4f8a5b" stroke-width="1.5"/>
+<text x="315" y="92" font-size="12.5" fill="#4f8a5b" font-weight="700" text-anchor="middle" xml:space="preserve">メモリ</text>
+<rect x="265" y="158" width="100" height="19" rx="4" fill="#fdf1dc" stroke="#d08a2c" stroke-width="1.2"/>
+<text x="315" y="200" font-size="12.5" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">今の数千行だけ</text>
+<text x="40" y="278" font-size="13.5" fill="#2f4a55" font-weight="700" text-anchor="start" xml:space="preserve">少しずつ読んで、処理したら手放す</text>
+<text x="40" y="298" font-size="12.5" fill="#5b6e76" font-weight="400" text-anchor="start" xml:space="preserve">行が増えても、メモリはほとんど増えない</text>
+<path d="M450 30V300" stroke="#d9dcd6" stroke-width="1.5"/>
+<text x="480" y="40" font-size="17" fill="#2f4a55" font-weight="700" text-anchor="start" xml:space="preserve">LOOKUP・FOREACH</text>
+<text x="480" y="62" font-size="13" fill="#5b6e76" font-weight="400" text-anchor="start" xml:space="preserve">小さな表を書く</text>
+<text x="530" y="92" font-size="12.5" fill="#5b6e76" font-weight="700" text-anchor="middle" xml:space="preserve">ファイル</text>
+<rect x="480" y="100" width="100" height="19" rx="4" fill="#fdf1dc" stroke="#d08a2c" stroke-width="1.2"/>
+<rect x="480" y="122" width="100" height="19" rx="4" fill="#fdf1dc" stroke="#d08a2c" stroke-width="1.2"/>
+<rect x="480" y="144" width="100" height="19" rx="4" fill="#fdf1dc" stroke="#d08a2c" stroke-width="1.2"/>
+<path d="M584 131.0 L658 170" fill="none" stroke="#d08a2c" stroke-width="2" marker-end="url(#o)" stroke-linejoin="round"/>
+<rect x="660" y="100" width="190" height="150" rx="10" fill="#ffffff" stroke="#4f8a5b" stroke-width="1.5"/>
+<text x="755" y="92" font-size="12.5" fill="#4f8a5b" font-weight="700" text-anchor="middle" xml:space="preserve">メモリ</text>
+<rect x="705" y="120" width="100" height="19" rx="4" fill="#fdf1dc" stroke="#d08a2c" stroke-width="1.2"/>
+<rect x="705" y="142" width="100" height="19" rx="4" fill="#fdf1dc" stroke="#d08a2c" stroke-width="1.2"/>
+<rect x="705" y="164" width="100" height="19" rx="4" fill="#fdf1dc" stroke="#d08a2c" stroke-width="1.2"/>
+<text x="755" y="204" font-size="12.5" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">キーですぐ引ける表</text>
+<text x="480" y="278" font-size="13.5" fill="#2f4a55" font-weight="700" text-anchor="start" xml:space="preserve">初めに全部を読んで、メモリに置く</text>
+<text x="480" y="298" font-size="12.5" fill="#5b6e76" font-weight="400" text-anchor="start" xml:space="preserve">表の大きさだけ、メモリを使う</text>
+</svg>
