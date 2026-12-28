@@ -501,7 +501,7 @@ impl Libraries {
 
     /// 全部のライブラリの、読めるデータセット（Parquet と、CSV のライブラリの CSV）: (ライブラリ名, データセット名, 更新日時, 大きさ)。
     /// ライブラリは LIB に書いた順（最後が work）、その中は名前の順。更新日時は、この PC の時刻のマイクロ秒（S3 は分からないので None）。
-    /// sys.ds が返す行（リファレンス 5.2）
+    /// sys.ds が返す行（リファレンス 15.2）
     pub fn datasets(&self) -> Result<Vec<(String, String, Option<i64>, Option<u64>)>> {
         let mut out = Vec::new();
         for lib in &self.names {
@@ -588,7 +588,7 @@ impl Libraries {
         crate::db_in::register(&key, odbc, member, dataset).map(Some)
     }
 
-    /// CSV のライブラリのデータセットなら (CSV の読み方, CSV ファイル)。リファレンス 10章。
+    /// CSV のライブラリのデータセットなら (CSV の読み方, CSV ファイル)。リファレンス 12章。
     /// フォルダに「名前.csv」が無ければエラー
     pub fn csv_member(&self, dataset: &str) -> Result<Option<(crate::parser::CsvDef, PathBuf)>> {
         let Some((lib, member)) = dataset.split_once('.') else { return Ok(None) };
@@ -874,17 +874,17 @@ impl Libraries {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Member {
     Parquet(PathBuf),
-    /// ユーザ仮想データセット（リファレンス 19章）
+    /// ユーザ仮想データセット（リファレンス 16章）
     Vds(PathBuf),
     /// S3 の Parquet（url は s3://バケット/フォルダ/名前.parquet。一覧に無ければ size は None）
     S3 { url: String, size: Option<u64> },
     /// S3 にある、HIVE のライブラリのデータセット（url は s3://バケット/フォルダ/名前/）
     HiveS3 { url: String },
-    /// CSV のライブラリの CSV（リファレンス 10章）。def は読み方
+    /// CSV のライブラリの CSV（リファレンス 12章）。def は読み方
     Csv { def: crate::parser::CsvDef, csv: PathBuf },
-    /// DB のライブラリ（ODBC）の表（リファレンス 16章）。def は、表の印（src/db_in.rs が覚えている。ファイルではない）
+    /// DB のライブラリ（ODBC）の表（リファレンス 14章）。def は、表の印（src/db_in.rs が覚えている。ファイルではない）
     Db { def: PathBuf },
-    /// HIVE のライブラリのデータセット（フォルダ。中は 列=値 のフォルダに分けた Parquet。リファレンス 15章）
+    /// HIVE のライブラリのデータセット（フォルダ。中は 列=値 のフォルダに分けた Parquet。リファレンス 11章）
     Hive(PathBuf),
 }
 

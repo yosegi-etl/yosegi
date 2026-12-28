@@ -153,7 +153,7 @@ impl PartialEq for VSource {
     }
 }
 
-/// ユーザ仮想データセット（リファレンス 19章）
+/// ユーザ仮想データセット（リファレンス 16章）
 #[derive(Debug)]
 pub struct UserVds {
     /// データセット名（例: 暦.日）

@@ -147,7 +147,7 @@ impl CsvNotes {
     }
 }
 
-/// CSV のライブラリの CSV を読む（リファレンス 10章）。列は parser= の決め方で決める（columns_of）。
+/// CSV のライブラリの CSV を読む（リファレンス 12章）。列は parser= の決め方で決める（columns_of）。
 /// dataset はデータセット名（エラー・パンドラの箱の表示用）
 pub async fn read(ctx: &SessionContext, def: &CsvDef, csv_path: &Path, dataset: &str, notes: &Arc<CsvNotes>) -> Result<DataFrame> {
     let at = |m: String| plan_err(format!("データセット「{dataset}」: {m}"));

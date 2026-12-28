@@ -360,7 +360,7 @@ pub fn compare_non_null(a: &Value, b: &Value) -> Option<Ordering> {
     }
 }
 
-/// 並べ替え用の比較: NULL はどの値よりも後ろ（リファレンス 4章）、NULL どうしは等しい。
+/// 並べ替え用の比較: NULL はどの値よりも後ろ（リファレンス 5章）、NULL どうしは等しい。
 /// 式の比較（NULL を含めば不明）には使わない。
 pub fn compare_nulls_last(a: &Value, b: &Value) -> Option<Ordering> {
     match (a.is_null(), b.is_null()) {

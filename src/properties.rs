@@ -38,7 +38,7 @@ pub struct Properties {
     pub columns: Vec<ColumnProperties>,
     /// Row Group ごとの内訳（Parquet。多すぎるときは、頭の MAX_GROUPS 個まで）
     pub groups: Vec<GroupProperties>,
-    /// 版（UPDATE・DELETE で繋いだ更新分。リファレンス 17章）。版 2 から。無ければ空
+    /// 版（UPDATE・DELETE で繋いだ更新分。リファレンス 7章）。版 2 から。無ければ空
     pub versions: Vec<VersionProperties>,
     /// 補足（統計が無い、などの知らせ）
     pub notes: Vec<String>,
@@ -301,7 +301,7 @@ fn parquet(path: &Path) -> Result<Properties, String> {
         })
         .collect();
     let mut notes = Vec::new();
-    // ベクトルの列の出自（どのモデルで作ったか。リファレンス 20.3）
+    // ベクトルの列の出自（どのモデルで作ったか。リファレンス 17.3）
     for f in schema.fields().iter().filter(|f| matches!(Kind::of(f.data_type()), Kind::Vector(_))) {
         notes.push(match crate::value::Origin::of_field(f) {
             Some(o) => format!("列「{}」のベクトルの出自: {}（sha256:{}）", f.name(), if o.model.is_empty() { "名前なし" } else { &o.model }, o.sha256),

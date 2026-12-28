@@ -1,10 +1,10 @@
-//! AI に渡す Markdown（形はリファレンス 11章）。
+//! AI に渡す Markdown（形はリファレンス 20章）。
 //!
 //! 文面はここで1か所だけで作る。渡す前に利用者が見て確かめられるよう、エディタはこれをそのまま画面に出す。
 
 use crate::language::{check, lex, libnames, Lex, Places};
 
-/// 渡す Markdown の形の番号。見出しや返してもらう形を変えたら増やす（リファレンス 11章も直す）
+/// 渡す Markdown の形の番号。見出しや返してもらう形を変えたら増やす（リファレンス 20章も直す）
 pub const FORMAT: u32 = 3;
 
 /// 渡さない場所の代わりに書く文
@@ -40,27 +40,27 @@ pub struct Ask {
 const CHAPTERS: &[(&str, &str)] = &[
     ("README.md", include_str!("../docs/リファレンス/README.md")),
     ("早見表.md", include_str!("../docs/リファレンス/早見表.md")),
+    ("入門_文の意味を比べる.md", include_str!("../docs/リファレンス/入門_文の意味を比べる.md")),
     ("1_基本.md", include_str!("../docs/リファレンス/1_基本.md")),
     ("2_オプションとLOOKUP.md", include_str!("../docs/リファレンス/2_オプションとLOOKUP.md")),
-    ("21_複数の行が紐づくとき.md", include_str!("../docs/リファレンス/21_複数の行が紐づくとき.md")),
-    ("3_NULLと型と日付.md", include_str!("../docs/リファレンス/3_NULLと型と日付.md")),
-    ("4_繰り返しとGROUP_BY.md", include_str!("../docs/リファレンス/4_繰り返しとGROUP_BY.md")),
-    ("5_仮想データセット.md", include_str!("../docs/リファレンス/5_仮想データセット.md")),
-    ("19_ユーザ仮想データセット.md", include_str!("../docs/リファレンス/19_ユーザ仮想データセット.md")),
-    ("6_実行時の決まり.md", include_str!("../docs/リファレンス/6_実行時の決まり.md")),
-    ("7_データセットの並びと並列実行.md", include_str!("../docs/リファレンス/7_データセットの並びと並列実行.md")),
-    ("8_行をまたぐ値（RECALL）.md", include_str!("../docs/リファレンス/8_行をまたぐ値（RECALL）.md")),
-    ("9_動き続ける実行（LIVE）.md", include_str!("../docs/リファレンス/9_動き続ける実行（LIVE）.md")),
-    ("10_CSV.md", include_str!("../docs/リファレンス/10_CSV.md")),
-    ("11_AIに相談する.md", include_str!("../docs/リファレンス/11_AIに相談する.md")),
-    ("12_バインド変数.md", include_str!("../docs/リファレンス/12_バインド変数.md")),
-    ("13_入門_文の意味を比べる.md", include_str!("../docs/リファレンス/13_入門_文の意味を比べる.md")),
-    ("20_文の埋め込み.md", include_str!("../docs/リファレンス/20_文の埋め込み.md")),
-    ("14_S3.md", include_str!("../docs/リファレンス/14_S3.md")),
-    ("15_HIVE形式.md", include_str!("../docs/リファレンス/15_HIVE形式.md")),
-    ("16_DBの表に書く.md", include_str!("../docs/リファレンス/16_DBの表に書く.md")),
-    ("17_行の更新.md", include_str!("../docs/リファレンス/17_行の更新.md")),
-    ("18_EXCELの取り込み.md", include_str!("../docs/リファレンス/18_EXCELの取り込み.md")),
+    ("3_複数の行が紐づくとき.md", include_str!("../docs/リファレンス/3_複数の行が紐づくとき.md")),
+    ("4_NULLと型と日付.md", include_str!("../docs/リファレンス/4_NULLと型と日付.md")),
+    ("5_繰り返しとGROUP_BY.md", include_str!("../docs/リファレンス/5_繰り返しとGROUP_BY.md")),
+    ("6_行をまたぐ値（RECALL）.md", include_str!("../docs/リファレンス/6_行をまたぐ値（RECALL）.md")),
+    ("7_行の更新.md", include_str!("../docs/リファレンス/7_行の更新.md")),
+    ("8_バインド変数.md", include_str!("../docs/リファレンス/8_バインド変数.md")),
+    ("9_データセットの並びと並列実行.md", include_str!("../docs/リファレンス/9_データセットの並びと並列実行.md")),
+    ("10_S3.md", include_str!("../docs/リファレンス/10_S3.md")),
+    ("11_HIVE形式.md", include_str!("../docs/リファレンス/11_HIVE形式.md")),
+    ("12_CSV.md", include_str!("../docs/リファレンス/12_CSV.md")),
+    ("13_EXCELの取り込み.md", include_str!("../docs/リファレンス/13_EXCELの取り込み.md")),
+    ("14_DBの表に書く.md", include_str!("../docs/リファレンス/14_DBの表に書く.md")),
+    ("15_仮想データセット.md", include_str!("../docs/リファレンス/15_仮想データセット.md")),
+    ("16_ユーザ仮想データセット.md", include_str!("../docs/リファレンス/16_ユーザ仮想データセット.md")),
+    ("17_文の埋め込み.md", include_str!("../docs/リファレンス/17_文の埋め込み.md")),
+    ("18_実行時の決まり.md", include_str!("../docs/リファレンス/18_実行時の決まり.md")),
+    ("19_動き続ける実行（LIVE）.md", include_str!("../docs/リファレンス/19_動き続ける実行（LIVE）.md")),
+    ("20_AIに相談する.md", include_str!("../docs/リファレンス/20_AIに相談する.md")),
 ];
 
 /// リファレンスの番号。中身が少しでも変われば変わる（相談の文にも入れ、古いリファレンスを渡したら AI が気づけるようにする）
@@ -360,7 +360,7 @@ mod tests {
         files.sort();
         chapters.sort();
         assert_eq!(files, chapters);
-        assert!(reference().contains("# 11章"));
+        assert!(reference().contains("# 20章"));
         // 相談の文とリファレンスの1行目に、同じ番号が入る
         let id = reference_id();
         assert!(id.len() == 6 && reference().lines().next().unwrap().contains(&format!("（番号 {id}）")), "{id}");

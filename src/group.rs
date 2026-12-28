@@ -1,4 +1,4 @@
-//! GROUPBY の集計（リファレンス 4章）。
+//! GROUPBY の集計（リファレンス 5章）。
 //!
 //! key= の値ごとに集計の途中の状態を表（Groups）に持ち、文が実行されるたびに PDV の値を加える。
 //! 全行の処理が終わったら、key= の昇順（NULL は最後）に並べて Parquet に書き出す。
@@ -889,7 +889,7 @@ fn remove_runs(runs: &[PathBuf]) {
     }
 }
 
-/// キーを左の列から順に比較する（NULL は最後。リファレンス 4章）
+/// キーを左の列から順に比較する（NULL は最後。リファレンス 5章）
 fn compare_keys(a: &[Value], b: &[Value]) -> Ordering {
     for (x, y) in a.iter().zip(b) {
         // 比較できない組み合わせ（NaN など）は同じとみなす

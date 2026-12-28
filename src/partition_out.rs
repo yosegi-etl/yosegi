@@ -1,4 +1,4 @@
-//! HIVE 形式の Parquet（HIVE のライブラリ（HIVE_W ／ HIVE_A）のデータセットを出力先にした OUTPUT・APPEND・GROUPBY。リファレンス 15章）。
+//! HIVE 形式の Parquet（HIVE のライブラリ（HIVE_W ／ HIVE_A）のデータセットを出力先にした OUTPUT・APPEND・GROUPBY。リファレンス 11章）。
 //!
 //! Spark・Hive・Athena・DuckDB などが読める形（Hive 形式）で、フォルダに分けて書く:
 //!   フォルダ/年=2026/月=12/part-00000-<実行の番号>.parquet
