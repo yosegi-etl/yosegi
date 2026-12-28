@@ -182,6 +182,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             return Err(format!("「{script}」は定義ファイルです。スクリプトから LIB を通して使います（構文の確認は --parse-only）").into());
         }
         let path = std::path::Path::new(&script);
+        if let Some(def) = etl_engine::api::load_def(path).map_err(|e: DataFusionError| e.message().into_owned())? {
+            println!("[API の定義] {script}");
+            for (i, (name, ty)) in etl_engine::api::describe(&def).into_iter().enumerate() {
+                println!("  {name} {ty}{}", if i < def.args.len() { " key=" } else { "" });
+            }
+            return Ok(());
+        }
         if let Some(def) = etl_engine::embed::load_def(path).map_err(|e: DataFusionError| e.message().into_owned())? {
             println!("[埋め込みの定義] {script}");
             for (i, (name, ty)) in etl_engine::embed::describe(path, &def).into_iter().enumerate() {

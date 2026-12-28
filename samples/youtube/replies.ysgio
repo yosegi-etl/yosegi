@@ -1,0 +1,27 @@
+# YouTube のコメントへの返信。親のコメントの ID を渡す（comments の comment_id）
+# 使い方:  FOREACH yt.replies key=(comment_id -> parent_id);
+type = "api"
+url = "https://youtube.googleapis.com/youtube/v3/comments"
+key = "youtube"
+key_header = "X-goog-api-key"
+args = [["parent_id", "parentId"]]
+params = { part = "snippet", maxResults = "100", textFormat = "plainText" }
+rows = "items"
+page = ["pageToken", "nextPageToken"]
+columns = [
+   ["reply_id",          "string",   "id"],
+   ["text",              "string",   "snippet.textOriginal"],
+   ["author",            "string",   "snippet.authorDisplayName"],
+   ["author_channel_id", "string",   "snippet.authorChannelId.value"],
+   ["like_count",        "int",      "snippet.likeCount"],
+   ["published_at",      "datetime", "snippet.publishedAt"],
+   ["updated_at",        "datetime", "snippet.updatedAt"],
+]
+error = "error.errors.0.reason"
+
+[errors]
+commentNotFound = "このコメントは見つかりません"
+quotaExceeded = "YouTube Data API の 1 日の上限に達しました（太平洋時間の 0 時に戻ります）"
+rateLimitExceeded = "短い間に呼びすぎました。少し待ってから動かしてください"
+badRequest = "YouTube が断りました（API キーが正しいか、確かめてください）"
+forbidden = "YouTube が断りました（このキーで YouTube Data API v3 を使えるようにしてあるか、確かめてください）"

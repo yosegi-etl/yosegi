@@ -104,7 +104,7 @@ pub fn of(catalog: &Catalog, dataset: &str) -> Result<Properties, String> {
         }
         Member::Vds(path) if path.as_os_str().is_empty() => Properties { kind: "システム仮想データセット".into(), args: args(), columns: columns(), ..Properties::default() },
         Member::Vds(path) => {
-            let kind = if catalog.is_embedding(dataset) { "仮想データセット（文の埋め込みの定義）" } else { "仮想データセット（.vds の定義）" };
+            let kind = if catalog.is_api(dataset) { "仮想データセット（Web API の定義）" } else if catalog.is_embedding(dataset) { "仮想データセット（文の埋め込みの定義）" } else { "仮想データセット（.vds の定義）" };
             let (file_bytes, modified) = file_facts(&path);
             Properties { kind: kind.into(), path: Some(text(&path)), file_bytes, modified, args: args(), columns: columns(), ..Properties::default() }
         }

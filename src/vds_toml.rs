@@ -1,4 +1,4 @@
-//! TOML で書く .ysgio の定義（文の埋め込み）を読む。
+//! TOML で書く .ysgio の定義（文の埋め込み・Web API）を読む。
 //!
 //! .vds には2つの書き方がある:
 //! - `DATASET …; … END;` で始まるもの: スクリプトで書く仮想データセット（src/vds.rs。今までどおり）
@@ -17,10 +17,11 @@ use std::ops::Range;
 
 use toml_edit::{Document, Item};
 
+use crate::api::ApiDef;
 use crate::parser::{EmbedDef, ParseError};
 
 /// 定義の種類（type = に書く名前）
-const TYPES: &str = "\"embedding\"（文の埋め込み）";
+const TYPES: &str = "\"embedding\"（文の埋め込み）か \"api\"（Web API を読む）";
 
 /// スクリプトで書く仮想データセットか（空白とコメント /* */ の後が DATASET）
 pub fn is_script(src: &str) -> bool {
@@ -77,7 +78,7 @@ impl<'a> Doc<'a> {
             return Err(self.error(None, format!("定義の種類がありません。type = に {TYPES} を書きます")));
         };
         match item.as_str() {
-            Some(t @ "embedding") => Ok(t),
+            Some(t @ ("embedding" | "api")) => Ok(t),
             _ => Err(self.error(item.span(), format!("type = には {TYPES} を書きます"))),
         }
     }
@@ -129,6 +130,125 @@ pub fn parse_embed_def(src: &str) -> Result<Option<EmbedDef>, ParseError> {
         (Some(_), Some(_)) => Err(d.error(d.doc.get("path").and_then(Item::span), "model = と path = は、どちらか一方を書きます（model = は初めて使うときに取得し、path = は手で置いたフォルダを読みます）")),
         _ => Ok(Some(def)),
     }
+}
+
+/// .ysgio が API の定義（type = "api"）なら読んで返す。ほかの定義なら None（src/api.rs）
+pub fn parse_api_def(src: &str) -> Result<Option<ApiDef>, ParseError> {
+    use crate::api::{key_hosts, key_names, ApiColumn, ApiType, TYPE_NAMES};
+    let Some(d) = Doc::read(src)? else { return Ok(None) };
+    if d.kind()? != "api" {
+        return Ok(None);
+    }
+    d.check_names("API の定義", &["type", "url", "key", "key_header", "args", "params", "rows", "page", "columns", "error", "errors"])?;
+    // 空でない文字列
+    let get = |name: &str| -> Result<Option<(String, Option<Range<usize>>)>, ParseError> {
+        match d.string(name)? {
+            Some((v, span)) if v.trim().is_empty() => Err(d.error(span, format!("{name} = の値が空です"))),
+            v => Ok(v),
+        }
+    };
+    // 文字列の並び（[["a", "b"], …] の内側と、page = ["a", "b"]）
+    let words = |v: &toml_edit::Value, what: &str| -> Result<Vec<String>, ParseError> {
+        let list = v.as_array().ok_or_else(|| d.error(v.span(), format!("{what}（文字列は \" \" で囲みます）")))?;
+        list.iter().map(|w| w.as_str().filter(|s| !s.trim().is_empty()).map(str::to_string).ok_or_else(|| d.error(w.span(), format!("{what}（文字列は \" \" で囲みます）")))).collect()
+    };
+    // 並びの並び（args = と columns =）
+    let lists = |name: &str, what: &str| -> Result<Vec<(Vec<String>, Option<Range<usize>>)>, ParseError> {
+        let Some(item) = d.doc.get(name) else { return Ok(Vec::new()) };
+        let outer = item.as_array().ok_or_else(|| d.error(item.span(), what))?;
+        outer.iter().map(|v| Ok((words(v, what)?, v.span()))).collect()
+    };
+    // 名前 = "値" の表（params = と [errors]）
+    let table = |name: &str| -> Result<Vec<(String, String)>, ParseError> {
+        let Some(item) = d.doc.get(name) else { return Ok(Vec::new()) };
+        let what = format!("{name} = には、名前 = \"値\" を並べます（例: {name} = {{ part = \"snippet\" }}）");
+        let t = item.as_table_like().ok_or_else(|| d.error(item.span(), what.as_str()))?;
+        t.iter().map(|(k, v)| v.as_str().map(|s| (k.to_string(), s.to_string())).ok_or_else(|| d.error(v.span(), format!("{name} = の「{k}」の値は、文字列（\" \" で囲む）で書きます")))).collect()
+    };
+
+    // url: https だけ（この PC の中の相手だけは http でもよい）。パラメータは params = に書く
+    let Some((url, url_span)) = get("url")? else {
+        return Err(d.error(None, "API の定義には、url =（呼ぶ場所）を書きます（例: url = \"https://example.com/v1/items\"）"));
+    };
+    let parsed = reqwest::Url::parse(&url).map_err(|_| d.error(url_span.clone(), "url = の値を、URL として読めません（例: url = \"https://example.com/v1/items\"）"))?;
+    let host = parsed.host_str().unwrap_or("").to_lowercase();
+    let local = matches!(host.as_str(), "localhost" | "127.0.0.1");
+    if !(parsed.scheme() == "https" || (parsed.scheme() == "http" && local)) {
+        return Err(d.error(url_span, "url = は https:// で始めます（暗号化しない通信は、この PC の中の相手 http://localhost・http://127.0.0.1 だけです）"));
+    }
+    if parsed.query().is_some() || parsed.fragment().is_some() || !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err(d.error(url_span, "url = には、? より後ろと、利用者名を書きません（パラメータは params = に、キーは key = に書きます）"));
+    }
+
+    // key: 知っている名前だけ。送ってよい相手も決まっている
+    let key = match (get("key")?, get("key_header")?) {
+        (None, None) => None,
+        (None, Some((_, span))) => return Err(d.error(span, "key_header = は、key =（「API キーの管理」に登録した名前）と一緒に書きます")),
+        (Some((_, span)), None) => return Err(d.error(span, "key = を書くときは、key_header =（キーを入れる見出しの名前。例: key_header = \"X-goog-api-key\"）も書きます")),
+        (Some((name, span)), Some((header, header_span))) => {
+            let Some(hosts) = key_hosts(&name) else {
+                return Err(d.error(span, format!("key = に書けるのは {} です（「API キーの管理」に登録した名前。「{name}」があります）", key_names())));
+            };
+            if !hosts.contains(&host.as_str()) {
+                return Err(d.error(span, format!("キー「{name}」を送れる相手は {} だけです（url = の相手は「{host}」）", hosts.join(" / "))));
+            }
+            if reqwest::header::HeaderName::from_bytes(header.as_bytes()).is_err() {
+                return Err(d.error(header_span, "key_header = の値を、見出しの名前として読めません（例: key_header = \"X-goog-api-key\"）"));
+            }
+            Some((name, header))
+        }
+    };
+
+    const ARGS: &str = "args = には、[\"key= で受け取る名前\", \"渡すパラメータ\"] を並べます（例: args = [[\"video_id\", \"id\"]]）";
+    let mut names: Vec<String> = Vec::new();
+    let mut unique = |name: &str, span: &Option<Range<usize>>| -> Result<(), ParseError> {
+        if !crate::parser::is_plain_name(name) {
+            return Err(d.error(span.clone(), format!("「{name}」は、列の名前に使えません（空白や記号の無い名前にします）")));
+        }
+        if names.iter().any(|n| n.eq_ignore_ascii_case(name)) {
+            return Err(d.error(span.clone(), format!("「{name}」が 2 回あります（args = と columns = の名前は、重ならないようにします）")));
+        }
+        names.push(name.to_string());
+        Ok(())
+    };
+    let mut args = Vec::new();
+    for (w, span) in lists("args", ARGS)? {
+        let [name, param] = w.as_slice() else { return Err(d.error(span, ARGS)) };
+        unique(name, &span)?;
+        args.push((name.clone(), param.clone()));
+    }
+    let columns_what = format!("columns = には、[\"列の名前\", \"型\", \"返事の中の場所\"] を並べます（例: columns = [[\"title\", \"string\", \"snippet.title\"]]。型は {TYPE_NAMES}。場所を省くと、列の名前と同じ）");
+    let mut columns = Vec::new();
+    for (w, span) in lists("columns", &columns_what)? {
+        let (name, ty, path) = match w.as_slice() {
+            [name, ty] => (name, ty, name),
+            [name, ty, path] => (name, ty, path),
+            _ => return Err(d.error(span, columns_what.as_str())),
+        };
+        let Some(ty) = ApiType::from_name(ty) else {
+            return Err(d.error(span, format!("列「{name}」の型「{ty}」は使えません（型は {TYPE_NAMES}）")));
+        };
+        unique(name, &span)?;
+        columns.push(ApiColumn { name: name.clone(), ty, path: path.clone() });
+    }
+    if columns.is_empty() {
+        return Err(d.error(d.doc.get("columns").and_then(Item::span), columns_what));
+    }
+    const PAGE: &str = "page = には、[\"続きを読むパラメータ\", \"返事の中の、続きの印の場所\"] を書きます（例: page = [\"pageToken\", \"nextPageToken\"]）";
+    let page = match d.doc.get("page") {
+        None => None,
+        Some(item) => {
+            let w = item.as_value().ok_or_else(|| d.error(item.span(), PAGE)).and_then(|v| words(v, PAGE))?;
+            let [param, next] = w.as_slice() else { return Err(d.error(item.span(), PAGE)) };
+            Some((param.clone(), next.clone()))
+        }
+    };
+    let errors = table("errors")?;
+    let error = get("error")?.map(|(v, _)| v);
+    if error.is_none() && !errors.is_empty() {
+        return Err(d.error(d.doc.as_table().key("errors").and_then(|k| k.span()), "errors = を書くときは、error =（断られたときの、理由の名前の場所。例: error = \"error.errors.0.reason\"）も書きます"));
+    }
+    Ok(Some(ApiDef { url, key, args, params: table("params")?, rows: get("rows")?.map(|(v, _)| v), page, columns, error, errors }))
 }
 
 /// TOML の文字列として書く（" と \ を逃がす）
@@ -200,12 +320,58 @@ mod tests {
     }
 
     #[test]
+    fn api_の定義を読む() {
+        let def = parse_api_def("type = \"api\"\nurl = \"https://example.com/v1/items\"\nargs = [[\"id\", \"item\"]]\nparams = { size = \"10\" }\nrows = \"data\"\npage = [\"cursor\", \"next\"]\ncolumns = [[\"name\", \"string\"], [\"n\", \"int\", \"count.total\"]]\n").unwrap().unwrap();
+        assert_eq!(def.url, "https://example.com/v1/items");
+        assert_eq!(def.args, [("id".to_string(), "item".to_string())]);
+        assert_eq!(def.params, [("size".to_string(), "10".to_string())]);
+        assert_eq!((def.rows.as_deref(), def.page), (Some("data"), Some(("cursor".to_string(), "next".to_string()))));
+        assert_eq!(def.columns.iter().map(|c| (c.name.as_str(), c.path.as_str())).collect::<Vec<_>>(), [("name", "name"), ("n", "count.total")]);
+        assert_eq!(def.key, None);
+        // ほかの定義は None。埋め込みの側から見ても None
+        assert_eq!(parse_api_def("type = \"embedding\"\nmodel = \"a/b\"\n").unwrap(), None);
+        assert_eq!(parse_embed_def("type = \"api\"\n").unwrap(), None);
+        // この PC の中の相手は http でもよい
+        assert!(parse_api_def("type = \"api\"\nurl = \"http://127.0.0.1:8080/a\"\ncolumns = [[\"a\", \"string\"]]\n").is_ok());
+    }
+
+    #[test]
+    fn api_の定義の誤り() {
+        let api = |rest: &str| parse_api_def(&format!("type = \"api\"\n{rest}")).unwrap_err();
+        const URL: &str = "url = \"https://youtube.googleapis.com/youtube/v3/videos\"\n";
+        const COLS: &str = "columns = [[\"a\", \"string\"]]\n";
+        for (e, line, text) in [
+            (api(COLS), 1, "url =（呼ぶ場所）を書きます"),
+            (api("url = \"http://example.com/a\"\n"), 2, "https:// で始めます"),
+            (api("url = \"https://example.com/a?key=1\"\n"), 2, "? より後ろ"),
+            (api("url = \"example\"\n"), 2, "URL として読めません"),
+            (api(URL), 1, "columns = には"),
+            (api(&format!("{URL}columns = [[\"a\", \"text\"]]\n")), 3, "型「text」は使えません"),
+            (api(&format!("{URL}columns = [[\"a\"]]\n")), 3, "columns = には"),
+            (api(&format!("{URL}columns = [[\"a\", \"int\"], [\"A\", \"int\"]]\n")), 3, "「A」が 2 回あります"),
+            (api(&format!("{URL}args = [[\"a\", \"id\"]]\n{COLS}")), 4, "「a」が 2 回あります"),
+            (api(&format!("{URL}args = [\"a\"]\n{COLS}")), 3, "args = には"),
+            (api(&format!("{URL}{COLS}page = \"pageToken\"\n")), 4, "page = には"),
+            (api(&format!("{URL}{COLS}params = {{ n = 3 }}\n")), 4, "「n」の値は、文字列"),
+            (api(&format!("{URL}{COLS}key = \"youtube\"\n")), 4, "key_header ="),
+            (api(&format!("{URL}{COLS}key_header = \"X\"\n")), 4, "key =（「API キーの管理」"),
+            (api(&format!("{URL}{COLS}key = \"claude\"\nkey_header = \"X\"\n")), 4, "key = に書けるのは \"youtube\" です"),
+            // キーは、決まった相手にしか送らない
+            (api(&format!("url = \"https://example.com/a\"\n{COLS}key = \"youtube\"\nkey_header = \"X\"\n")), 4, "キー「youtube」を送れる相手は"),
+            (api(&format!("{URL}{COLS}[errors]\nx = \"y\"\n")), 4, "error =（"),
+            (api(&format!("{URL}{COLS}method = \"POST\"\n")), 4, "API の定義に書けるのは"),
+        ] {
+            assert!(e.line == line && e.message.contains(text), "{line} 行目「{text}」のはずが: {e:?}");
+        }
+    }
+
+    #[test]
     fn 定義の誤り() {
         let embed = |s: &str| parse_embed_def(s).unwrap_err();
         for (e, line, text) in [
             (embed("delimiter = \"tab\"\n"), 1, "定義の種類がありません"),
             (embed("type = \"表\"\n"), 1, "type = には"),
-            (embed("type = \"csv_export\"\n"), 1, "type = には \"embedding\"（文の埋め込み） を書きます"),
+            (embed("type = \"csv_export\"\n"), 1, "type = には \"embedding\"（文の埋め込み）か \"api\"（Web API を読む） を書きます"),
             (embed("type = \"embedding\"\nmodel = a\n"), 2, "定義（TOML）の書き方に誤りがあります"),
             (embed("type = \"embedding\"\npath = 3\n"), 2, "path = の値は、文字列"),
             (embed("type = \"embedding\"\n"), 1, "model =（モデルの名前）か path ="),

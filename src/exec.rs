@@ -1203,6 +1203,10 @@ async fn open_source(ctx: &SessionContext, libs: &Libraries, name: &str, opts: &
         Some(ds) => Source::Virtual(VSource::Sys(SysSource::at_step_start(ds, &opts.args, libs)?)),
         None => {
             if let Member::Vds(path) = libs.resolve_input(name)? {
+                // Web API（.ysgio の type = "api"）
+                if let Some(def) = crate::api::load_def(&path)? {
+                    return Ok(Source::Virtual(VSource::Api(Arc::new(crate::api::ApiVds::new(name, def)))));
+                }
                 // 文の埋め込み（.ysgio の EMBEDDING）: モデルを読む（無ければ取得する）
                 if let Some(def) = crate::embed::load_def(&path)? {
                     let log = |m: &str| match &opts.live_log {

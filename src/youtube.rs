@@ -24,7 +24,7 @@ pub fn set_key(key: Option<String>) {
     *KEY.lock().unwrap() = key.filter(|k| !k.trim().is_empty());
 }
 
-fn key() -> Result<String, String> {
+pub(crate) fn key() -> Result<String, String> {
     if let Some(k) = KEY.lock().unwrap().clone() {
         return Ok(k);
     }
@@ -37,6 +37,27 @@ fn key() -> Result<String, String> {
 /// 通信用の実行環境（行を作る所は同期の処理なので、ここに投げて、答えを待つ）
 static RUNTIME: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().expect("通信用の実行環境"));
 static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| reqwest::Client::builder().timeout(std::time::Duration::from_secs(30)).build().expect("通信の部品"));
+
+/// url を、query と見出し（名前と値。API キー）を付けて GET で読み、状態の番号と本文を返す（TOML で定義する API も使う。src/api.rs）。
+/// つながらなければ、わけを返す（URL も見出しの値も入れない）
+pub(crate) fn fetch(url: &str, query: &[(String, String)], header: Option<(String, String)>) -> Result<(u16, String), String> {
+    let mut request = CLIENT.get(url).query(query);
+    if let Some((name, value)) = header {
+        request = request.header(name, value);
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    RUNTIME.spawn(async move {
+        let answer = async {
+            let response = request.send().await.map_err(|e| e.without_url().to_string())?;
+            let status = response.status();
+            let body = response.text().await.map_err(|e| e.without_url().to_string())?;
+            Ok::<_, String>((status.as_u16(), body))
+        }
+        .await;
+        let _ = tx.send(answer);
+    });
+    rx.recv().map_err(|_| "返事を待てませんでした".to_string())?.map_err(|e| format!("つながりませんでした（{e}）"))
+}
 
 /// path（commentThreads など）を、query を付けて読む。断られたら、わけを返す（キーは入れない）
 fn get(path: &str, query: &[(&str, &str)]) -> Result<Json, String> {
@@ -85,7 +106,7 @@ fn text(v: &Json) -> Value {
 }
 
 /// 数。YouTube は、数を文字列で返すことがある（再生数など）
-fn int(v: &Json) -> Value {
+pub(crate) fn int(v: &Json) -> Value {
     match v.as_i64().or_else(|| v.as_str().and_then(|s| s.parse().ok())) {
         Some(n) => Value::Int(n),
         None => Value::Null,
@@ -93,7 +114,7 @@ fn int(v: &Json) -> Value {
 }
 
 /// 日時（ISO 8601）を、この PC の時刻にする（sys.dir の modified と同じ扱い）
-fn time(v: &Json) -> Value {
+pub(crate) fn time(v: &Json) -> Value {
     let local = v.as_str().and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()).map(|t| t.with_timezone(&chrono::Local).naive_local().and_utc().timestamp_micros());
     match local {
         Some(micros) => Value::Timestamp(micros),
@@ -102,7 +123,7 @@ fn time(v: &Json) -> Value {
 }
 
 /// 長さ（ISO 8601 の P#DT#H#M#S）を秒にする。読めなければ NULL
-fn seconds(v: &Json) -> Value {
+pub(crate) fn seconds(v: &Json) -> Value {
     let Some(s) = v.as_str().and_then(|s| s.strip_prefix('P')) else { return Value::Null };
     let (mut total, mut number, mut in_time) = (0i64, String::new(), false);
     for c in s.chars() {

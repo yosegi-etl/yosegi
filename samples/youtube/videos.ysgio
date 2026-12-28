@@ -1,0 +1,34 @@
+# YouTube の動画の情報（題・再生数・長さなど）。動画 1 本につき 1 行
+# 使い方:  LIB yt 'youtube';   STREAM yt.videos key=('動画ID' -> video_id);
+type = "api"
+url = "https://youtube.googleapis.com/youtube/v3/videos"
+key = "youtube"
+key_header = "X-goog-api-key"
+args = [["video_id", "id"]]
+params = { part = "snippet,contentDetails,statistics,status,liveStreamingDetails" }
+rows = "items"
+columns = [
+   ["title",         "string",   "snippet.title"],
+   ["description",   "string",   "snippet.description"],
+   ["channel_id",    "string",   "snippet.channelId"],
+   ["channel_title", "string",   "snippet.channelTitle"],
+   ["published_at",  "datetime", "snippet.publishedAt"],
+   ["category_id",   "string",   "snippet.categoryId"],
+   ["tags",          "list",     "snippet.tags"],
+   ["duration",      "seconds",  "contentDetails.duration"],
+   ["live",          "string",   "snippet.liveBroadcastContent"],
+   ["view_count",    "int",      "statistics.viewCount"],
+   ["like_count",    "int",      "statistics.likeCount"],
+   ["comment_count", "int",      "statistics.commentCount"],
+   ["privacy",       "string",   "status.privacyStatus"],
+   ["live_start",    "datetime", "liveStreamingDetails.actualStartTime"],
+   ["live_end",      "datetime", "liveStreamingDetails.actualEndTime"],
+   ["live_chat_id",  "string",   "liveStreamingDetails.activeLiveChatId"],
+]
+error = "error.errors.0.reason"
+
+[errors]
+quotaExceeded = "YouTube Data API の 1 日の上限に達しました（太平洋時間の 0 時に戻ります）"
+rateLimitExceeded = "短い間に呼びすぎました。少し待ってから動かしてください"
+badRequest = "YouTube が断りました（API キーが正しいか、確かめてください）"
+forbidden = "YouTube が断りました（このキーで YouTube Data API v3 を使えるようにしてあるか、確かめてください）"

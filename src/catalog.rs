@@ -172,8 +172,19 @@ impl Catalog {
     pub fn is_finite(&self, dataset: &str) -> bool {
         match resolve_sys(dataset) {
             Ok(Some(builtin)) => builtin.finite(),
-            _ => self.is_embedding(dataset),
+            _ => self.is_embedding(dataset) || self.api_def(dataset).is_some(),
         }
+    }
+
+    /// Web API の定義（.ysgio の type = "api"）なら、その中身
+    fn api_def(&self, dataset: &str) -> Option<crate::api::ApiDef> {
+        let Ok(Member::Vds(path)) = self.libraries.as_ref()?.resolve_input(dataset) else { return None };
+        crate::api::load_def(&path).ok().flatten()
+    }
+
+    /// Web API の定義（.ysgio の type = "api"）か
+    pub fn is_api(&self, dataset: &str) -> bool {
+        self.api_def(dataset).is_some()
     }
 
     pub fn virtual_args(&self, dataset: &str) -> Option<Vec<ArgInfo>> {
@@ -181,6 +192,10 @@ impl Catalog {
             Ok(Some(builtin)) => VSource::sys(builtin),
             _ => {
                 let Ok(Member::Vds(path)) = self.libraries.as_ref()?.resolve_input(dataset) else { return None };
+                if let Ok(Some(def)) = crate::api::load_def(&path) {
+                    let n = def.args.len();
+                    return Some(crate::api::describe(&def).into_iter().take(n).map(|(name, ty)| ArgInfo { name, ty, required: true }).collect());
+                }
                 if let Ok(Some(def)) = crate::embed::load_def(&path) {
                     let (name, ty) = crate::embed::describe(&path, &def).swap_remove(0);
                     return Some(vec![ArgInfo { name, ty, required: true }]);
@@ -201,6 +216,9 @@ impl Catalog {
             return Some(source.columns().into_iter().skip(source.n_args()).map(|c| c.name).collect());
         }
         let Ok(Member::Vds(path)) = self.libraries.as_ref()?.resolve_input(dataset) else { return None };
+        if let Ok(Some(def)) = crate::api::load_def(&path) {
+            return Some(def.columns.into_iter().map(|c| c.name).collect());
+        }
         if let Ok(Some(def)) = crate::embed::load_def(&path) {
             return Some(crate::embed::describe(&path, &def).into_iter().skip(1).map(|(name, _)| name).collect());
         }
@@ -231,6 +249,10 @@ impl Catalog {
             Ok(Member::Parquet(path)) => parquet_columns(&path),
             // CSV の CSV（列の決め方は parser=）
             Ok(Member::Csv { def, csv }) => crate::csv::columns_of(&csv, &def).map(|columns| columns.into_iter().map(|c| (c.name, c.ty.label().to_string())).collect()).unwrap_or_default(),
+            Ok(Member::Vds(path)) if matches!(crate::api::load_def(&path), Ok(Some(_))) => match crate::api::load_def(&path) {
+                Ok(Some(def)) => crate::api::describe(&def),
+                _ => Vec::new(),
+            },
             Ok(Member::Vds(path)) if matches!(crate::embed::load_def(&path), Ok(Some(_))) => match crate::embed::load_def(&path) {
                 Ok(Some(def)) => crate::embed::describe(&path, &def),
                 _ => Vec::new(),

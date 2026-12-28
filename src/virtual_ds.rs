@@ -140,6 +140,8 @@ pub enum VSource {
     User(Arc<UserVds>),
     /// 文の埋め込み（.ysgio の EMBEDDING。text を渡すと vector を1行返す。src/embed.rs）
     Embed(Arc<crate::embed::EmbedVds>),
+    /// Web API（.ysgio の type = "api"。増分 1 つが 1 ページ。src/api.rs）
+    Api(Arc<crate::api::ApiVds>),
 }
 
 impl PartialEq for VSource {
@@ -148,6 +150,7 @@ impl PartialEq for VSource {
             (VSource::Sys(a), VSource::Sys(b)) => a == b,
             (VSource::User(a), VSource::User(b)) => Arc::ptr_eq(a, b),
             (VSource::Embed(a), VSource::Embed(b)) => Arc::ptr_eq(a, b),
+            (VSource::Api(a), VSource::Api(b)) => Arc::ptr_eq(a, b),
             _ => false,
         }
     }
@@ -183,6 +186,7 @@ impl VSource {
             VSource::Sys(s) => s.ds.name(),
             VSource::User(u) => u.name.clone(),
             VSource::Embed(e) => e.name.clone(),
+            VSource::Api(a) => a.name.clone(),
         }
     }
 
@@ -191,7 +195,7 @@ impl VSource {
         match self {
             VSource::Sys(s) => s.ds.finite(),
             VSource::User(_) => false,
-            VSource::Embed(_) => true,
+            VSource::Embed(_) | VSource::Api(_) => true,
         }
     }
 
@@ -199,7 +203,7 @@ impl VSource {
     fn one_row_per_step(&self) -> bool {
         match self {
             VSource::Sys(s) => s.ds.one_row_per_step(),
-            VSource::User(_) => false,
+            VSource::User(_) | VSource::Api(_) => false,
             VSource::Embed(_) => true,
         }
     }
@@ -220,6 +224,7 @@ impl VSource {
                 VColumn { name: "text".into(), data_type: DataType::Utf8 },
                 VColumn { name: "vector".into(), data_type: crate::value::vector_type(e.dim) },
             ],
+            VSource::Api(a) => a.columns().into_iter().map(|(name, data_type)| VColumn { name, data_type }).collect(),
             VSource::User(u) => u
                 .plan
                 .columns
@@ -234,6 +239,7 @@ impl VSource {
         match self {
             VSource::Sys(s) => s.ds.n_args(),
             VSource::Embed(_) => 1,
+            VSource::Api(a) => a.def.args.len(),
             VSource::User(u) => u.plan.n_keys,
         }
     }
@@ -241,7 +247,7 @@ impl VSource {
     /// i 番目の引数のデフォルト値（spec §3A.5。システム仮想データセットには無い）
     pub fn default(&self, i: usize) -> Option<Value> {
         match self {
-            VSource::Sys(_) | VSource::Embed(_) => None,
+            VSource::Sys(_) | VSource::Embed(_) | VSource::Api(_) => None,
             VSource::User(u) => u.plan.columns.get(i).and_then(|c| c.default.clone()),
         }
     }
@@ -259,6 +265,17 @@ impl VSource {
                 Err(why) => {
                     pandora.add(at.0, at.1, &format!("{}: {why}。0行としました", s.ds.name()), || {
                         s.columns().iter().zip(args).map(|(c, v)| format!("{} = {}", c.name, show_value(v))).collect::<Vec<_>>().join(", ")
+                    });
+                    Ok(Generated::Made)
+                }
+            },
+            // 読めなかったとき（キーが無い・相手が断った）も、0 行にして、パンドラの箱に入れる
+            VSource::Api(a) => match a.generate(args, step, out) {
+                Ok(true) => Ok(Generated::Made),
+                Ok(false) => Ok(Generated::End),
+                Err(why) => {
+                    pandora.add(at.0, at.1, &format!("{}: {why}。0行としました", a.name), || {
+                        a.def.args.iter().zip(args).map(|((name, _), v)| format!("{name} = {}", show_value(v))).collect::<Vec<_>>().join(", ")
                     });
                     Ok(Generated::Made)
                 }
@@ -344,7 +361,7 @@ impl VCall {
                 let pct = if s.steps == 0 { 0.0 } else { s.cache_hits as f64 * 100.0 / s.steps as f64 };
                 format!("（キャッシュに当たった {} 回、{pct:.1}%）", s.cache_hits)
             }
-            VSource::Sys(_) | VSource::Embed(_) => String::new(),
+            VSource::Sys(_) | VSource::Embed(_) | VSource::Api(_) => String::new(),
         };
         let text = format!(
             "{}（仮想データセット）: 呼び出し {} 回、増分 {} 回{cache}で作った行 {} 行 → {skipped}where= に合って渡した行 {} 行（1回あたり最大 {} 行）／ where=: {filter}",

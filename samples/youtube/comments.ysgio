@@ -1,0 +1,29 @@
+# YouTube の動画のコメント（最上位のコメントだけ。新しい順）。返信は replies で読む
+# 使い方:  LIB yt 'youtube';   STREAM yt.comments key=('動画ID' -> video_id) rows=200;
+type = "api"
+url = "https://youtube.googleapis.com/youtube/v3/commentThreads"
+key = "youtube"
+key_header = "X-goog-api-key"
+args = [["video_id", "videoId"]]
+params = { part = "snippet", maxResults = "100", order = "time", textFormat = "plainText" }
+rows = "items"
+page = ["pageToken", "nextPageToken"]
+columns = [
+   ["comment_id",        "string",   "snippet.topLevelComment.id"],
+   ["text",              "string",   "snippet.topLevelComment.snippet.textOriginal"],
+   ["author",            "string",   "snippet.topLevelComment.snippet.authorDisplayName"],
+   ["author_channel_id", "string",   "snippet.topLevelComment.snippet.authorChannelId.value"],
+   ["like_count",        "int",      "snippet.topLevelComment.snippet.likeCount"],
+   ["reply_count",       "int",      "snippet.totalReplyCount"],
+   ["published_at",      "datetime", "snippet.topLevelComment.snippet.publishedAt"],
+   ["updated_at",        "datetime", "snippet.topLevelComment.snippet.updatedAt"],
+]
+error = "error.errors.0.reason"
+
+[errors]
+commentsDisabled = "この動画は、コメントを受け付けていません"
+videoNotFound = "この動画は見つかりません（動画 ID を確かめてください）"
+quotaExceeded = "YouTube Data API の 1 日の上限に達しました（太平洋時間の 0 時に戻ります）"
+rateLimitExceeded = "短い間に呼びすぎました。少し待ってから動かしてください"
+badRequest = "YouTube が断りました（API キーが正しいか、確かめてください）"
+forbidden = "YouTube が断りました（このキーで YouTube Data API v3 を使えるようにしてあるか、確かめてください）"
