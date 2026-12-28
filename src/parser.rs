@@ -3091,8 +3091,12 @@ impl Parser {
         // key= が必要かどうかはデータセットの種類で決まる（仮想データセットでは省略できる）ので、コンパイル時に確かめる
         self.check_key_duplicates(&lookup.key, &lookup_token, stmt_name)?;
         self.check_var_duplicates(&lookup.var, &lookup.var_names, &lookup_token, stmt_name)?;
-        if lookup.var.is_empty() {
-            return Err(self.error_at(&lookup_token, format!("{stmt_name} には keep= が必要です")));
+        // LOOKUP は、見つかったかどうか（in=）だけを使うなら、keep= を省ける（SQL の EXISTS に当たる。利用者の決め 2026-12-28）
+        if lookup.var.is_empty() && (stmt_name != "LOOKUP" || lookup.in_flag.is_none()) {
+            return Err(self.error_at(&lookup_token, match stmt_name {
+                "LOOKUP" => "LOOKUP には、keep=（受け取る列）か in=（見つかったかどうか）が必要です（例: keep=顧客名 ／ in=あり）".to_string(),
+                _ => format!("{stmt_name} には keep= が必要です"),
+            }));
         }
         Ok(lookup)
     }

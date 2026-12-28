@@ -531,6 +531,7 @@ RUN;
 | `WHERE 条件` | `where=(条件)` | 1.3 |
 | 一時テーブル・`WITH` | `work` に書いて、次のステップで読む | 1.4 |
 | `LEFT JOIN`（相手は 1 件だけ） | `LOOKUP 相手 keep=列 key=列;`（何件あっても 1 件。行は増えない） | 2.1 |
+| `WHERE EXISTS (…)` / `WHERE NOT EXISTS (…)` | `LOOKUP 相手 key=列 in=いる;` と `IF いる = 1 THEN OUTPUT …;`（いない行は `いる = 0`） | 2.2 |
 | `ROW_NUMBER() OVER (PARTITION BY … ORDER BY 日付 DESC) = 1`（いちばん新しい 1 件） | `GROUPBY … max=日付` で日付を求め、その日付も `key=` にして `LOOKUP`。または `FOREACH` の中の `IF` で比べる | [3章](03_複数の行が紐づくとき.md) |
 | `JOIN`（合う行をすべて） | `FOREACH 相手 keep=列 key=列;` … `END;`（合う行の数だけ、中の文が動く） | 3.2 |
 | `CREATE TABLE 出力先 AS SELECT … GROUP BY …` と `sum`・`min`・`max`・`avg` | `GROUPBY 出力先 key=列 sum=列 min=列 max=列 mean=列;` | 5.1 |

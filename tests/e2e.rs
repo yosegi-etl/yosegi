@@ -2099,6 +2099,45 @@ RUN;"
     }
 }
 
+/// keep= を書かない LOOKUP（いるかどうかだけを調べる。SQL の EXISTS）
+#[tokio::test]
+async fn in_だけの_lookup() {
+    // 相手 m は k = 0, 2, 4, … の偶数が 3 行ずつと、k が NULL の行。調べる行は 1..2000 で、5 の倍数の k は NULL
+    let head = "STREAM sys.for keep=i rows=3000; k = int((i - 1) / 3) * 2; IF i = 3000 THEN k = null; OUTPUT work.m; RUN;\nSTREAM sys.for keep=(i -> k) rows=2000; 元 = k; IF mod(k, 5) = 0 THEN k = null; OUTPUT work.t; RUN;\n";
+    let ctx = SessionContext::new();
+    for (tag, budget) in [("mem", usize::MAX), ("disk", 200)] {
+        let tmp = WorkDir::create(None).unwrap();
+        let out = tmp.path().to_string_lossy().replace('\\', "/");
+        let src = format!("LIB_W o '{out}';\n{head}STREAM work.t; LOOKUP work.m key=k in=いる; 答 = いる; OUTPUT o.r; RUN;\nSTREAM work.t; LOOKUP work.m key=k where=(k <= 100) in=いる; IF いる = 0 THEN OUTPUT o.無い; RUN;");
+        let opts = RunOptions { memory_budget: etl_engine::memory::Budget::fixed(budget), ..RunOptions::default() };
+        let mut notes = String::new();
+        run_script(&parse_script(&src).unwrap(), &opts, &mut |e| {
+            if let StepEvent::Done(_, result) = e {
+                notes += &format!("{:?} {:?}", result.pandora, result.stats);
+            }
+        })
+        .await
+        .unwrap_or_else(|e| panic!("{tag}: {e}"));
+        // どの1件でも同じなので、同じキーが何行もあることは知らせない
+        assert!(notes.contains("見つからなかったのは") && !notes.contains("同じキーの行が複数"), "{tag}: {notes}");
+        assert_eq!(notes.contains("参照データを並べ替えてディスクに置き"), tag == "disk", "{tag}: {notes}");
+        for name in ["r", "無い"] {
+            ctx.register_parquet(format!("{tag}_{name}"), format!("{out}/{name}.parquet"), Default::default()).await.unwrap();
+        }
+        // EXISTS・NOT EXISTS と同じ答え（NULL は、いない）
+        let want = query_one(&ctx, &format!("SELECT count(*), sum(CASE WHEN \"元\" % 2 = 0 AND \"元\" % 5 <> 0 AND \"元\" <= 1998 THEN 1 ELSE 0 END) AS n FROM {tag}_r")).await;
+        let got = query_one(&ctx, &format!("SELECT count(*), sum(\"答\") AS n FROM {tag}_r")).await;
+        assert_eq!(got, want, "{tag}");
+        let left = query_one(&ctx, &format!("SELECT count(*) FROM \"{tag}_無い\"")).await;
+        let want = query_one(&ctx, &format!("SELECT count(*) FROM {tag}_r WHERE NOT (\"元\" % 2 = 0 AND \"元\" % 5 <> 0 AND \"元\" <= 100)")).await;
+        assert_eq!(left, want, "{tag}");
+    }
+    let err = parse("STREAM t; LOOKUP m key=k; OUTPUT o; RUN;").unwrap_err().to_string();
+    assert!(err.contains("LOOKUP には、keep=（受け取る列）か in=（見つかったかどうか）が必要です"), "{err}");
+    let err = parse("STREAM t; FOREACH m key=k in=いる; OUTPUT o; END; RUN;").unwrap_err().to_string();
+    assert!(err.contains("FOREACH には keep= が必要です"), "{err}");
+}
+
 #[tokio::test]
 async fn エラー_keep_と_drop() {
     let cases = [

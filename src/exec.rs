@@ -3030,7 +3030,8 @@ async fn build_tables(
             };
             take_notes(pandora, spec.line, &format!("LOOKUP {}", spec.dataset));
             // 同じキーの行が複数あり、最初に読んだ1件を選んだキー（ANY。spec §1・§3.4）
-            if let Some(key) = &table.tie_example {
+            // 見つかったかどうかだけを使う（keep= が無い）なら、どの1件でも同じなので、知らせない
+            if let (Some(key), false) = (&table.tie_example, spec.var.is_empty()) {
                 let what = "同じキーの行が複数あるため、最初に読んだ1件を選びました";
                 let example = spec.key.iter().zip(key).map(|(k, v)| format!("{} = {}", k.column, show_value(v))).collect::<Vec<_>>().join(", ");
                 pandora.add_count(spec.line, &format!("LOOKUP {}", spec.dataset), what, table.ties as u64, example);
