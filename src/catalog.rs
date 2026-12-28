@@ -114,8 +114,8 @@ impl Catalog {
 
     /// ライブラリにあるデータセットの名前（Parquet・仮想データセット .vds。CSV のライブラリなら CSV。sys なら組み込み）
     pub fn members(&self, lib: &str) -> Vec<String> {
-        if lib.eq_ignore_ascii_case(SYS) {
-            return crate::sys_ds::names();
+        if crate::sys_ds::is_builtin_library(lib) {
+            return crate::sys_ds::names_of(lib);
         }
         let (Some(libraries), Some((_, folder))) = (&self.libraries, self.libs.iter().find(|(n, _)| n.eq_ignore_ascii_case(lib))) else {
             return Vec::new();

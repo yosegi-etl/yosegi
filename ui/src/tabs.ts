@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { count, createGrid, el, kindMark, shownName, type ResultTable } from "./grid";
 import { copyName, showMenu } from "./vds";
 import { showProperties } from "./properties";
-import { sysIconOf } from "./tree";
+import { isBuiltin, sysIconOf } from "./tree";
 
 interface DataTab {
   dataset: string;
@@ -73,7 +73,7 @@ export function createTabs(bar: HTMLElement, stack: HTMLElement, script: HTMLEle
       if (!tab) {
         const button = el("div", "", "tab data-tab");
         // システム仮想データセットは、sys.for のように、書くときの名前のまま出す。前に、区分（日付・時刻、データ、…）の印を付ける
-        const isSys = dataset.toLowerCase().startsWith("sys.");
+        const isSys = isBuiltin(dataset);
         const name = isSys ? dataset : shownName(dataset);
         const text = version === undefined ? name : tx(`{0}（版 {1}）`, name, version);
         const label = el("button", text, "tab-name");

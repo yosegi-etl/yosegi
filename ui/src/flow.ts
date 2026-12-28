@@ -4,7 +4,7 @@
 // 今の作業位置は、枠を太くする: 表を作っている間はそのデータセット、行を処理している間はステップ
 import { tx } from "./i18n";
 import { PARQUET_ICON, shownName } from "./grid";
-import { ENV_ICON, FOLDER_ICON, sysKindNow } from "./tree";
+import { ENV_ICON, FOLDER_ICON, isBuiltin, sysKindNow } from "./tree";
 
 /** Rust 側の flow_script が返すステップ（ui/src-tauri/src/lib.rs の FlowStep） */
 export interface FlowStep {
@@ -284,8 +284,8 @@ export function createFlow(
       let node = data.get(key);
       if (!node) {
         // sys（システム仮想データセット）は、ライブラリの枠でまとめない（箱に、区分の印と sys.for のような名前を出す）
-        const framed = !key.startsWith("sys.");
-        node = { kind: "data", key, label: name, sub: "", column, y: place(column, from, framed ? name.slice(0, Math.max(0, name.indexOf("."))) : ""), virtual: key.startsWith("sys."), bind };
+        const framed = !isBuiltin(key);
+        node = { kind: "data", key, label: name, sub: "", column, y: place(column, from, framed ? name.slice(0, Math.max(0, name.indexOf("."))) : ""), virtual: isBuiltin(key), bind };
         data.set(key, node);
         nodes.push(node);
       }

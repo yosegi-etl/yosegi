@@ -126,7 +126,7 @@ const results = createResults($("#steps"), $("#step-view"), () => panes.output.c
 const tree = createTree($("#tree"), context, (d, v) => tabs.open(d, v), async (kind, name) => {
   // インポート設定の追加: ウインドウで作ったライブラリの文を、今あるライブラリの文の次の行に差し込む（Ctrl+Z で戻せる）
   const libraries = await invoke<{ name: string }[]>("list_libraries", context()).catch((): { name: string }[] => []);
-  const used = ["work", "bind", "sys", ...libraries.map((l) => l.name)];
+  const used = ["work", "bind", "sys", "youtube", ...libraries.map((l) => l.name)];
   // name があれば、そのライブラリのプロパティ: 今の文の中身を入れて開き、その文を置き換える。無ければ、新しい文を差し込む
   let edit: Editing | undefined;
   if (name !== undefined) {

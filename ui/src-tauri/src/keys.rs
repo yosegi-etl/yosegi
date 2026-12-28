@@ -8,12 +8,15 @@ const SERVICE: &str = "etl-editor";
 /// キーの名前（相手ごとに 1 つ）。画面の「API キーの管理」に並ぶ行と同じ名前（ui/src/keys.ts の KEYS）。
 /// 登録できるのは、ここにあるものだけ（相手を足すときは、ここと check_for に足す）
 const CLAUDE: &str = "claude";
-const COMPANIES: [&str; 1] = [CLAUDE];
+/// YouTube Data API（エンジンの youtube.comments・youtube.videos が使う）
+const YOUTUBE: &str = "youtube";
+const COMPANIES: [&str; 2] = [CLAUDE, YOUTUBE];
 
 /// 相手ごとの、写し間違いの確かめ。知らない相手のキーは、しまわない
 fn check_for<'a>(company: &str, key: &'a str) -> Result<&'a str, String> {
     match company {
         CLAUDE => check(key),
+        YOUTUBE => check_google(key),
         _ => Err("この相手のキーには、まだ対応していません".into()),
     }
 }
@@ -69,6 +72,27 @@ fn check(key: &str) -> Result<&str, String> {
     Ok(key)
 }
 
+/// Google の API キー（YouTube Data API）の、写し間違いの確かめ
+fn check_google(key: &str) -> Result<&str, String> {
+    let key = key.trim();
+    if key.is_empty() {
+        return Err("キーを入れてください".into());
+    }
+    if !key.starts_with("AIza") {
+        return Err("Google の API キーは「AIza」で始まります。写した所を確かめてください（OAuth のクライアント ID ではなく、API キーを入れます）".into());
+    }
+    if !key.chars().all(|c| c.is_ascii_graphic()) || key.len() < 30 {
+        return Err("キーの途中に空白や改行が入っているか、最後まで写せていません".into());
+    }
+    Ok(key)
+}
+
+/// 登録してある YouTube のキーを、エンジンに渡す（起動したときと、登録・削除の後）。
+/// 環境変数には入れない（sys.env で見えてしまうため）。読めなければ、渡さない（エンジンは「キーがありません」と知らせる）
+pub fn give_to_engine() {
+    etl_engine::youtube::set_key(load_from(SERVICE, YOUTUBE).ok().flatten());
+}
+
 /// 送るときに使うキー
 pub fn load() -> Result<Option<String>, String> {
     load_from(SERVICE, CLAUDE)
@@ -88,7 +112,9 @@ pub fn key_states() -> Result<Vec<(String, bool)>, String> {
 
 #[tauri::command]
 pub fn save_key(company: String, key: String) -> Result<(), String> {
-    save_to(SERVICE, &company, &key)
+    save_to(SERVICE, &company, &key)?;
+    give_to_engine();
+    Ok(())
 }
 
 #[tauri::command]
@@ -96,7 +122,9 @@ pub fn delete_key(company: String) -> Result<(), String> {
     if !COMPANIES.contains(&company.as_str()) {
         return Err("この相手のキーには、まだ対応していません".into());
     }
-    delete_from(SERVICE, &company)
+    delete_from(SERVICE, &company)?;
+    give_to_engine();
+    Ok(())
 }
 
 #[cfg(test)]
@@ -135,6 +163,14 @@ mod tests {
             ("sk-ant-012", "最後まで"),
         ] {
             let e = check(key).unwrap_err();
+            assert!(e.contains(why) && !e.contains("0123"), "{e}");
+        }
+        // Google のキー（YouTube Data API）
+        // にせのキー（キーの形の文字を、そのままコードに書かない）
+        let fake = format!("AIza{}", "0123456789abcdefghijklmnopqrstuvwxy");
+        assert_eq!(check_google(&format!(" {fake}\n")), Ok(fake.as_str()));
+        for (key, why) in [("", "入れてください"), ("0123456789.apps.googleusercontent.com", "AIza"), ("AIzaSy0123", "最後まで")] {
+            let e = check_google(key).unwrap_err();
             assert!(e.contains(why) && !e.contains("0123"), "{e}");
         }
     }

@@ -1994,6 +1994,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            keys::give_to_engine(); // 登録してある YouTube の API キーを、エンジンに渡しておく
             if let Some(window) = app.get_webview_window("main") {
                 tint_title_bar(&window);
             }

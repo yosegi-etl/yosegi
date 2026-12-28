@@ -396,7 +396,7 @@ export const EN: Record<string, string> = {
   "対象なし": "No match",
   "「AI に相談」で、Claude に直接送るときに使います（キーは Claude Console で作ります）": "Used by \"Ask AI\" to send directly to Claude (create the key in the Claude Console)",
   "文の埋め込み（Embeddings）に使う予定です": "Planned for text embeddings",
-  "コメントやチャットの収集に使う予定です": "Planned for collecting comments and chats",
+  "youtube.comments・youtube.videos で、動画のコメントや情報を読むときに使います（キーは Google Cloud Console で作ります）": "Used by youtube.comments and youtube.videos to read a video's comments and details (create the key in the Google Cloud Console)",
   "登録": "Register",
   "削除": "Delete",
   "対応予定": "Planned",

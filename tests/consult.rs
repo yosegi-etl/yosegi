@@ -105,3 +105,95 @@ async fn よくある相談の見本() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
+
+// ---- 見本の相談を、実際に AI に送って確かめるための道具（ふだんは動かさない。#[ignore]） ----
+//
+// 1. cargo test --test consult 相談の文面を書き出す -- --ignored
+//      → target/tmp_work/consult/番号.ask.md（エディタの「AI に相談」が作るのと同じ文面）
+// 2. (cd ui/src-tauri && cargo test 相談の見本を実際に送る -- --ignored --nocapture)
+//      → 番号.reply.md（登録してある API キーで Claude に送る。費用がかかる）
+// 3. cargo test --test consult 返事を当てて確かめる -- --ignored --nocapture
+//      → 返事の書き換えを当てて動かし、見本の「直した後」の結果と比べて、結果.md に書く
+
+fn consult_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("target/tmp_work/consult")
+}
+
+/// 見本のファイルと、その枠
+fn consult_cases() -> Vec<(String, Vec<(String, usize, String)>)> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/相談")).unwrap().map(|e| e.unwrap().path()).collect();
+    files.sort();
+    files.iter().map(|f| (f.file_stem().unwrap().to_string_lossy().into_owned(), blocks(&std::fs::read_to_string(f).unwrap()))).collect()
+}
+
+/// 見本の「ファイル」「表」の枠を、作業フォルダに置く
+async fn consult_setup(dir: &Path, bs: &[(String, usize, String)]) {
+    for (lang, _, body) in bs {
+        if let Some(path) = lang.strip_prefix("ファイル ") {
+            let p = dir.join(path.trim());
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, format!("{body}\n")).unwrap();
+        }
+        if let Some(path) = lang.strip_prefix("表 ") {
+            write_table(&dir.join(format!("{}.parquet", path.trim())), body).await;
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore]
+async fn 相談の文面を書き出す() {
+    let out = consult_dir();
+    std::fs::create_dir_all(&out).unwrap();
+    for (name, bs) in consult_cases() {
+        let at = |lang: &str| bs.iter().position(|b| b.0 == lang).unwrap();
+        let (before, answer) = (at("etl"), at("書き換え"));
+        let dir = tempfile_dir();
+        consult_setup(&dir, &bs).await;
+        // 直す前に動かしたときの表示（etl と 書き換え の間の枠）を、ログとして渡す
+        let shown: Vec<String> = bs[before + 1..answer].iter().map(|(lang, _, body)| format!("[{lang}]\n{body}")).collect();
+        let ask = etl_engine::share::Ask { request: bs[at("依頼")].2.clone(), columns: true, log: (!shown.is_empty()).then(|| shown.join("\n\n")), ..Default::default() };
+        let markdown = etl_engine::share::ask_markdown(&bs[before].2, dir.as_path(), &ask);
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::write(out.join(format!("{}.ask.md", &name[..2])), markdown).unwrap();
+    }
+}
+
+#[tokio::test]
+#[ignore]
+async fn 返事を当てて確かめる() {
+    let out = consult_dir();
+    let mut report = String::new();
+    for (name, bs) in consult_cases() {
+        let Ok(reply) = std::fs::read_to_string(out.join(format!("{}.reply.md", &name[..2]))) else { continue };
+        let at = |lang: &str| bs.iter().position(|b| b.0 == lang).unwrap();
+        let (before, answer) = (at("etl"), at("書き換え"));
+        // 返事の書き換えを、上から順に当てる
+        let mut script = bs[before].2.clone();
+        let mut notes = Vec::new();
+        let rewrites = etl_engine::rewrite::parse(&reply);
+        for r in &rewrites {
+            match r.as_ref().map_err(|e| e.clone()).and_then(|r| etl_engine::rewrite::locate(&script, r)) {
+                Ok(edit) => {
+                    notes.extend(edit.notes.iter().map(|n| format!("{n:?}")));
+                    script = edit.result;
+                }
+                Err(e) => notes.push(format!("当てられない: {e}")),
+            }
+        }
+        let dir = tempfile_dir();
+        consult_setup(&dir, &bs).await;
+        let mut failures = Vec::new();
+        check(&dir, &script, &bs[answer + 1..], &name, &mut failures).await;
+        std::fs::remove_dir_all(&dir).ok();
+        let verdict = if rewrites.is_empty() { "書き換えなし" } else if failures.is_empty() && notes.is_empty() { "見本と同じ結果" } else { "見本と違う" };
+        report += &format!("# {name}: {verdict}（書き換え {} 個）\n\n", rewrites.len());
+        for n in &notes {
+            report += &format!("- {n}\n");
+        }
+        report += &format!("\n```etl\n{script}\n```\n\n{}\n\n", failures.join("\n\n"));
+        println!("{name}: {verdict}");
+    }
+    std::fs::write(out.join("結果.md"), report).unwrap();
+}
+

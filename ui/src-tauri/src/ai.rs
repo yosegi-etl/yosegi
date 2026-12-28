@@ -49,7 +49,7 @@ pub async fn ask_ai(source: String, markdown: Option<String>, reply: Channel<Str
         })
         .await,
         Some(markdown) => {
-            let key = keys::load()?.ok_or("API キーがありません。「API キー…」で入れてください")?;
+            let key = keys::load()?.ok_or("API キーがありません。「ヘルプ → API キーの管理…」で登録してください")?;
             let client = anthropic::Client::new(key).map_err(|_| "API キーを使えませんでした。入れ直してください")?;
             until_stopped(stop, claude::ask(&client, &markdown, &meter, send)).await
         }
@@ -109,6 +109,34 @@ fn sample(source: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 見本の相談（tests/consult.rs が target/tmp_work/consult に書き出した 番号.ask.md）を、登録してある API キーで Claude に送り、
+    /// 返事を 番号.reply.md に書く。費用がかかるので、ふだんは動かさない。もう返事のあるものは送らない
+    #[test]
+    #[ignore]
+    fn 相談の見本を実際に送る() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp_work/consult");
+        let mut asks: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.to_string_lossy().ends_with(".ask.md")).collect();
+        asks.sort();
+        let key = keys::load().unwrap().expect("API キーが登録してあること");
+        let client = anthropic::Client::new(key).unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        for ask in asks {
+            let reply = std::path::PathBuf::from(ask.to_string_lossy().replace(".ask.md", ".reply.md"));
+            if reply.exists() {
+                continue;
+            }
+            let markdown = std::fs::read_to_string(&ask).unwrap();
+            let text = Mutex::new(String::new());
+            let meter = claude::Meter::default();
+            let result = rt.block_on(claude::ask(&client, &markdown, &meter, |piece| text.lock().unwrap().push_str(&piece)));
+            let name = ask.file_name().unwrap().to_string_lossy().into_owned();
+            println!("{name}: {} {:?}", meter.text(true).unwrap_or_default(), result.as_ref().err().map(|f| &f.why));
+            if result.is_ok() {
+                std::fs::write(&reply, text.into_inner().unwrap()).unwrap();
+            }
+        }
+    }
 
     #[test]
     fn 見本の返事は今のスクリプトに当てられる() {
