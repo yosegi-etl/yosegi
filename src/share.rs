@@ -46,7 +46,7 @@ const CHAPTERS: &[(&str, &str)] = &[
     ("02_紐づくデータを探す（LOOKUP）.md", include_str!("../docs/リファレンス/02_紐づくデータを探す（LOOKUP）.md")),
     ("03_複数の行が紐づくとき.md", include_str!("../docs/リファレンス/03_複数の行が紐づくとき.md")),
     ("04_データを出力する（OUTPUT）.md", include_str!("../docs/リファレンス/04_データを出力する（OUTPUT）.md")),
-    ("05_集計（GROUPBY）.md", include_str!("../docs/リファレンス/05_集計（GROUPBY）.md")),
+    ("05_データを集計する（GROUPBY）.md", include_str!("../docs/リファレンス/05_データを集計する（GROUPBY）.md")),
     ("06_行をまたぐ値（RECALL）.md", include_str!("../docs/リファレンス/06_行をまたぐ値（RECALL）.md")),
     ("07_行の更新.md", include_str!("../docs/リファレンス/07_行の更新.md")),
     ("08_バインド変数.md", include_str!("../docs/リファレンス/08_バインド変数.md")),
