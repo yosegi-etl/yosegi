@@ -398,7 +398,7 @@ pub struct Stream {
     pub datasets: Vec<DatasetItem>,
     /// filename=（読んでいるデータセットの名前を入れる変数。spec §4.1）
     pub filename: Option<String>,
-    /// rownum=（読んでいる行が、そのデータセットの何行目かを入れる変数。Excel は Excel の行番号。リファレンス 4.6）
+    /// rownum=（読んでいる行が、そのデータセットの何行目かを入れる変数。Excel は Excel の行番号。リファレンス 1.7）
     pub rownum: Option<String>,
     /// parallel=file / parallel=rowgroup（並列に処理する。spec §4）
     pub parallel: bool,
@@ -2274,7 +2274,7 @@ impl Parser {
                     [name] => filename = Some(name.clone()),
                     _ => return Err(self.error_at(&token, "filename= には変数名を1つ書きます（例: filename=元ファイル）")),
                 },
-                // rownum=変数名（そのデータセットの何行目かを入れる。リファレンス 4.6）
+                // rownum=変数名（そのデータセットの何行目かを入れる。リファレンス 1.7）
                 "rownum" => match opt.values.as_slice() {
                     [name] => rownum = Some(name.clone()),
                     _ => return Err(self.error_at(&token, "rownum= には変数名を1つ書きます（例: rownum=行）")),
@@ -3134,7 +3134,7 @@ impl Parser {
             ));
         }
 
-        // 出力先のデータセット名は必ず書く（「名前=」はオプションなので、データセット名ではない。リファレンス 4.7）。
+        // 出力先のデータセット名は必ず書く（「名前=」はオプションなので、データセット名ではない。リファレンス 4.5）。
         // 書き出さないときは _NULL_ と書く
         let named = matches!(self.peek().kind, TokenKind::Word(_)) && self.peek_at(1).kind != TokenKind::Eq && !self.is_group_by();
         if !named {

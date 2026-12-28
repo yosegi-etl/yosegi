@@ -128,14 +128,14 @@ const SAMPLE_DATA: &[(&str, &str)] = &[
             ('P1', '2026-11-01', '2027-01-01', 120),
             ('P2', '2026-01-01', '2027-01-01', 300))",
     ),
-    // 大文字小文字だけ違う列のあるファイル（リファレンス 1.6）
+    // 大文字小文字だけ違う列のあるファイル（リファレンス 1.8）
     (
         "コード.parquet",
         "SELECT column1 AS \"ID\", column2 AS \"Code\", column3 AS \"CODE\" FROM (VALUES
             (1, 'a01', 'A-01'),
             (2, 'a02', 'A-02'))",
     ),
-    // 売上を月ごとのファイルに分けたもの（データセットの並び。リファレンス 4章）
+    // 売上を月ごとのファイルに分けたもの（データセットの並び。リファレンス 1.6）
     (
         "月別/m2610.parquet",
         "SELECT column1 AS \"明細ID\", column2 AS \"顧客ID\", CAST(column3 AS DATE) AS \"売上日\", column4 AS \"商品ID\", column5 AS \"数量\" FROM (VALUES

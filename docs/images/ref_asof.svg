@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 270" width="900" height="270" role="img" aria-label="C001 の住所の履歴を時間の順に並べた線。基準日 2026-07-07 より前で、いちばん新しい 2026-06-01 の港区を選ぶ。今の最新の新宿区は、基準日より後なので選ばない" font-family="'Yu Gothic UI','Hiragino Sans','Noto Sans JP','Noto Sans CJK JP',Meiryo,sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5f8fa3"/></marker><marker id="o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#d08a2c"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#aab3b7"/></marker><marker id="n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4f8a5b"/></marker></defs>
+<rect x="1" y="1" width="898" height="268" rx="14" fill="#fbfaf7" stroke="#d9dcd6"/>
+<text x="30" y="40" font-size="15" fill="#2f4a55" font-weight="700" text-anchor="start" xml:space="preserve">C001 の住所の履歴</text>
+<path d="M50 150 L860 150" fill="none" stroke="#aab3b7" stroke-width="2" marker-end="url(#g)" stroke-linejoin="round"/>
+<text x="862" y="174" font-size="12.5" fill="#5b6e76" font-weight="400" text-anchor="end" xml:space="preserve">日付</text>
+<circle cx="140" cy="150" r="8" fill="#ffffff" stroke="#5f8fa3" stroke-width="2.5"/>
+<rect x="78" y="76" width="124" height="50" rx="8" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.5"/>
+<text x="140" y="97" font-size="15" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">千代田区</text>
+<text x="140" y="116" font-size="12.5" fill="#5b6e76" font-weight="400" text-anchor="middle" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">2025-04-01</text>
+<circle cx="430" cy="150" r="8" fill="#d08a2c" stroke="#d08a2c" stroke-width="2.5"/>
+<rect x="368" y="76" width="124" height="50" rx="8" fill="#fdf1dc" stroke="#d08a2c" stroke-width="1.5"/>
+<text x="430" y="97" font-size="15" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">港区</text>
+<text x="430" y="116" font-size="12.5" fill="#5b6e76" font-weight="400" text-anchor="middle" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">2026-06-01</text>
+<circle cx="700" cy="150" r="8" fill="#ffffff" stroke="#5f8fa3" stroke-width="2.5"/>
+<rect x="638" y="76" width="124" height="50" rx="8" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.5"/>
+<text x="700" y="97" font-size="15" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">新宿区</text>
+<text x="700" y="116" font-size="12.5" fill="#5b6e76" font-weight="400" text-anchor="middle" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">2026-09-01</text>
+<path d="M530 60V212" stroke="#4f8a5b" stroke-width="2.5" stroke-dasharray="6 4"/>
+<text x="530" y="232" font-size="13.5" fill="#4f8a5b" font-weight="700" text-anchor="middle" xml:space="preserve">基準日 2026-07-07</text>
+<text x="530" y="250" font-size="12" fill="#5b6e76" font-weight="400" text-anchor="middle" xml:space="preserve">（売上日の 90 日前）</text>
+<path d="M56 190H522" stroke="#d08a2c" stroke-width="2"/><path d="M56 184V196M522 184V196" stroke="#d08a2c" stroke-width="2"/>
+<text x="290" y="210" font-size="13" fill="#d08a2c" font-weight="700" text-anchor="middle" xml:space="preserve">基準日より前の行のうち、いちばん新しい行を選ぶ</text>
+<text x="700" y="196" font-size="12.5" fill="#5b6e76" font-weight="400" text-anchor="middle" xml:space="preserve">今の最新だが、</text>
+<text x="700" y="213" font-size="12.5" fill="#5b6e76" font-weight="400" text-anchor="middle" xml:space="preserve">基準日より後なので選ばない</text>
+</svg>

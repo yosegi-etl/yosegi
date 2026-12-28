@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 340" width="900" height="340" role="img" aria-label="注文の状態の移り変わり。なし から 受付 で受付済みに、受付済みから 出荷 で出荷済みに、取消依頼 で取消済みになる。A1 は受付・出荷の後の取消依頼と住所変更では変わらず出荷済み、A2 は受付の後の取消依頼で取消済みになる" font-family="'Yu Gothic UI','Hiragino Sans','Noto Sans JP','Noto Sans CJK JP',Meiryo,sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5f8fa3"/></marker><marker id="o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#d08a2c"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#aab3b7"/></marker><marker id="n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4f8a5b"/></marker></defs>
+<rect x="1" y="1" width="898" height="338" rx="14" fill="#fbfaf7" stroke="#d9dcd6"/>
+<text x="30" y="38" font-size="15" fill="#2f4a55" font-weight="700" text-anchor="start" xml:space="preserve">決まり（今の状態と出来事で、次の状態が決まる）</text>
+<rect x="40" y="70" width="112" height="42" rx="21" fill="#ffffff" stroke="#aab3b7" stroke-width="1.5"/>
+<text x="96.0" y="97" font-size="14.5" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">なし</text>
+<rect x="260" y="70" width="112" height="42" rx="21" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.5"/>
+<text x="316.0" y="97" font-size="14.5" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">受付済み</text>
+<rect x="500" y="48" width="112" height="42" rx="21" fill="#e6f2e8" stroke="#4f8a5b" stroke-width="1.5"/>
+<text x="556.0" y="75" font-size="14.5" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">出荷済み</text>
+<rect x="500" y="112" width="112" height="42" rx="21" fill="#fdf1dc" stroke="#d08a2c" stroke-width="1.5"/>
+<text x="556.0" y="139" font-size="14.5" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">取消済み</text>
+<path d="M154 91 L258 91" fill="none" stroke="#5f8fa3" stroke-width="2" marker-end="url(#a)" stroke-linejoin="round"/>
+<text x="206" y="82" font-size="13" fill="#5f8fa3" font-weight="700" text-anchor="middle" xml:space="preserve">受付</text>
+<path d="M374 84 L498 69" fill="none" stroke="#4f8a5b" stroke-width="2" marker-end="url(#n)" stroke-linejoin="round"/>
+<text x="432" y="62" font-size="13" fill="#4f8a5b" font-weight="700" text-anchor="middle" xml:space="preserve">出荷</text>
+<path d="M374 98 L498 133" fill="none" stroke="#d08a2c" stroke-width="2" marker-end="url(#o)" stroke-linejoin="round"/>
+<text x="426" y="134" font-size="13" fill="#d08a2c" font-weight="700" text-anchor="middle" xml:space="preserve">取消依頼</text>
+<text x="640" y="74" font-size="12.5" fill="#5b6e76" font-weight="400" text-anchor="start" xml:space="preserve">出荷済み・取消済みからは、</text>
+<text x="640" y="92" font-size="12.5" fill="#5b6e76" font-weight="400" text-anchor="start" xml:space="preserve">どの出来事でも変わらない</text>
+<path d="M30 176H870" stroke="#d9dcd6" stroke-width="1.5"/>
+<text x="30" y="204" font-size="15" fill="#2f4a55" font-weight="700" text-anchor="start" xml:space="preserve">枝番の順にたどる（sortkey=枝番）</text>
+<text x="30" y="248" font-size="15" fill="#2f4a55" font-weight="700" text-anchor="start" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">A1</text>
+<rect x="70" y="222" width="122" height="40" rx="8" fill="#ffffff" stroke="#5f8fa3" stroke-width="1.5"/>
+<text x="131" y="239" font-size="13" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">1. 受付</text>
+<text x="131" y="255" font-size="11.5" fill="#5f8fa3" font-weight="400" text-anchor="middle" xml:space="preserve">→ 受付済み</text>
+<path d="M194 242 L214 242" fill="none" stroke="#aab3b7" stroke-width="1.5" marker-end="url(#g)" stroke-linejoin="round"/>
+<rect x="216" y="222" width="122" height="40" rx="8" fill="#ffffff" stroke="#5f8fa3" stroke-width="1.5"/>
+<text x="277" y="239" font-size="13" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">2. 出荷</text>
+<text x="277" y="255" font-size="11.5" fill="#5f8fa3" font-weight="400" text-anchor="middle" xml:space="preserve">→ 出荷済み</text>
+<path d="M340 242 L360 242" fill="none" stroke="#aab3b7" stroke-width="1.5" marker-end="url(#g)" stroke-linejoin="round"/>
+<rect x="362" y="222" width="122" height="40" rx="8" fill="#f4f5f3" stroke="#aab3b7" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="423" y="239" font-size="13" fill="#5b6e76" font-weight="400" text-anchor="middle" xml:space="preserve">3. 取消依頼</text>
+<text x="423" y="255" font-size="11.5" fill="#5b6e76" font-weight="400" text-anchor="middle" xml:space="preserve">変わらない</text>
+<path d="M486 242 L506 242" fill="none" stroke="#aab3b7" stroke-width="1.5" marker-end="url(#g)" stroke-linejoin="round"/>
+<rect x="508" y="222" width="122" height="40" rx="8" fill="#f4f5f3" stroke="#aab3b7" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="569" y="239" font-size="13" fill="#5b6e76" font-weight="400" text-anchor="middle" xml:space="preserve">4. 住所変更</text>
+<text x="569" y="255" font-size="11.5" fill="#5b6e76" font-weight="400" text-anchor="middle" xml:space="preserve">変わらない</text>
+<path d="M634 242 L718 242" fill="none" stroke="#4f8a5b" stroke-width="2" marker-end="url(#n)" stroke-linejoin="round"/>
+<rect x="722" y="221" width="124" height="42" rx="21" fill="#e6f2e8" stroke="#4f8a5b" stroke-width="1.5"/>
+<text x="784.0" y="248" font-size="14.5" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">出荷済み</text>
+<text x="30" y="308" font-size="15" fill="#2f4a55" font-weight="700" text-anchor="start" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">A2</text>
+<rect x="70" y="282" width="122" height="40" rx="8" fill="#ffffff" stroke="#5f8fa3" stroke-width="1.5"/>
+<text x="131" y="299" font-size="13" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">1. 受付</text>
+<text x="131" y="315" font-size="11.5" fill="#5f8fa3" font-weight="400" text-anchor="middle" xml:space="preserve">→ 受付済み</text>
+<path d="M194 302 L214 302" fill="none" stroke="#aab3b7" stroke-width="1.5" marker-end="url(#g)" stroke-linejoin="round"/>
+<rect x="216" y="282" width="122" height="40" rx="8" fill="#ffffff" stroke="#5f8fa3" stroke-width="1.5"/>
+<text x="277" y="299" font-size="13" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">2. 取消依頼</text>
+<text x="277" y="315" font-size="11.5" fill="#5f8fa3" font-weight="400" text-anchor="middle" xml:space="preserve">→ 取消済み</text>
+<path d="M342 302 L718 302" fill="none" stroke="#d08a2c" stroke-width="2" marker-end="url(#o)" stroke-linejoin="round"/>
+<rect x="722" y="281" width="124" height="42" rx="21" fill="#fdf1dc" stroke="#d08a2c" stroke-width="1.5"/>
+<text x="784.0" y="308" font-size="14.5" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">取消済み</text>
+</svg>

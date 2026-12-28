@@ -116,4 +116,71 @@ f.arrow([(192,a[3]),(300,yy),(430,yy)],GREY,'5 4'); f.rect(432,yy-18,150,36,'#ff
 f.arrow([(584,yy),(630,yy),(668,c[3])],GREY,'5 4')
 f.text(450,322,'行は減らない・増えない。見つからなければ、付ける列が空になるだけ',14,INK,700,'middle')
 f.save('ref_lookup.svg')
+
+# 6. 分かれたファイルをまとめて読む
+f=Fig(900,250,'m2610・m2611・m2612 の 3 つのファイルを、STREAM 月.m26: が名前の順に続けて読み、1 つの長いデータとして処理する')
+f.text(30,40,"データ/月別 のファイル",15,INK,700)
+for i,(n,r) in enumerate((('m2610','明細ID 1, 2'),('m2611','明細ID 3, 4'),('m2612','明細ID 5'))):
+    y=58+i*58; f.rect(30,y,220,46,BLUEF,BLUE,8); f.text(46,y+20,n+'.parquet',14,INK,700,mono=True); f.text(46,y+38,r,12.5,SUB)
+    f.arrow([(252,y+23),(330,139)] if i!=1 else [(252,y+23),(330,y+23)])
+f.rect(334,104,236,70,'#ffffff',ORG,10); f.text(452,134,'STREAM 月.m26:',16,INK,700,'middle',mono=True); f.text(452,157,'m26 で始まるものを、名前の順に',12.5,ORG,700,'middle')
+f.arrow([(572,139),(640,139)],ORG)
+f.text(650,96,'1 つの長いデータ',15,INK,700)
+for i in range(5):
+    x=650+i*46; c=(BLUE,BLUE,ORG,ORG,GRN)[i]; fc=(BLUEF,BLUEF,ORGF,ORGF,GRNF)[i]
+    f.rect(x,112,40,54,fc,c,6); f.text(x+20,146,str(i+1),17,INK,700,'middle')
+f.text(765,188,'明細ID',12.5,SUB,400,'middle')
+f.text(452,226,'SQL の UNION ALL に当たる。ファイルが増えても、スクリプトは同じ',14,INK,700,'middle')
+f.save('ref_prefix.svg')
+
+# 7. FOREACH（紐づく行を全部回す）
+f=Fig(900,330,'名簿の C001 の行に、住所の履歴が 3 行紐づく。FOREACH は 3 行を順に取り出し、中の OUTPUT が 3 回動くので、結果は 3 行になる')
+a=f.table(30,96,'例.名簿（1 行ずつ読む）',['顧客ID'],[['C001'],['C002']],[110],hi=(0,))
+b=f.table(250,70,'例.顧客（住所の履歴）',['顧客ID','更新日','住所'],[['C001','2025-04-01','千代田区'],['C001','2026-06-01','港区'],['C001','2026-09-01','新宿区'],['C002','2026-01-10','大阪市'],['C002','','堺市']],[72,104,84],hi=(0,1,2),color=GRN,fillc=GRNF)
+c=f.table(620,70,'work.結果',['顧客ID','更新日','住所'],[['C001','2025-04-01','千代田区'],['C001','2026-06-01','港区'],['C001','2026-09-01','新宿区'],['C002','2026-01-10','大阪市'],['C002','','堺市']],[66,100,84],hi=(0,1,2))
+for i in range(3): f.arrow([(142,a[0]),(248,b[i])],ORG,sw=1.6); f.arrow([(512,b[i]),(618,c[i])],ORG,sw=1.6)
+f.text(140,a[0]+62,'key=顧客ID の',12.5,ORG,700,'middle'); f.text(140,a[0]+80,'合う行を全部',12.5,ORG,700,'middle')
+f.text(565,56,'1 行ごとに OUTPUT',12.5,ORG,700,'middle')
+f.text(450,272,'名簿の 1 行に 3 行が紐づくと、FOREACH の中の文は 3 回動く',14,INK,700,'middle')
+f.text(450,296,'LOOKUP は、このうち 1 件だけを使う（行は増えない）',13,SUB,400,'middle')
+f.save('ref_foreach.svg')
+
+# 8. その時点の行を選ぶ
+f=Fig(900,270,'C001 の住所の履歴を時間の順に並べた線。基準日 2026-07-07 より前で、いちばん新しい 2026-06-01 の港区を選ぶ。今の最新の新宿区は、基準日より後なので選ばない')
+f.text(30,40,'C001 の住所の履歴',15,INK,700)
+f.arrow([(50,150),(860,150)],GREY); f.text(862,174,'日付',12.5,SUB,400,'end')
+pts=((140,'2025-04-01','千代田区',False),(430,'2026-06-01','港区',True),(700,'2026-09-01','新宿区',False))
+for x,d,n,ok in pts:
+    f.o.append(f'<circle cx="{x}" cy="150" r="8" fill="{ORG if ok else "#ffffff"}" stroke="{ORG if ok else BLUE}" stroke-width="2.5"/>')
+    f.rect(x-62,76,124,50,ORGF if ok else BLUEF,ORG if ok else BLUE,8); f.text(x,97,n,15,INK,700,'middle'); f.text(x,116,d,12.5,SUB,400,'middle',mono=True)
+bx=530
+f.o.append(f'<path d="M{bx} 60V212" stroke="{GRN}" stroke-width="2.5" stroke-dasharray="6 4"/>'); f.text(bx,232,'基準日 2026-07-07',13.5,GRN,700,'middle'); f.text(bx,250,'（売上日の 90 日前）',12,SUB,400,'middle')
+f.o.append(f'<path d="M56 190H{bx-8}" stroke="{ORG}" stroke-width="2"/><path d="M56 184V196M{bx-8} 184V196" stroke="{ORG}" stroke-width="2"/>')
+f.text(290,210,'基準日より前の行のうち、いちばん新しい行を選ぶ',13,ORG,700,'middle')
+f.text(700,196,'今の最新だが、',12.5,SUB,400,'middle'); f.text(700,213,'基準日より後なので選ばない',12.5,SUB,400,'middle')
+f.save('ref_asof.svg')
+
+# 9. 状態をたどる
+f=Fig(900,340,'注文の状態の移り変わり。なし から 受付 で受付済みに、受付済みから 出荷 で出荷済みに、取消依頼 で取消済みになる。A1 は受付・出荷の後の取消依頼と住所変更では変わらず出荷済み、A2 は受付の後の取消依頼で取消済みになる')
+def st(x,y,n,c=BLUE,fc=BLUEF,w=112): f.rect(x,y,w,42,fc,c,21); f.text(x+w/2,y+27,n,14.5,INK,700,'middle')
+f.text(30,38,'決まり（今の状態と出来事で、次の状態が決まる）',15,INK,700)
+st(40,70,'なし','#aab3b7','#ffffff'); st(260,70,'受付済み'); st(500,48,'出荷済み',GRN,GRNF); st(500,112,'取消済み',ORG,ORGF)
+f.arrow([(154,91),(258,91)]); f.text(206,82,'受付',13,BLUE,700,'middle')
+f.arrow([(374,84),(498,69)],GRN); f.text(432,62,'出荷',13,GRN,700,'middle')
+f.arrow([(374,98),(498,133)],ORG); f.text(426,134,'取消依頼',13,ORG,700,'middle')
+f.text(640,74,'出荷済み・取消済みからは、',12.5,SUB); f.text(640,92,'どの出来事でも変わらない',12.5,SUB)
+f.o.append(f'<path d="M30 176H870" stroke="{LINE}" stroke-width="1.5"/>')
+f.text(30,204,'枝番の順にたどる（sortkey=枝番）',15,INK,700)
+def trace(y,oid,steps,final,c,fc):
+    f.text(30,y+26,oid,15,INK,700,mono=True); x=70
+    for i,(ev,to) in enumerate(steps):
+        ok=to is not None
+        f.rect(x,y,122,40,'#ffffff' if ok else '#f4f5f3',BLUE if ok else GREY,8,dash=None if ok else '5 4')
+        f.text(x+61,y+17,f'{i+1}. {ev}',13,INK if ok else SUB,700 if ok else 400,'middle'); f.text(x+61,y+33,('→ '+to) if ok else '変わらない',11.5,BLUE if ok else SUB,400,'middle')
+        x+=122
+        if i<len(steps)-1: f.arrow([(x+2,y+20),(x+22,y+20)],GREY,sw=1.5); x+=24
+    f.arrow([(x+4,y+20),(718,y+20)],c); st(722,y-1,final,c,fc,124)
+trace(222,'A1',(('受付','受付済み'),('出荷','出荷済み'),('取消依頼',None),('住所変更',None)),'出荷済み',GRN,GRNF)
+trace(282,'A2',(('受付','受付済み'),('取消依頼','取消済み')),'取消済み',ORG,ORGF)
+f.save('ref_state.svg')
 print('ok')

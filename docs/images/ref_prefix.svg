@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 250" width="900" height="250" role="img" aria-label="m2610・m2611・m2612 の 3 つのファイルを、STREAM 月.m26: が名前の順に続けて読み、1 つの長いデータとして処理する" font-family="'Yu Gothic UI','Hiragino Sans','Noto Sans JP','Noto Sans CJK JP',Meiryo,sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5f8fa3"/></marker><marker id="o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#d08a2c"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#aab3b7"/></marker><marker id="n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4f8a5b"/></marker></defs>
+<rect x="1" y="1" width="898" height="248" rx="14" fill="#fbfaf7" stroke="#d9dcd6"/>
+<text x="30" y="40" font-size="15" fill="#2f4a55" font-weight="700" text-anchor="start" xml:space="preserve">データ/月別 のファイル</text>
+<rect x="30" y="58" width="220" height="46" rx="8" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.5"/>
+<text x="46" y="78" font-size="14" fill="#2f4a55" font-weight="700" text-anchor="start" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">m2610.parquet</text>
+<text x="46" y="96" font-size="12.5" fill="#5b6e76" font-weight="400" text-anchor="start" xml:space="preserve">明細ID 1, 2</text>
+<path d="M252 81 L330 139" fill="none" stroke="#5f8fa3" stroke-width="2" marker-end="url(#a)" stroke-linejoin="round"/>
+<rect x="30" y="116" width="220" height="46" rx="8" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.5"/>
+<text x="46" y="136" font-size="14" fill="#2f4a55" font-weight="700" text-anchor="start" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">m2611.parquet</text>
+<text x="46" y="154" font-size="12.5" fill="#5b6e76" font-weight="400" text-anchor="start" xml:space="preserve">明細ID 3, 4</text>
+<path d="M252 139 L330 139" fill="none" stroke="#5f8fa3" stroke-width="2" marker-end="url(#a)" stroke-linejoin="round"/>
+<rect x="30" y="174" width="220" height="46" rx="8" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.5"/>
+<text x="46" y="194" font-size="14" fill="#2f4a55" font-weight="700" text-anchor="start" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">m2612.parquet</text>
+<text x="46" y="212" font-size="12.5" fill="#5b6e76" font-weight="400" text-anchor="start" xml:space="preserve">明細ID 5</text>
+<path d="M252 197 L330 139" fill="none" stroke="#5f8fa3" stroke-width="2" marker-end="url(#a)" stroke-linejoin="round"/>
+<rect x="334" y="104" width="236" height="70" rx="10" fill="#ffffff" stroke="#d08a2c" stroke-width="1.5"/>
+<text x="452" y="134" font-size="16" fill="#2f4a55" font-weight="700" text-anchor="middle" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">STREAM 月.m26:</text>
+<text x="452" y="157" font-size="12.5" fill="#d08a2c" font-weight="700" text-anchor="middle" xml:space="preserve">m26 で始まるものを、名前の順に</text>
+<path d="M572 139 L640 139" fill="none" stroke="#d08a2c" stroke-width="2" marker-end="url(#o)" stroke-linejoin="round"/>
+<text x="650" y="96" font-size="15" fill="#2f4a55" font-weight="700" text-anchor="start" xml:space="preserve">1 つの長いデータ</text>
+<rect x="650" y="112" width="40" height="54" rx="6" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.5"/>
+<text x="670" y="146" font-size="17" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">1</text>
+<rect x="696" y="112" width="40" height="54" rx="6" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.5"/>
+<text x="716" y="146" font-size="17" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">2</text>
+<rect x="742" y="112" width="40" height="54" rx="6" fill="#fdf1dc" stroke="#d08a2c" stroke-width="1.5"/>
+<text x="762" y="146" font-size="17" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">3</text>
+<rect x="788" y="112" width="40" height="54" rx="6" fill="#fdf1dc" stroke="#d08a2c" stroke-width="1.5"/>
+<text x="808" y="146" font-size="17" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">4</text>
+<rect x="834" y="112" width="40" height="54" rx="6" fill="#e6f2e8" stroke="#4f8a5b" stroke-width="1.5"/>
+<text x="854" y="146" font-size="17" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">5</text>
+<text x="765" y="188" font-size="12.5" fill="#5b6e76" font-weight="400" text-anchor="middle" xml:space="preserve">明細ID</text>
+<text x="452" y="226" font-size="14" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">SQL の UNION ALL に当たる。ファイルが増えても、スクリプトは同じ</text>
+</svg>
