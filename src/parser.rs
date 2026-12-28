@@ -891,7 +891,7 @@ pub struct If {
 /// OUTPUT 文
 #[derive(Debug, Clone, PartialEq)]
 pub struct Output {
-    /// 出力先。None は .vds の本体の `OUTPUT;`（1行を返す。リファレンス 5章）。スクリプトでは必ず Some
+    /// 出力先。None は .vds の本体の `OUTPUT;`（1行を返す。リファレンス 19章）。スクリプトでは必ず Some
     pub out: Option<String>,
     /// keep=（出力する変数。この順に並べる）。空なら指定なし
     pub keep: Vec<String>,
@@ -1009,7 +1009,7 @@ pub struct Lookup {
     pub rows: Option<Expr>,
     /// firstrow=（仮想データセットで、where= に合った行の何行目から受け取るか。spec §3A）
     pub firstrow: Option<Expr>,
-    /// search=（key= にベクトルの列があるときの探し方。approx なら Some(true)、exact なら Some(false)。リファレンス 5.7）
+    /// search=（key= にベクトルの列があるときの探し方。approx なら Some(true)、exact なら Some(false)。リファレンス 20.5）
     pub approx: Option<bool>,
     /// 文の行番号（エラー表示用）
     pub line: usize,
@@ -3115,7 +3115,7 @@ impl Parser {
         self.check_semi()?;
         let output_token = self.next(); // OUTPUT / APPEND
         let line = output_token.line;
-        // .vds の本体では OUTPUT;（1行を返す）だけを書ける（リファレンス 5章）
+        // .vds の本体では OUTPUT;（1行を返す）だけを書ける（リファレンス 19章）
         if self.vds {
             if self.peek().kind == TokenKind::Semi {
                 self.next();
@@ -3816,7 +3816,7 @@ fn parse_order(values: Vec<String>) -> Result<Vec<OrderKey>, String> {
 }
 
 // ---------------------------------------------------------------------------
-// ユーザ仮想データセット（.vds ファイル。リファレンス 5章）
+// ユーザ仮想データセット（.vds ファイル。リファレンス 19章）
 // ---------------------------------------------------------------------------
 
 /// .vds の定義1つ（DATASET ... END;）
@@ -4238,7 +4238,7 @@ pub struct DbTableDef {
     pub columns: Vec<CsvColumn>,
 }
 
-/// 埋め込みの定義（.ysgio の type = "embedding"。文字列をベクトルにするモデルを指す。リファレンス 5章）
+/// 埋め込みの定義（.ysgio の type = "embedding"。文字列をベクトルにするモデルを指す。リファレンス 20章）
 #[derive(Debug, Clone, PartialEq)]
 pub struct EmbedDef {
     /// model=（モデルの名前。例: minishlab/potion-multilingual-128M。無ければ初めて使うときに取得する）

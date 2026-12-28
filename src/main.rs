@@ -176,7 +176,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let src = std::fs::read_to_string(&script)
         .map_err(|e| format!("スクリプト「{script}」を読めません: {e}"))?;
-    // 定義ファイル（仮想データセットの .vds と、取り込み・書き出しなどの .ysgio）は、--parse-only で構文だけを確かめられる（リファレンス 5章）
+    // 定義ファイル（仮想データセットの .vds と、取り込み・書き出しなどの .ysgio）は、--parse-only で構文だけを確かめられる（リファレンス 19章）
     if script.to_lowercase().ends_with(".vds") || script.to_lowercase().ends_with(".ysgio") {
         if !parse_only {
             return Err(format!("「{script}」は定義ファイルです。スクリプトから LIB を通して使います（構文の確認は --parse-only）").into());

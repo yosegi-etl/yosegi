@@ -67,7 +67,7 @@ pub enum PStmt {
         vcall: Option<Box<VCall>>,
         /// keep= が外周の入力の列を上書きするなら、その情報（統計・パンドラの箱で知らせる）
         overwrite: Option<Box<Overwrite>>,
-        /// key= にベクトルがあるなら、その情報（いちばん近い1行を選ぶ。リファレンス 5.7）
+        /// key= にベクトルがあるなら、その情報（いちばん近い1行を選ぶ。リファレンス 20.5）
         near: Option<Box<Near>>,
         line: usize,
     },
@@ -115,7 +115,7 @@ pub enum PStmt {
         vcall: Option<Box<VCall>>,
         /// keep= が外周の入力の列を上書きするなら、その情報（統計・パンドラの箱で知らせる）
         overwrite: Option<Box<Overwrite>>,
-        /// key= にベクトルがあるなら、その情報（近い順に回す。リファレンス 5.7）
+        /// key= にベクトルがあるなら、その情報（近い順に回す。リファレンス 20.5）
         near: Option<Box<Near>>,
         body: Vec<PStmt>,
         line: usize,
@@ -163,7 +163,7 @@ impl PStmt {
     }
 }
 
-/// LOOKUP / 内側 FOREACH の key= にベクトルの列を書いたときの情報（リファレンス 5.7）。
+/// LOOKUP / 内側 FOREACH の key= にベクトルの列を書いたときの情報（リファレンス 20.5）。
 /// key_slots には等しさの鍵だけが入り、ベクトルの鍵はここに入る
 #[derive(Debug, Clone, PartialEq)]
 pub struct Near {
@@ -1125,7 +1125,7 @@ fn compile_source(
                 kind.label()
             )));
         }
-        // ベクトルの鍵: 等しい行ではなく、近い行を近い順に返す（リファレンス 5.7）
+        // ベクトルの鍵: 等しい行ではなく、近い行を近い順に返す（リファレンス 20.5）
         if let Kind::Vector(_) = kind {
             if near.is_some() {
                 return Err(plan_err(format!("{stmt_name} {ds}: key= に書けるベクトルの列は1つまでです（2つ目は「{}」）", k.column)));
@@ -1973,7 +1973,7 @@ fn compile_add_assign(vars: &mut Vars, target: &str, expr: &Expr, op: &str, line
 }
 
 // ---------------------------------------------------------------------------
-// ユーザ仮想データセット（.vds）の本体（リファレンス 5章）
+// ユーザ仮想データセット（.vds）の本体（リファレンス 19章）
 // ---------------------------------------------------------------------------
 
 /// 結果の列1つ（key= の引数・keep= の列）

@@ -1,4 +1,4 @@
-//! 文の埋め込み（.ysgio の type = "embedding"）とベクトルの型を通しで確かめるテスト（リファレンス 5章）。
+//! 文の埋め込み（.ysgio の type = "embedding"）とベクトルの型を通しで確かめるテスト（リファレンス 20章）。
 //! 本物のモデルは 500 MB あるので、単語が4つだけの小さなモデルをその場で作り、path= で読ませる。
 
 use datafusion::arrow::datatypes::DataType;

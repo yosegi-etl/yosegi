@@ -1163,7 +1163,7 @@ struct OutputSink<'a> {
 enum Table {
     Lookup(LookupTable),
     Group(GroupTable),
-    /// key= にベクトルの列がある LOOKUP / 内側 FOREACH（近い順に返す。リファレンス 5.7）
+    /// key= にベクトルの列がある LOOKUP / 内側 FOREACH（近い順に返す。リファレンス 20.5）
     Near(NearTable),
     /// 仮想データセット（その場で行を作るのでテーブルは無い）
     Virtual,
@@ -1236,7 +1236,7 @@ async fn open_source(ctx: &SessionContext, libs: &Libraries, name: &str, opts: &
                     let embed = crate::embed::open(name, &path, &def, &log).await?;
                     return Ok(Source::Virtual(VSource::Embed(Arc::new(embed))));
                 }
-                // ユーザ仮想データセット（リファレンス 5章）: 定義を読んでコンパイルする
+                // ユーザ仮想データセット（リファレンス 19章）: 定義を読んでコンパイルする
                 let (_, plan) = crate::vds::load(&path)?;
                 let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 return Ok(Source::Virtual(VSource::User(Arc::new(UserVds { name: name.to_string(), file, plan }))));
@@ -1363,7 +1363,7 @@ enum Outputs<'a> {
     Collect { slots: &'a [usize], rows: &'a mut Vec<Vec<Value>> },
 }
 
-/// ユーザ仮想データセット（.vds）の本体を、増分（_STEP_）1つについて実行し、OUTPUT; の行を rows に集める（リファレンス 5章）。
+/// ユーザ仮想データセット（.vds）の本体を、増分（_STEP_）1つについて実行し、OUTPUT; の行を rows に集める（リファレンス 19章）。
 /// 本体の PDV は呼ばれるごとに NULL に戻し、引数と _STEP_ の値を入れる。
 /// 本体の中の仮想データセットの統計は捨て、パンドラの箱は呼び出し側と共有する。
 /// エラーには定義ファイルの名前と、その時の引数・増分の値を付ける。
@@ -1455,7 +1455,7 @@ fn run_stmts(
                         take_notes(&mut vds.pandora, vc.line, &vc.label);
                         generated.as_deref()
                     }
-                    // ベクトルの鍵: 等しさの鍵で絞った中の、いちばん近い1行（リファレンス 5.7）
+                    // ベクトルの鍵: 等しさの鍵で絞った中の、いちばん近い1行（リファレンス 20.5）
                     (None, Some(n)) => {
                         let Table::Near(table) = &tables[*index] else {
                             unreachable!("ベクトルの鍵の LOOKUP には、近い順に返すテーブルがある")
@@ -1521,7 +1521,7 @@ fn run_stmts(
                         return Ok(());
                     }
                 }
-                // .vds の本体の OUTPUT;: 結果の列の値を1行として集める（リファレンス 5章）
+                // .vds の本体の OUTPUT;: 結果の列の値を1行として集める（リファレンス 19章）
                 Outputs::Collect { slots, rows } => rows.push(slots.iter().map(|&s| pdv[s].clone()).collect()),
             },
             PStmt::Assign { slot, expr, to_float, line } => {
@@ -1624,7 +1624,7 @@ fn run_stmts(
                         }
                         rows.finish(&mut vds.stats[*index]);
                     }
-                    // ベクトルの鍵: 等しさの鍵で絞った中を、近い順に rows= 行まで回す（リファレンス 5.7）
+                    // ベクトルの鍵: 等しさの鍵で絞った中を、近い順に rows= 行まで回す（リファレンス 20.5）
                     (None, Some(n)) => {
                         let Table::Near(table) = &tables[*index] else {
                             unreachable!("ベクトルの鍵の FOREACH には、近い順に返すテーブルがある")

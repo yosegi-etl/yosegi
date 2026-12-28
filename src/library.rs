@@ -874,7 +874,7 @@ impl Libraries {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Member {
     Parquet(PathBuf),
-    /// ユーザ仮想データセット（リファレンス 5章）
+    /// ユーザ仮想データセット（リファレンス 19章）
     Vds(PathBuf),
     /// S3 の Parquet（url は s3://バケット/フォルダ/名前.parquet。一覧に無ければ size は None）
     S3 { url: String, size: Option<u64> },
