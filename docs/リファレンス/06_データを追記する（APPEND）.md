@@ -251,7 +251,7 @@ RUN;
 | HIVE 形式の Parquet | `HIVE_A` か `HIVE_W` | NULL（分ける列は `__HIVE_DEFAULT_PARTITION__`） | なし | [13.2](13_HIVE形式.md) |
 | CSV | `CSV_A` か `CSV_W` | 空の欄 | なし | [14.6](14_CSV.md) |
 | DB の表 | `ODBC_A` か `ODBC_W` | 送らない（DB の側の既定の値） | なし | [16.3](16_DBの表に書く.md) |
-| バインド変数 | 要らない（`APPEND bind.名前;`） | NULL | 残る | [10.2](10_バインド変数.md) |
+| バインド変数 | 要らない（`APPEND bind.名前;`） | NULL | 残る | [10.2](10_ステップをまたいで値を使う（BIND）.md) |
 
 Parquet に足したときは、統計に次のように出ます。
 

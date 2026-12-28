@@ -50,7 +50,7 @@ const CHAPTERS: &[(&str, &str)] = &[
     ("06_データを追記する（APPEND）.md", include_str!("../docs/リファレンス/06_データを追記する（APPEND）.md")),
     ("07_データの更新と削除（UPDATE・DELETE）.md", include_str!("../docs/リファレンス/07_データの更新と削除（UPDATE・DELETE）.md")),
     ("08_前の行の値を使う（RECALL）.md", include_str!("../docs/リファレンス/08_前の行の値を使う（RECALL）.md")),
-    ("10_バインド変数.md", include_str!("../docs/リファレンス/10_バインド変数.md")),
+    ("10_ステップをまたいで値を使う（BIND）.md", include_str!("../docs/リファレンス/10_ステップをまたいで値を使う（BIND）.md")),
     ("11_ライブラリとデータセット.md", include_str!("../docs/リファレンス/11_ライブラリとデータセット.md")),
     ("12_S3.md", include_str!("../docs/リファレンス/12_S3.md")),
     ("13_HIVE形式.md", include_str!("../docs/リファレンス/13_HIVE形式.md")),
