@@ -12,7 +12,7 @@
 //!    - GROUPBY はワーカーごとに途中まで集計し、最後に合わせる
 //! 3. 外に何も残さないステップ（OUTPUT が無い・出力先がすべて _NULL_）は実行しない（統計で知らせる）
 //!
-//! データセット名は LIB で定義したライブラリから解決する（リファレンス 11章、src/library.rs）。
+//! データセット名は LIB で定義したライブラリから解決する（リファレンス 4章、src/library.rs）。
 //! work ライブラリは実行ごとに作成し、実行終了時（エラー終了を含む）に削除する。
 
 use std::borrow::Cow;
@@ -720,7 +720,7 @@ fn has_update_stmt(program: &Program) -> bool {
 /// OUTPUT / GROUPBY の出力先を確認する。
 /// 戻り値は (OUTPUT の出力先, OUTPUT 文ごとの出力先の番号, GROUPBY の出力先, 入力のファイルの識別)。
 /// 出力先は最初に現れた順、GROUPBY 文と は文を前順にたどった順（コンパイルの番号と同じ）。
-/// 同じ出力先に書けるのは GROUPBY の無い OUTPUT どうしだけ（リファレンス 4.5）。
+/// 同じ出力先に書けるのは GROUPBY の無い OUTPUT どうしだけ（リファレンス 4.7）。
 /// 書き出さない出力先（_NULL_）は、文ごとに別の出力先にする。
 /// 入力（STREAM・参照データ）と同じファイルにも書ける。すべての出力を一時ファイルに書き終えてから置き換える（spec §9）
 #[allow(clippy::type_complexity)]
@@ -865,7 +865,7 @@ fn check_outputs<'a>(
     Ok((outs, out_index, group_outs, inputs, appends))
 }
 
-/// 同じ出力先の OUTPUT 文をまとめる（リファレンス 4.5）。plan.outputs を出力先ごとの並びにし、
+/// 同じ出力先の OUTPUT 文をまとめる（リファレンス 4.7）。plan.outputs を出力先ごとの並びにし、
 /// 文の OUTPUT の番号を出力先の番号に置き換える。keep= / drop= はどれか1つの文に書けば、同じ出力先のすべてに効く。
 /// 2つ以上の文に違う指定があればエラー
 fn merge_outputs(plan: &mut Plan, targets: &[(&str, PathBuf)], out_index: &[usize]) -> Result<()> {
@@ -1533,7 +1533,7 @@ fn run_stmts(
                 }
             }
             PStmt::Iterate { slot, source, body, line, var } => {
-                // 値の並びは繰り返しの開始時に1回だけ計算する（リファレンス 24.2）
+                // 値の並びは繰り返しの開始時に1回だけ計算する（リファレンス 23.2）
                 match source {
                     PIter::Range(from, to) => {
                         let (from, to) = (from.eval(pdv)?, to.eval(pdv)?);

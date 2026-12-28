@@ -17,7 +17,7 @@
 //!    FOREACH データセット名 keep=列 [where=(条件)] [in=フラグ名] [key=列];
 //!       文...
 //!    END;
-//!    FOREACH 変数 in (開始 .. 終了);  FOREACH 変数 in (値, 値, ...);  FOREACH 別名 in (of 変数1-変数N ...);   （繰り返し。リファレンス 24.3）
+//!    FOREACH 変数 in (開始 .. 終了);  FOREACH 変数 in (値, 値, ...);  FOREACH 別名 in (of 変数1-変数N ...);   （繰り返し。リファレンス 23.3）
 //!       文...
 //!    END;
 //!    ...（上記の文を0個以上、書いた順に実行）
@@ -33,7 +33,7 @@
 //!     + - * /、単項マイナス、( )、比較 = ^= < <= > >=、x is [not] null、論理 and / or / not、null（代入の右辺だけ）
 //! 優先順位（低い順）: or → and → not → 比較 → + - → * / → 単項マイナス
 //!
-//! オプション（keep= / where= / in= / key= など）はすべて文のオプションで、順不同（リファレンス 24.6）。
+//! オプション（keep= / where= / in= / key= など）はすべて文のオプションで、順不同（リファレンス 23.6）。
 //! key= は Parquet の参照データでは必須、仮想データセットでは省略できる（コンパイル時に確かめる）。
 //! key= は「key=列」のほか、「key=(変数 -> 列  列 ...)」で参照データの列と名前の違う PDV の変数を対応づけられる。
 //!
@@ -342,7 +342,7 @@ pub struct Script {
     pub steps: Vec<Program>,
 }
 
-/// ライブラリに書いてよいこと（LIB_W ／ LIB_A。ただの LIB は読むだけ。リファレンス 11章）
+/// ライブラリに書いてよいこと（LIB_W ／ LIB_A。ただの LIB は読むだけ。リファレンス 4章）
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Access {
     /// 読むだけ
@@ -398,7 +398,7 @@ pub struct Stream {
     pub datasets: Vec<DatasetItem>,
     /// filename=（読んでいるデータセットの名前を入れる変数。spec §4.1）
     pub filename: Option<String>,
-    /// rownum=（読んでいる行が、そのデータセットの何行目かを入れる変数。Excel は Excel の行番号。リファレンス 11.4）
+    /// rownum=（読んでいる行が、そのデータセットの何行目かを入れる変数。Excel は Excel の行番号。リファレンス 4.6）
     pub rownum: Option<String>,
     /// parallel=file / parallel=rowgroup（並列に処理する。spec §4）
     pub parallel: bool,
@@ -510,7 +510,7 @@ pub enum Stmt {
     If(If),
     /// 内側の FOREACH
     ForEach(InnerForEach),
-    /// 繰り返し（FOREACH 変数 in (...)。リファレンス 24.2）
+    /// 繰り返し（FOREACH 変数 in (...)。リファレンス 23.2）
     Iterate(Iterate),
     /// GROUPBY（集計）
     GroupBy(GroupBy),
@@ -528,7 +528,7 @@ pub struct InnerForEach {
     pub line: usize,
 }
 
-/// 繰り返し（FOREACH 変数 in (...); 文... END;。リファレンス 24.2）
+/// 繰り返し（FOREACH 変数 in (...); 文... END;。リファレンス 23.2）
 #[derive(Debug, Clone, PartialEq)]
 pub struct Iterate {
     /// 繰り返す変数
@@ -2077,7 +2077,7 @@ impl Parser {
     }
 
     /// LIB ｜ LIB_W ｜ LIB_A 名前 '場所' [S3 のオプション];
-    /// 書いてよいこと（LIB_W: OUTPUT と APPEND ／ LIB_A: APPEND だけ）は、文の名前で決まる。LIB は読むだけ（リファレンス 11章）
+    /// 書いてよいこと（LIB_W: OUTPUT と APPEND ／ LIB_A: APPEND だけ）は、文の名前で決まる。LIB は読むだけ（リファレンス 4章）
     fn parse_libname(&mut self) -> Result<Libname, ParseError> {
         self.check_semi()?;
         let head = self.next(); // LIB ／ LIB_W ／ LIB_A ／ CSV
@@ -2274,7 +2274,7 @@ impl Parser {
                     [name] => filename = Some(name.clone()),
                     _ => return Err(self.error_at(&token, "filename= には変数名を1つ書きます（例: filename=元ファイル）")),
                 },
-                // rownum=変数名（そのデータセットの何行目かを入れる。リファレンス 11.4）
+                // rownum=変数名（そのデータセットの何行目かを入れる。リファレンス 4.6）
                 "rownum" => match opt.values.as_slice() {
                     [name] => rownum = Some(name.clone()),
                     _ => return Err(self.error_at(&token, "rownum= には変数名を1つ書きます（例: rownum=行）")),
@@ -3134,7 +3134,7 @@ impl Parser {
             ));
         }
 
-        // 出力先のデータセット名は必ず書く（「名前=」はオプションなので、データセット名ではない。リファレンス 4.5）。
+        // 出力先のデータセット名は必ず書く（「名前=」はオプションなので、データセット名ではない。リファレンス 4.7）。
         // 書き出さないときは _NULL_ と書く
         let named = matches!(self.peek().kind, TokenKind::Word(_)) && self.peek_at(1).kind != TokenKind::Eq && !self.is_group_by();
         if !named {
@@ -3416,7 +3416,7 @@ impl Parser {
         Ok(Recall { key, var, in_flag, conflict, line: token.line })
     }
 
-    /// データセット名を読む。keep= / where= を含むすべてのオプションは文のオプションとして書く（リファレンス 24.6）ので、
+    /// データセット名を読む。keep= / where= を含むすべてのオプションは文のオプションとして書く（リファレンス 23.6）ので、
     /// データセット名の直後の ( ) はエラーにする。
     fn parse_dataset(&mut self) -> Result<String, ParseError> {
         let at = self.peek().clone();
@@ -5433,7 +5433,7 @@ RUN;";
 
     #[test]
     fn エラー_データセット名の後の_かっこ() {
-        // 以前のデータセットオプションの書き方は使えない（リファレンス 24.6）
+        // 以前のデータセットオプションの書き方は使えない（リファレンス 23.6）
         for src in [
             "STREAM 明細(keep=a); RUN;",
             "STREAM 明細; LOOKUP m(keep=v) key=k; RUN;",

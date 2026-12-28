@@ -135,7 +135,7 @@ const SAMPLE_DATA: &[(&str, &str)] = &[
             (1, 'a01', 'A-01'),
             (2, 'a02', 'A-02'))",
     ),
-    // 売上を月ごとのファイルに分けたもの（データセットの並び。リファレンス 11章）
+    // 売上を月ごとのファイルに分けたもの（データセットの並び。リファレンス 4章）
     (
         "月別/m2610.parquet",
         "SELECT column1 AS \"明細ID\", column2 AS \"顧客ID\", CAST(column3 AS DATE) AS \"売上日\", column4 AS \"商品ID\", column5 AS \"数量\" FROM (VALUES
@@ -153,7 +153,7 @@ const SAMPLE_DATA: &[(&str, &str)] = &[
         "SELECT column1 AS \"明細ID\", column2 AS \"顧客ID\", CAST(column3 AS DATE) AS \"売上日\", column4 AS \"商品ID\", column5 AS \"数量\" FROM (VALUES
             (5, 'C002', '2026-12-01', 'P1', 1))",
     ),
-    // 売上を 2 行ずつの Row Group で書いたもの（Row Group 3 個。parallel=rowgroup。リファレンス 23章）
+    // 売上を 2 行ずつの Row Group で書いたもの（Row Group 3 個。parallel=rowgroup。リファレンス 11章）
     (
         "RG/売上.parquet",
         "SELECT column1 AS \"明細ID\", column2 AS \"顧客ID\", CAST(column3 AS DATE) AS \"売上日\", column4 AS \"商品ID\", column5 AS \"数量\" FROM (VALUES
