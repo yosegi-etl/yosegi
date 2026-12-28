@@ -30,7 +30,7 @@ pub fn vector_keys(spec: &Lookup, schema: &Schema) -> Vec<usize> {
 /// key= にベクトルの列が無ければ None
 pub fn stored_spec(spec: &Lookup, schema: &Schema) -> Option<Lookup> {
     let &at = vector_keys(spec, schema).first()?;
-    let mut stored = Lookup { order: Vec::new(), rows: None, firstrow: None, ..spec.clone() };
+    let mut stored = Lookup { rows: None, firstrow: None, ..spec.clone() };
     let vector = stored.key.remove(at).column;
     let keep: Vec<usize> = (0..spec.var.len()).filter(|&i| !is_cosine(&spec.var[i])).collect();
     stored.var = keep.iter().map(|&i| spec.var[i].clone()).chain([vector.clone()]).collect();

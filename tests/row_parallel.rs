@@ -60,9 +60,9 @@ async fn 行の処理を配っても_結果は変わらない() {
         ("STREAM t.r: filename=元;\n  IF n < 3 THEN OUTPUT t.{o}a;\nRUN;", &["a"], &[]),
         // GROUPBY（整数は同じ。実数は近い値）と行ごとの出力
         ("STREAM t.in;\n  件 = 1;\n  GROUPBY t.{o}g key=k sum=(n 件 f) min=id max=id mean=f;\n  IF n = 0 THEN OUTPUT t.{o}a;\nRUN;", &["a"], &["g"]),
-        // 大きな参照データ（案 D-1: 参照データを値に直す作業も配る）。同じキーが何度も出て、sort= で残す1件を決める
-        ("STREAM t.in keep=(n k x);\n  LOOKUP t.r keep=(id f s) key=(n k) sort=desc id in=有;\n  OUTPUT t.{o}a;\nRUN;", &["a"], &[]),
-        // sort= が無い（最初に読んだ1件を残す。パンドラの箱の例も同じ）・where=（読む段階の部分と残り）・キーが NULL の行
+        // 大きな参照データ（案 D-1: 参照データを値に直す作業も配る）。同じキーが何度も出て、最初に読んだ1件を残す
+        ("STREAM t.in keep=(n k x);\n  LOOKUP t.r keep=(id f s) key=(n k) in=有;\n  OUTPUT t.{o}a;\nRUN;", &["a"], &[]),
+        // 同じキーの行が複数（パンドラの箱の例も同じ）・where=（読む段階の部分と残り）・キーが NULL の行
         ("STREAM t.in keep=(n k x);\n  LOOKUP t.r keep=(id f) key=x where=(n > 5 and f * 2 > 100);\n  OUTPUT t.{o}a;\nRUN;", &["a"], &[]),
         // 内側の FOREACH（参照データの行の順番どおりに回る）
         ("STREAM t.in keep=(n k x) where=(n = 1);\n  FOREACH t.r keep=(id s) key=(n k x) where=(id <= 2000);\n    OUTPUT t.{o}a;\n  END;\nRUN;", &["a"], &[]),

@@ -411,9 +411,6 @@ pub(crate) fn value_text(v: &Value) -> Value {
 /// デバッガに出す、データセット型（リファレンス 12.4）の名前。中では「文字列＋データセットの印」で持つが、見せるときは 1 つの型として出す
 pub const BIND_DATASET_TYPE: &str = "データセット";
 
-/// sort= を書けない種類に書いたときの文
-pub const NO_SORT: &str = "仮想データセットには sort= は書けません（行は増分 0, 1, 2, ... の順に返ります。日付・時刻をさかのぼるときは、sys.desc_dfor のように、名前が desc_ で始まるシステム仮想データセットを使います）";
-
 /// システム仮想データセットの実体（種類と、読んでおいた行）
 #[derive(Debug, Clone)]
 pub struct SysSource {
@@ -477,9 +474,8 @@ impl SysSource {
     /// - keep: keep= の列の名前（with_keep）
     /// - key_names: key=(値 -> 名前) の名前。鍵が 1 つの種類で、名前がどの列とも違えば、それを鍵の列の名前にする
     ///   （`key=('2026-12-24'd -> 営業日)` なら、基準日の列が「営業日」という名前になる）
-    /// - order: sort=。書けない（向きは、データセットの名前で決まる）
     /// - where_columns: where= の中に書いた名前（sys.dfor で、keep= の列より細かい列を確かめる）
-    pub fn with_statement(self, keep: &[String], key_names: &[String], order: &[crate::parser::OrderKey], where_columns: &[String]) -> std::result::Result<Self, String> {
+    pub fn with_statement(self, keep: &[String], key_names: &[String], where_columns: &[String]) -> std::result::Result<Self, String> {
         let mut s = self.with_keep(keep);
         if matches!(s.ds.base(), SysDs::Date | SysDs::Time) {
             // 行の細かさ = keep= に書いた、細かさの列（1 つだけ書ける。値は、その区切りの始め）
@@ -507,10 +503,6 @@ impl SysSource {
                     s.extra.retain(|e| e != name);
                 }
             }
-        }
-        // sort= は書けない（向きは、データセットの名前で決まる。sys.desc_dfor など）
-        if !order.is_empty() {
-            return Err(NO_SORT.to_string());
         }
         Ok(s)
     }
@@ -904,14 +896,14 @@ mod tests {
         assert_eq!(file_rows(work.path().to_str().unwrap()).unwrap_err(), "ファイルではなく、フォルダです");
         // sys.cols: 決まった列のほかに、keep= に書いた名前が、列のメタデータの列になる（鍵の列に付けた名前は除く）
         let keep: Vec<String> = ["対象", "name", "yosegi_vector_model", "無い札"].iter().map(|s| s.to_string()).collect();
-        let c = SysSource::plain(SysDs::Columns).with_statement(&keep, &["対象".into()], &[], &[]).unwrap();
+        let c = SysSource::plain(SysDs::Columns).with_statement(&keep, &["対象".into()], &[]).unwrap();
         let names: Vec<String> = c.columns().into_iter().map(|c| c.name).collect();
         assert_eq!(names, ["対象", "no", "name", "type", "metadata", "yosegi_vector_model", "無い札"]);
         assert_eq!(meta_name("yosegi:vector.model"), "yosegi_vector_model");
         assert!(SysDs::Columns.finite() && SysDs::Columns.n_args() == 1 && !SysDs::Columns.calculated());
         // 行の数が決まっている（rows= が要らない）。引数は 1 つ。文の key= で、鍵の列の名前を決められる
         assert!(SysDs::File.finite() && SysDs::File.n_args() == 1 && !SysDs::File.one_row_per_step());
-        let named = SysSource::plain(SysDs::File).with_statement(&[], &["ログ".into()], &[], &[]).unwrap();
+        let named = SysSource::plain(SysDs::File).with_statement(&[], &["ログ".into()], &[]).unwrap();
         assert_eq!(named.columns()[0].name, "ログ");
         let mut out = Vec::new();
         let place = work.path().join("lf.txt");
@@ -948,7 +940,7 @@ mod tests {
         assert_eq!(rows[0][5..], [Value::Null, Value::Null, Value::Null]);
         assert_eq!(rows[1][5..], [s("作者/モデル"), s("顧客の名前"), Value::Null]);
         // 呼び出し: ステップの始めに調べた場所から探す（大文字小文字は区別しない）。無いデータセットは、わけを返す
-        let mut source = SysSource::plain(SysDs::Columns).with_statement(&["name".into(), "label".into()], &[], &[], &[]).unwrap();
+        let mut source = SysSource::plain(SysDs::Columns).with_statement(&["name".into(), "label".into()], &[], &[]).unwrap();
         source.paths = Some(Arc::new(vec![("例.表".to_string(), path.clone())]));
         let mut out = Vec::new();
         assert_eq!(source.generate(&[s("例.表")], 0, &mut out), Ok(true));
@@ -1009,13 +1001,11 @@ mod tests {
     }
 
     #[test]
-    fn 文の_key_と_sort_で名前と向きが決まる() {
-        use crate::parser::OrderKey;
+    fn 文の_key_で鍵の名前が決まる() {
         let d = |y, m, dd| Value::Date(date::from_ymd(y, m, dd).unwrap());
-        let sort = |c: &str, desc| vec![OrderKey { column: c.into(), desc }];
         // key=(値 -> 営業日): 鍵の列の名前が「営業日」になる。sys.desc_dfor: さかのぼる（列は、進む向きと同じ）
         let day = ["日付".to_string()];
-        let s = SysSource::plain(SysDs::DateBackward).with_statement(&day, &["営業日".into()], &[], &[]).unwrap();
+        let s = SysSource::plain(SysDs::DateBackward).with_statement(&day, &["営業日".into()], &[]).unwrap();
         assert!(s.ds.base() == SysDs::Date && s.ds.backward() && !SysDs::Date.backward());
         assert_eq!(SysDs::DateBackward.columns().len(), SysDs::Date.columns().len());
         assert!(SysDs::DateBackward.calculated() && SysDs::DateBackward.n_args() == 1 && SysDs::DateBackward.keep_default() == SysDs::Date.keep_default());
@@ -1027,11 +1017,8 @@ mod tests {
         assert_eq!(s.generate(&[d(2027, 1, 1)], 1, &mut out), Ok(true));
         assert_eq!(out[0][1], d(2026, 12, 31));
         // 決まった名前（基準日・ほかの列の名前）は、そのまま
-        assert_eq!(SysSource::plain(SysDs::Date).with_statement(&day, &["基準日".into()], &[], &[]).unwrap().columns()[0].name, "基準日");
-        assert_eq!(SysSource::plain(SysDs::Date).with_statement(&day, &["日付".into()], &[], &[]).unwrap().columns()[0].name, "基準日");
-        // sort= は、どの種類にも書けない（向きは、名前で決まる）
-        assert_eq!(SysSource::plain(SysDs::Date).with_statement(&day, &[], &sort("日付", true), &[]).unwrap_err(), NO_SORT);
-        assert_eq!(SysSource::plain(SysDs::For).with_statement(&[], &[], &sort("i", true), &[]).unwrap_err(), NO_SORT);
+        assert_eq!(SysSource::plain(SysDs::Date).with_statement(&day, &["基準日".into()], &[]).unwrap().columns()[0].name, "基準日");
+        assert_eq!(SysSource::plain(SysDs::Date).with_statement(&day, &["日付".into()], &[]).unwrap().columns()[0].name, "基準日");
     }
 
     #[test]
@@ -1048,7 +1035,7 @@ mod tests {
         assert!(SysDs::For.keep_choices().is_empty());
         // 進む・さかのぼる向きの、その列の値（ほかの細かさの列は NULL）
         let rows = |ds: SysDs, column: &str, steps: u64| -> Vec<Value> {
-            let s = SysSource::plain(ds).with_statement(&keep(&[column]), &[], &[], &[]).unwrap();
+            let s = SysSource::plain(ds).with_statement(&keep(&[column]), &[], &[]).unwrap();
             let at = names.iter().position(|n| n == column).unwrap();
             (0..steps)
                 .map(|step| {
@@ -1078,14 +1065,14 @@ mod tests {
         assert!(SysDs::Date.row(&[d(2026, 1, 1)], u64::MAX, false, Unit::Month).is_none());
         // keep= には、細かさの列を 1 つだけ（無い・2 つはエラー）。key= の名前を付けた列は数えない
         for bad in [&[][..], &["日付", "月"][..], &["基準日"][..]] {
-            let e = SysSource::plain(SysDs::Date).with_statement(&keep(bad), &[], &[], &[]).unwrap_err();
+            let e = SysSource::plain(SysDs::Date).with_statement(&keep(bad), &[], &[]).unwrap_err();
             assert!(e.starts_with("keep= には、細かさの列を 1 つだけ書いてください（日付・週・月・四半期・年 のどれか。例: keep=日付 なら、1日ごとの行"), "{e}");
         }
-        assert!(SysSource::plain(SysDs::Date).with_statement(&keep(&["基準日", "月"]), &[], &[], &[]).is_ok());
+        assert!(SysSource::plain(SysDs::Date).with_statement(&keep(&["基準日", "月"]), &[], &[]).is_ok());
         // where= に書ける細かさの列は、keep= に書いた列だけ（ほかの名前 = 鍵の列・外の変数 は書ける）
-        let e = SysSource::plain(SysDs::Date).with_statement(&keep(&["月"]), &[], &[], &keep(&["日付"])).unwrap_err();
+        let e = SysSource::plain(SysDs::Date).with_statement(&keep(&["月"]), &[], &keep(&["日付"])).unwrap_err();
         assert_eq!(e, "where= に、列「日付」は書けません（書けるのは、keep= に書いた列「月」だけです。行は「月」の細かさで作ります）");
-        assert!(SysSource::plain(SysDs::Date).with_statement(&keep(&["月"]), &[], &[], &keep(&["月", "基準日", "上限"])).is_ok());
+        assert!(SysSource::plain(SysDs::Date).with_statement(&keep(&["月"]), &[], &keep(&["月", "基準日", "上限"])).is_ok());
     }
 
     #[test]
@@ -1114,9 +1101,9 @@ mod tests {
         assert!(SysDs::Time.row(&[Value::Timestamp(i64::MIN + 10_000_000)], 20, true, Unit::Second).is_none());
         assert!(SysDs::Time.row(&[base.clone()], u64::MAX / 2, false, Unit::Hour).is_none());
         // keep= には、細かさの列を 1 つだけ
-        let e = SysSource::plain(SysDs::Time).with_statement(&[], &[], &[], &[]).unwrap_err();
+        let e = SysSource::plain(SysDs::Time).with_statement(&[], &[], &[]).unwrap_err();
         assert!(e.starts_with("keep= には、細かさの列を 1 つだけ書いてください（時・分・秒 のどれか。例: keep=時 なら、1時間ごとの行"), "{e}");
-        assert_eq!(SysSource::plain(SysDs::Time).with_statement(&["分".to_string()], &[], &[], &[]).unwrap().unit, Unit::Minute);
+        assert_eq!(SysSource::plain(SysDs::Time).with_statement(&["分".to_string()], &[], &[]).unwrap().unit, Unit::Minute);
     }
 
     #[test]

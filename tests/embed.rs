@@ -128,7 +128,6 @@ async fn ベクトルに使えない書き方はエラー() {
         ("GROUPBY t.g key=(v) sum=i;", "GROUPBY: key= にベクトルの変数は使えません（「v」はベクトル(4)）"),
         ("GROUPBY t.g key=(i) max=v;", "GROUPBY: max= はベクトルの変数には使えません（「v」はベクトル(4)）"),
         ("GROUPBY t.g key=(i) sum=v;", "GROUPBY: sum= は数値の変数にだけ使えます（「v」はベクトル(4)）"),
-        ("LOOKUP t.o key=(v) keep=(i -> j) sort=i;", "LOOKUP t.o: key= にベクトルの列（「v」）があるときは、sort= は書けません（近い順に並びます）"),
         ("LOOKUP t.o key=(v v -> v2) keep=(i -> j);", "LOOKUP t.o: key= に書けるベクトルの列は1つまでです（2つ目は「v2」）"),
         ("LOOKUP t.o key=(v) keep=(i -> j) rows=2;", "LOOKUP t.o: LOOKUP には rows= は書けません（LOOKUP はいつも、いちばん近い1行です"),
         ("FOREACH t.o key=(i) keep=(v -> w) rows=2; END;", "FOREACH t.o: rows= を書けるのは、仮想データセットと、key= にベクトルの列がある FOREACH だけです"),
@@ -138,7 +137,6 @@ async fn ベクトルに使えない書き方はエラー() {
         ("LOOKUP t.o key=(i) keep=(v -> w) search=approx;", "LOOKUP t.o: search= を書けるのは、key= にベクトルの列があるときだけです"),
         ("FOREACH t.o key=(v) keep=(i -> j) search=approx; END;", "FOREACH t.o: search=approx の FOREACH には rows= が必要です"),
         ("LOOKUP t.o key=(v) keep=(i -> j) search=fast;", "search= には exact（全部比べる。正確）か approx（近似で探す。速い）を書きます"),
-        ("LOOKUP t.o key=(i) keep=(v -> w) sort=v;", "LOOKUP t.o: sort= にベクトルの列は使えません（「v」はベクトル(4)）"),
         ("LOOKUP t.埋め込み key=(i -> text) keep=(vector -> w);", "key= の列「text」に対応する変数「i」の型が違います（PDV: 整数、参照データ: 文字列）"),
         ("LOOKUP t.埋め込み keep=(vector -> w);", "key="),
     ];
@@ -172,7 +170,7 @@ STREAM t.o;
    最高 = -2.0;
    相手 = 0;
    空の数 = 0;
-   FOREACH t.o keep=(i -> j v -> w) sort=i;
+   FOREACH t.o keep=(i -> j v -> w);
       近さ = cosine(v, w);
       IF 近さ is null THEN 空の数 ++;
       IF j ^= i and 近さ > 最高 THEN DO;

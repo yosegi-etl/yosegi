@@ -169,12 +169,11 @@ impl VSource {
         VSource::Sys(SysSource::plain(ds))
     }
 
-    /// 文 1 つ分の実体にする: 文の書き方（keep= の列の名前・key=(値 -> 名前) の名前・sort=・where= に書いた名前）を見せて、列や向きを決めてもらう。
+    /// 文 1 つ分の実体にする: 文の書き方（keep= の列の名前・key=(値 -> 名前) の名前・where= に書いた名前）を見せて、列や向きを決めてもらう。
     /// どう受け取るかは種類ごと（システム仮想データセットは SysSource::with_statement）。受け取れない書き方は、わけを返す
-    pub fn for_statement(self, keep: &[String], key_names: &[String], order: &[crate::parser::OrderKey], where_columns: &[String]) -> std::result::Result<Self, String> {
+    pub fn for_statement(self, keep: &[String], key_names: &[String], where_columns: &[String]) -> std::result::Result<Self, String> {
         match self {
-            VSource::Sys(s) => Ok(VSource::Sys(s.with_statement(keep, key_names, order, where_columns)?)),
-            _ if !order.is_empty() => Err(crate::sys_ds::NO_SORT.to_string()),
+            VSource::Sys(s) => Ok(VSource::Sys(s.with_statement(keep, key_names, where_columns)?)),
             other => Ok(other),
         }
     }

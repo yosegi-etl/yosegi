@@ -42,6 +42,7 @@ const CHAPTERS: &[(&str, &str)] = &[
     ("早見表.md", include_str!("../docs/リファレンス/早見表.md")),
     ("1_基本.md", include_str!("../docs/リファレンス/1_基本.md")),
     ("2_オプションとLOOKUP.md", include_str!("../docs/リファレンス/2_オプションとLOOKUP.md")),
+    ("21_複数の行が紐づくとき.md", include_str!("../docs/リファレンス/21_複数の行が紐づくとき.md")),
     ("3_NULLと型と日付.md", include_str!("../docs/リファレンス/3_NULLと型と日付.md")),
     ("4_繰り返しとGROUP_BY.md", include_str!("../docs/リファレンス/4_繰り返しとGROUP_BY.md")),
     ("5_仮想データセット.md", include_str!("../docs/リファレンス/5_仮想データセット.md")),

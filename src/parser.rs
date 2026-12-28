@@ -5,7 +5,7 @@
 //! ```text
 //! LIB ライブラリ名 'フォルダ名';   （0個以上）
 //! STREAM データセット名 [keep=列 | drop=列] [where=(条件)] [key=(定数 -> 列 ...)];   （key= は仮想データセットだけ）
-//!    LOOKUP データセット名 keep=列 [where=(条件)] [in=フラグ名] [key=列] [sort=[asc|desc] 列];
+//!    LOOKUP データセット名 keep=列 [where=(条件)] [in=フラグ名] [key=列];
 //!    OUTPUT データセット名 [keep=変数 | drop=変数];
 //!    GROUPBY データセット名 key=変数 [sum=変数] [min=...] [max=...] [mean=...];
 //!    変数 = 式;
@@ -14,7 +14,7 @@
 //!    IF 条件 THEN 文;
 //!    IF 条件 THEN do; 文... END;
 //!    IF 条件 THEN 文または do;...END;  ELSE 文または do;...END;   （ELSE IF ... も可）
-//!    FOREACH データセット名 keep=列 [where=(条件)] [in=フラグ名] [key=列] [sort=[asc|desc] 列];
+//!    FOREACH データセット名 keep=列 [where=(条件)] [in=フラグ名] [key=列];
 //!       文...
 //!    END;
 //!    FOREACH 変数 in (開始 .. 終了);  FOREACH 変数 in (値, 値, ...);  FOREACH 別名 in (of 変数1-変数N ...);   （繰り返し。リファレンス 4章）
@@ -33,7 +33,7 @@
 //!     + - * /、単項マイナス、( )、比較 = ^= < <= > >=、x is [not] null、論理 and / or / not、null（代入の右辺だけ）
 //! 優先順位（低い順）: or → and → not → 比較 → + - → * / → 単項マイナス
 //!
-//! オプション（keep= / where= / in= / key= / sort= など）はすべて文のオプションで、順不同（リファレンス 2章）。
+//! オプション（keep= / where= / in= / key= など）はすべて文のオプションで、順不同（リファレンス 2章）。
 //! key= は Parquet の参照データでは必須、仮想データセットでは省略できる（コンパイル時に確かめる）。
 //! key= は「key=列」のほか、「key=(変数 -> 列  列 ...)」で参照データの列と名前の違う PDV の変数を対応づけられる。
 //!
@@ -410,8 +410,6 @@ pub struct Stream {
     pub where_: Option<Expr>,
     /// key=（仮想データセットでだけ使える。右側は定数）
     pub key: Vec<KeyPair>,
-    /// sort=（Parquet の外周には書けない。仮想データセットにも書けない。spec §3A）
-    pub order: Vec<OrderKey>,
     /// rows=（仮想データセットでだけ使える。必須。spec §3A）
     pub rows: Option<Expr>,
     /// firstrow=（仮想データセットでだけ使える。spec §3A）
@@ -519,7 +517,7 @@ pub enum Stmt {
 /// 内側の FOREACH（キーに該当するレコードを順に PDV に入れて本体を繰り返す）
 #[derive(Debug, Clone, PartialEq)]
 pub struct InnerForEach {
-    /// データセット名と in= / key= / keep= / sort=（LOOKUP と同じ形）
+    /// データセット名と in= / key= / keep=（LOOKUP と同じ形）
     pub spec: Lookup,
     pub body: Vec<Stmt>,
     /// 文の行番号（エラー表示用）
@@ -1004,7 +1002,6 @@ pub struct Lookup {
     pub var_names: Vec<String>,
     /// where=（参照データの行を絞り込む条件）
     pub where_: Option<Expr>,
-    pub order: Vec<OrderKey>,
     /// rows=（仮想データセットの FOREACH で、where= に合った行をいくつ受け取るか。spec §3A）
     pub rows: Option<Expr>,
     /// firstrow=（仮想データセットで、where= に合った行の何行目から受け取るか。spec §3A）
@@ -1037,14 +1034,6 @@ impl KeyPair {
     pub fn same(name: &str) -> Self {
         KeyPair { column: name.to_string(), value: KeyValue::Var(name.to_string()) }
     }
-}
-
-/// sort= の1列分（列名と向き）
-#[derive(Debug, Clone, PartialEq)]
-pub struct OrderKey {
-    pub column: String,
-    /// true なら desc（降順）、false なら asc（昇順）
-    pub desc: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -1546,13 +1535,14 @@ pub const MAX_CHAIN: usize = 10_000;
 
 /// 名前をいくつでも並べられるオプションか（2つ以上なら ( ) で囲む）
 fn is_list_option(name: &str) -> bool {
-    matches!(name, "key" | "keep" | "drop" | "sort") || AggFunc::from_name(name).is_some()
+    matches!(name, "key" | "keep" | "drop") || AggFunc::from_name(name).is_some()
 }
 
 /// 文のオプションの名前か（行の頭の「名前 =」が、オプションか、次の代入文かを見分けるため）
 fn is_option(name: &str) -> bool {
     use crate::language::{AGGREGATES, OPTIONS};
-    OPTIONS.iter().chain(AGGREGATES).any(|o| name.eq_ignore_ascii_case(o))
+    // sort= は書けないが、書いたときに案内を出すため、オプションとして読む
+    OPTIONS.iter().chain(AGGREGATES).chain(&["sort"]).any(|o| name.eq_ignore_ascii_case(o))
 }
 
 impl Parser {
@@ -2247,8 +2237,8 @@ impl Parser {
         let datasets = self.parse_dataset_list()?;
         let dataset = datasets.iter().map(DatasetItem::text).collect::<Vec<_>>().join(" ");
         let mut rownum = None;
-        let (mut var, mut var_names, mut where_, mut key, mut order, mut filename) =
-            (Vec::new(), Vec::new(), None, Vec::new(), Vec::new(), None);
+        let (mut var, mut var_names, mut where_, mut key, mut filename) =
+            (Vec::new(), Vec::new(), None, Vec::new(), None);
         let mut drop = Vec::new();
         let (mut parallel, mut rowgroup) = (false, false);
         let (mut rows, mut firstrow) = (None, None);
@@ -2290,11 +2280,6 @@ impl Parser {
                 "where" => where_ = opt.expr,
                 // key= は仮想データセットでだけ使える（コンパイル時に確かめる。リファレンス 2章）
                 "key" => key = key_pairs(opt),
-                // sort= は仮想データセットでだけ使える（回す向きを決める。リファレンス 5章）
-                "sort" => {
-                    let at = opt.token.clone();
-                    order = parse_order(opt.values).map_err(|m| self.error_at(&at, m))?
-                }
                 _ => return Err(self.unsupported_option("STREAM", &opt)),
             }
         }
@@ -2314,7 +2299,7 @@ impl Parser {
             Some((l, _)) => Some(l),
             None => None,
         };
-        Ok(Stream { dataset, datasets, filename, rownum, parallel, rowgroup, var, var_names, drop, where_, key, order, rows, firstrow, version, line, append: false, end_line: self.tokens[self.pos - 1].line, body, live })
+        Ok(Stream { dataset, datasets, filename, rownum, parallel, rowgroup, var, var_names, drop, where_, key, rows, firstrow, version, line, append: false, end_line: self.tokens[self.pos - 1].line, body, live })
     }
 
     /// ステップの頭の APPEND データセット;（行を足すステップ。「append = 1;」は、ステップの外には書けないので、迷わない）
@@ -2352,7 +2337,7 @@ impl Parser {
         if let Some((_, at)) = self.live.take() {
             return Err(self.error_at(&at, "APPEND で始めたステップは、RUN; で閉じます（LIVE; では閉じられません。LIVE; で閉じるのは、置かれたデータセットを読み続ける STREAM のステップです）"));
         }
-        let (var, var_names, drop, key, order) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let (var, var_names, drop, key) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         Ok(Stream {
             dataset: out.clone(),
             datasets: vec![DatasetItem::Name(out)],
@@ -2365,7 +2350,6 @@ impl Parser {
             drop,
             where_: None,
             key,
-            order,
             rows: None,
             firstrow: None,
             version: None,
@@ -3041,7 +3025,7 @@ impl Parser {
     }
 
     /// LOOKUP / 内側 FOREACH に共通の
-    /// 「キーワード データセット名 keep= where= in= key= sort= ;」を読む（オプションは順不同）
+    /// 「キーワード データセット名 keep= where= in= key= ;」を読む（オプションは順不同）
     fn parse_source_spec(&mut self, stmt_name: &str) -> Result<Lookup, ParseError> {
         self.check_semi()?;
         let lookup_token = self.next(); // LOOKUP / FOREACH
@@ -3054,7 +3038,6 @@ impl Parser {
             var: Vec::new(),
             var_names: Vec::new(),
             where_: None,
-            order: Vec::new(),
             rows: None,
             firstrow: None,
             approx: None,
@@ -3067,10 +3050,6 @@ impl Parser {
                 "where" => lookup.where_ = opt.expr,
                 "in" => lookup.in_flag = Some(self.single_value(opt)?),
                 "key" => lookup.key = key_pairs(opt),
-                "sort" => {
-                    let at = opt.token.clone();
-                    lookup.order = parse_order(opt.values).map_err(|m| self.error_at(&at, m))?
-                }
                 "rows" => lookup.rows = Some(self.row_value(opt)?),
                 "firstrow" => lookup.firstrow = Some(self.row_value(opt)?),
                 "search" => {
@@ -3688,8 +3667,12 @@ impl Parser {
         self.error_at(&opt.token, format!("{stmt} のオプション {}= には対応していません", opt.name))
     }
 
-    /// オプションの値を読む: 1つならそのまま、2つ以上なら ( ) で囲む（sort= の asc / desc は列に付く印なので数えない）
+    /// オプションの値を読む: 1つならそのまま、2つ以上なら ( ) で囲む
     fn parse_values(&mut self, name: &str, token: &Token) -> Result<Vec<String>, ParseError> {
+        // 並び順は、どの文にも書けない（何を上とするかが、文に表れないため。利用者の決定。リファレンス 21.1）
+        if name == "sort" {
+            return Err(self.error_at(token, NO_SORT));
+        }
         if self.peek().kind == TokenKind::Op('(') {
             let open = self.next();
             let mut values = Vec::new();
@@ -3715,9 +3698,7 @@ impl Parser {
         if values.is_empty() {
             return Err(self.error_at(token, format!("{name}= の値がありません")));
         }
-        let marked = |v: &str| name == "sort" && (v.eq_ignore_ascii_case("asc") || v.eq_ignore_ascii_case("desc"));
-        // sort= の asc / desc は、次の列に付く印なので、数えない（sort=desc 更新日 は、値が1つ）
-        if is_list_option(name) && values.iter().filter(|v| !marked(v)).count() > 1 {
+        if is_list_option(name) && values.len() > 1 {
             return Err(self.error_at(token, format!("{name}= に2つ以上書くときは ( ) で囲みます（例: {name}=({})）", values.join(" "))));
         }
         Ok(values)
@@ -3792,28 +3773,8 @@ fn key_pairs(opt: Opt) -> Vec<KeyPair> {
     }
 }
 
-/// sort= の値の並び（[asc|desc] 列名 ...）を OrderKey の並びにする。
-/// asc / desc は、列名の前に書く印（最初の言葉で意味が決まるように。前は列名の後ろだった）
-fn parse_order(values: Vec<String>) -> Result<Vec<OrderKey>, String> {
-    let mut keys: Vec<OrderKey> = Vec::new();
-    // 次の列に付く印（書いたままの形と、降順か）
-    let mut mark: Option<(String, bool)> = None;
-    for v in values {
-        let lower = v.to_ascii_lowercase();
-        if lower == "desc" || lower == "asc" {
-            if let Some((before, _)) = &mark {
-                return Err(format!("sort= の {before} と {v} が続いています（{v} の後ろに、列の名前を1つ書きます。例: sort=desc 更新日）"));
-            }
-            mark = Some((v, lower == "desc"));
-            continue;
-        }
-        keys.push(OrderKey { column: v, desc: mark.take().is_some_and(|(_, desc)| desc) });
-    }
-    if let Some((word, _)) = mark {
-        return Err(format!("sort= の {word} は、列の名前の前に書きます（例: sort={word} 更新日 ／ sort=(店 {word} 更新日)）"));
-    }
-    Ok(keys)
-}
+/// sort= と書いたときの案内
+const NO_SORT: &str = "sort= は書けません（行の並び順では選べません）。いちばん新しい行を使うなら、先に GROUPBY で key= ごとの max= を求め、その値も LOOKUP の key= に書いて引きます。回しながら選ぶなら、FOREACH の中の IF で、それまでの値と比べます（リファレンス 21章）";
 
 // ---------------------------------------------------------------------------
 // ユーザ仮想データセット（.vds ファイル。リファレンス 19章）
@@ -4265,7 +4226,7 @@ mod tests {
     fn foreach_と_lookup_1つ() {
         let src = "
             STREAM 売上明細;
-               LOOKUP 顧客マスタ keep=(顧客名 住所) in=a key=顧客ID sort=desc 更新日時;
+               LOOKUP 顧客マスタ keep=(顧客名 住所) in=a key=顧客ID;
             RUN;
         ";
         let p = parse(src).unwrap();
@@ -4288,7 +4249,6 @@ mod tests {
                     drop: vec![],
                     where_: None,
                     key: vec![],
-                    order: vec![],
                     version: None,
                     rows: None,
                     firstrow: None,
@@ -4300,7 +4260,6 @@ mod tests {
                         var: vec![s("顧客名"), s("住所")],
                         var_names: vec![s("顧客名"), s("住所")],
                         where_: None,
-                        order: vec![OrderKey { column: s("更新日時"), desc: true }],
                         rows: None,
                         firstrow: None,
                         approx: None,
@@ -4329,18 +4288,17 @@ mod tests {
         assert_eq!(l.key, vec![KeyPair::same("id")]);
     }
 
+    /// 並び順は書けない。どの文でも、値の書き方によらず、代わりの書き方を案内する
     #[test]
-    fn order_の複数列と向き() {
-        let p = parse("STREAM 明細; LOOKUP マスタ keep=名前 key=id sort=(desc a b ASC c); RUN;").unwrap();
-        let Stmt::Lookup(l) = &p.stream.body[0] else { panic!("LOOKUP のはず") };
-        assert_eq!(
-            l.order,
-            vec![
-                OrderKey { column: s("a"), desc: true },
-                OrderKey { column: s("b"), desc: false },
-                OrderKey { column: s("c"), desc: false },
-            ]
-        );
+    fn エラー_sort_は書けない() {
+        for stmt in ["LOOKUP m key=k keep=x sort=desc d;", "LOOKUP m key=k keep=x sort=d;", "LOOKUP m keep=x key=k sort=(desc d e ASC f) in=g;", "FOREACH m key=k keep=x\n sort=desc d e; END;", "OUTPUT o sort=x;"] {
+            let e = parse(&format!("STREAM 明細;\n{stmt}\nRUN;")).unwrap_err();
+            assert!(e.message.contains("sort= は書けません") && e.message.contains("GROUPBY で key= ごとの max="), "{stmt}: {e}");
+        }
+        let e = parse("STREAM sys.for keep=i rows=3 sort=desc i; RUN;").unwrap_err();
+        assert!(e.message.contains("sort= は書けません"), "{e}");
+        // 変数の名前には使える
+        assert!(parse("STREAM 明細;\n   sort = 1;\n   desc = 2;\nRUN;").is_ok());
     }
 
     #[test]
@@ -4468,7 +4426,7 @@ mod tests {
     fn 行をまたぐ書き方は_そのまま読める() {
         for src in [
             "STREAM a.x\n   keep=(b\n   c)\n   where=(b = 1\n   and c = 2);\nRUN;",
-            "STREAM a.x;\n   LOOKUP a.b\n   key=(v -> k)\n   keep=(c\n   d)\n   sort=desc e\n   in=f;\nRUN;",
+            "STREAM a.x;\n   LOOKUP a.b\n   key=(v -> k)\n   keep=(c\n   d)\n   in=f;\nRUN;",
             // 文の名前と同じ列の名前
             "STREAM a.x keep=(start\n   end);\nRUN;",
             "STREAM a.x keep=(\n   output lookup\n   run);\nRUN;",
@@ -5192,7 +5150,7 @@ RUN; /* 最後 */";
     #[test]
     fn エラー_output_の未対応オプション() {
         let e = parse("STREAM 明細; OUTPUT a sort=x; RUN;").unwrap_err();
-        assert!(e.message.contains("OUTPUT のオプション sort= には対応していません"), "{e}");
+        assert!(e.message.contains("sort= は書けません"), "{e}");
     }
 
     fn assign_expr(src: &str) -> Expr {
@@ -5413,7 +5371,7 @@ RUN;";
 
     #[test]
     fn オプションは順不同() {
-        let p = parse("STREAM 明細; LOOKUP m key=k in=f keep=v where=(a = 1) sort=n; RUN;").unwrap();
+        let p = parse("STREAM 明細; LOOKUP m key=k in=f keep=v where=(a = 1); RUN;").unwrap();
         let Stmt::Lookup(l) = &p.stream.body[0] else { panic!("LOOKUP のはず") };
         assert_eq!(l.var, vec![s("v")]);
         assert_eq!(l.key, vec![KeyPair::same("k")]);
@@ -5442,7 +5400,7 @@ RUN;";
     #[test]
     fn 内側の_foreach() {
         let src = "STREAM 売上明細;
-   FOREACH 顧客履歴 keep=住所 in=b key=顧客ID sort=desc 更新日時;
+   FOREACH 顧客履歴 keep=住所 in=b key=顧客ID;
       IF 現住所 ^= 住所 then 住所変更回数 ++;
    END;
    OUTPUT o;
@@ -5453,7 +5411,6 @@ RUN;";
         assert_eq!(f.line, 2);
         assert_eq!(f.spec.dataset, s("顧客履歴"));
         assert_eq!(f.spec.in_flag, Some(s("b")));
-        assert_eq!(f.spec.order, vec![OrderKey { column: s("更新日時"), desc: true }]);
         assert_eq!(f.body.len(), 1);
     }
 
@@ -5571,24 +5528,16 @@ RUN;",
     #[test]
     fn 値が2つ以上なら括弧で囲む() {
         // ( ) の中は、行をまたいでも、1つでもよい
-        let body = "RECALL key=(a) keep=(b c); LOOKUP m key=(k\n l) keep=(x) sort=(desc d e ASC f); LOOKUP m key=k keep=x sort=desc d in=f; OUTPUT o keep=(a); GROUPBY p key=(a b) sum=(c d) max=c;";
+        let body = "RECALL key=(a) keep=(b c); LOOKUP m key=(k\n l) keep=(x); LOOKUP m key=k keep=x in=f; OUTPUT o keep=(a); GROUPBY p key=(a b) sum=(c d) max=c;";
         let p = parse(&format!("STREAM 明細 keep=(a b); {body} RUN;")).unwrap();
         let Stmt::Recall(r) = &p.stream.body[0] else { panic!() };
         assert_eq!((r.key.clone(), r.var.clone()), (vec![s("a")], vec![s("b"), s("c")]));
-        let Stmt::Lookup(l) = &p.stream.body[1] else { panic!() };
-        assert_eq!(l.order.iter().map(|o| (o.column.as_str(), o.desc)).collect::<Vec<_>>(), [("d", true), ("e", false), ("f", false)]);
         let Stmt::GroupBy(g) = &p.stream.body[4] else { panic!() };
         assert_eq!(g.key, [s("a"), s("b")]);
 
         for (stmt, line, message) in [
             ("OUTPUT o keep=a b;", 2, "keep= に2つ以上書くときは ( ) で囲みます（例: keep=(a b)）"),
             ("GROUPBY o key=a b sum=c;", 2, "key= に2つ以上書くときは ( ) で囲みます（例: key=(a b)）"),
-            ("LOOKUP m key=k keep=x sort=desc d e;", 2, "（例: sort=(desc d e)）"),
-            // asc / desc は、列の名前の前に書く
-            ("LOOKUP m key=k keep=x sort=d desc;", 2, "sort= の desc は、列の名前の前に書きます（例: sort=desc 更新日 ／ sort=(店 desc 更新日)）"),
-            ("LOOKUP m key=k keep=x sort=(d e ASC);", 2, "sort= の ASC は、列の名前の前に書きます"),
-            ("LOOKUP m key=k keep=x sort=(desc asc d);", 2, "sort= の desc と asc が続いています"),
-            ("FOREACH m key=k keep=x sort=desc; END;", 2, "sort= の desc は、列の名前の前に書きます"),
             // 次の行に続けると、; の書き忘れ。文の始まりでなければ ( ) の書き方も添える
             ("OUTPUT o keep=a\n b;", 2, "この行の終わりに ; がありません（この後に「b」があります）。keep= に2つ以上書くなら ( ) で囲みます（例: keep=(a b)）"),
             ("LOOKUP m key=k keep=x\n OUTPUT;", 2, "この行の終わりに ; がありません（この後に「OUTPUT」があります）"),

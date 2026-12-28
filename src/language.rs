@@ -4,7 +4,7 @@
 /// 文の形を作るキーワード（大文字小文字は区別しない）
 pub const KEYWORDS: &[&str] = &[
     "ROOT", "LIB", "STREAM", "RUN", "LIVE", "LOOKUP", "FOREACH", "IN", "OF", "DO", "END", "IF", "THEN", "ELSE", "AND", "OR", "NOT", "IS",
-    "NULL", "OUTPUT", "APPEND", "INSERT", "MODIFY", "UPDATE", "DELETE", "ERASE", "GROUPBY", "RECALL", "DATASET", "DESC", "ASC", "BIND",
+    "NULL", "OUTPUT", "APPEND", "INSERT", "MODIFY", "UPDATE", "DELETE", "ERASE", "GROUPBY", "RECALL", "DATASET", "BIND",
     "LIB_W", "LIB_A", "CSV", "CSV_A", "CSV_W", "ODBC", "ODBC_A", "ODBC_W", "HIVE", "HIVE_A", "HIVE_W", "EXCEL",
     // 短い形（parser::SHORT_KEYWORDS）
     "STRM", "OUTP", "LKUP", "FORE", "APND", "UPDT", "DELT", "ERAS", "RECL", "MDFY", "GPBY",
@@ -13,7 +13,7 @@ pub const KEYWORDS: &[&str] = &[
 /// 文のオプションの名前（keep= のように = を付けて書く。LIB の anonymous だけは = を付けない）
 pub const OPTIONS: &[&str] = &[
     // STREAM・LOOKUP・データセット
-    "keep", "drop", "where", "key", "sort", "in", "rows", "firstrow", "search", "filename", "rownum", "parallel",
+    "keep", "drop", "where", "key", "in", "rows", "firstrow", "search", "filename", "rownum", "parallel",
     // RECALL
     "conflict",
     // LIVE

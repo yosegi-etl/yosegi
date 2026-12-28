@@ -140,7 +140,7 @@ RUN;"
 }
 
 /// LOOKUP / 内側 FOREACH の where=: 条件を満たす行だけでハッシュテーブルを作る。
-/// NULL は SAS 方式（有効 ^= 0 は 有効 が NULL の行も真）。sort= は条件を満たす行の中で選ぶ。
+/// NULL は SAS 方式（有効 ^= 0 は 有効 が NULL の行も真）。
 #[tokio::test]
 async fn 参照データの_where() {
     let tmp = WorkDir::create(None).unwrap();
@@ -161,9 +161,9 @@ async fn 参照データの_where() {
     let src = format!(
         "LIB_W t '{dir}';
 STREAM t.main;
-  LOOKUP t.m keep=v where=(flag ^= 0) in=hit key=k sort=desc n;
+  LOOKUP t.m keep=v where=(flag ^= 0) in=hit key=k;
   件数 = 0;
-  FOREACH t.m where=(flag ^= 0) keep=n key=k sort=desc n;
+  FOREACH t.m where=(flag ^= 0) keep=n key=k;
     件数 ++;
   END;
   OUTPUT t.out;
@@ -213,7 +213,7 @@ async fn key_の対応づけ() {
     let src = format!(
         "LIB_W t '{dir}';
 STREAM t.main;
-  LOOKUP t.m keep=名前 in=hit key=(取引先 -> 顧客 店) sort=名前;
+  LOOKUP t.m keep=名前 in=hit key=(取引先 -> 顧客 店);
   引いた名前 = 名前;
   判定 = hit;
   件数 = 0;
@@ -226,7 +226,7 @@ RUN;"
     ctx.register_parquet("o", &format!("{dir}/out.parquet"), ParquetReadOptions::default())
         .await
         .unwrap();
-    // LOOKUP は (顧客, 店) で引く（B/1 は2件あり、sort=名前 で b1）。件数は顧客だけで数える（A=2, B=2, Z=0）。
+    // LOOKUP は (顧客, 店) で引く（B/1 は2件あり、最初に読んだ b1）。件数は顧客だけで数える（A=2, B=2, Z=0）。
     let out = query_one(&ctx, "SELECT 取引先, 店, 引いた名前, 判定, 件数 FROM o").await;
     let expected = "\
 +--------+----+------------+------+------+
@@ -360,15 +360,9 @@ RUN;"
 +------+";
     assert_eq!(shown, expected);
 
-    // rows= が無ければエラー、sort= は書けない
+    // rows= が無ければエラー
     let e = run(&parse("STREAM sys.for; RUN;").unwrap(), &RunOptions::default()).await.err().unwrap().to_string();
     assert!(e.contains("STREAM sys.for: 仮想データセットの STREAM には rows= が必要です"), "{e}");
-    let e = run(&parse("STREAM sys.for rows=3 sort=desc i; RUN;").unwrap(), &RunOptions::default())
-        .await
-        .err()
-        .unwrap()
-        .to_string();
-    assert!(e.contains("仮想データセットには sort= は書けません"), "{e}");
 
     // rows= に届く前に定義を呼んだ回数が上限に届けば、打ち切ってパンドラの箱へ。
     // where= が無ければ firstrow= の前は直接飛ぶ（上限に数えない）。where= があれば作って捨てる（上限に数える）
@@ -859,7 +853,7 @@ RUN;"
     assert_eq!(small, expected);
 }
 
-/// 内側 FOREACH: sort= の順に繰り返し、中の OUTPUT はレコードごとに1行出る。
+/// 内側 FOREACH: 該当するレコードを1つずつ繰り返し、中の OUTPUT はレコードごとに1行出る。
 /// ミスヒットなら本体は実行されず in=0・keep= は NULL。ループ後の keep= は最後のレコードの値。
 #[tokio::test]
 async fn 内側の_foreach() {
@@ -873,7 +867,6 @@ async fn 内側の_foreach() {
         &format!("{dir}/main.parquet"),
     )
     .await;
-    // 読み込み順は n の順になっていない。n が NULL の行は desc でも最後尾になるはず
     write(
         &ctx,
         "SELECT column1 AS k, column2 AS n, column3 AS v FROM (VALUES
@@ -885,7 +878,7 @@ async fn 内側の_foreach() {
     let src = format!(
         "LIB_W t '{dir}';
 STREAM t.main;
-  FOREACH t.hist keep=v in=b key=k sort=desc n;
+  FOREACH t.hist keep=v in=b key=k;
     回数 ++;
     OUTPUT t.loop;
   END;
@@ -899,16 +892,16 @@ RUN;"
     ctx.register_parquet("lp", &read("loop"), ParquetReadOptions::default()).await.unwrap();
     ctx.register_parquet("af", &read("after"), ParquetReadOptions::default()).await.unwrap();
 
-    // ループ内の OUTPUT: A は 4 件（n=3,2,1,NULL の順）、B は 1 件、Z は 0 件。回数は外周の1行ごとに数え直す
+    // ループ内の OUTPUT: A は 4 件（読み込み順）、B は 1 件、Z は 0 件。回数は外周の1行ごとに数え直す
     let lp = query_one(&ctx, "SELECT k, v, \"回数\" FROM lp").await;
     let expected_loop = "\
 +---+--------+------+
 | k | v      | 回数 |
 +---+--------+------+
-| A | a3     | 1    |
-| A | a2     | 2    |
-| A | a1     | 3    |
-| A | a-null | 4    |
+| A | a2     | 1    |
+| A | a-null | 2    |
+| A | a3     | 3    |
+| A | a1     | 4    |
 | B | b1     | 1    |
 +---+--------+------+";
     assert_eq!(lp, expected_loop);
@@ -916,13 +909,13 @@ RUN;"
     // ループ後: v は最後のレコードの値（1行の中では値が残る）、Z はミスヒットで NULL。in= の b は出力されない
     let af = query_one(&ctx, "SELECT * FROM af").await;
     let expected_after = "\
-+---+--------+------+--------+
-| k | v      | 回数 | 最後   |
-+---+--------+------+--------+
-| A | a-null | 4    | a-null |
-| B | b1     | 1    | b1     |
-| Z |        |      |        |
-+---+--------+------+--------+";
++---+----+------+------+
+| k | v  | 回数 | 最後 |
++---+----+------+------+
+| A | a1 | 4    | a1   |
+| B | b1 | 1    | b1   |
+| Z |    |      |      |
++---+----+------+------+";
     assert_eq!(af, expected_after);
 }
 
@@ -1246,7 +1239,7 @@ RUN;"
 /// データセットの並び（spec §4.1・リファレンス 7章）: 1スレッドと4スレッドで、
 /// GROUPBY の結果も OUTPUT の行（順番は保証しないので並べ替えて比べる）も同じになる。
 /// LOOKUP・内側 FOREACH のディスクの索引（spec §6 の M-4）: メモリの予算を小さくしてディスクの索引にしても、
-/// 結果・統計（読み込み行数・キーの数・同キー再出現・置き換え・1キーあたり最大）・パンドラの箱（sort= で決まらなかったキー）は同じ。
+/// 結果・統計（読み込み行数・キーの数・同キー再出現・1キーあたり最大）・パンドラの箱（同じキーの行が複数あったキー）は同じ。
 /// 1つのキーの行が塊（1024 行）をまたぐ場合、キーが複数列の場合、中間ファイルが 64 個より多い場合も確かめる
 #[tokio::test]
 async fn lookup_と内側_foreach_のディスクの索引() {
@@ -1272,11 +1265,11 @@ STREAM sys.for keep=i rows=600;
   k = mod(i * 7, 2600);
   名前 = 'b';
   IF mod(i, 3) = 0 THEN 名前 = 'とても長い名前の取引先_a';
-  LOOKUP t.m keep=(v -> lv id -> lid) key=(k -> k) sort=desc o;
+  LOOKUP t.m keep=(v -> lv id -> lid) key=(k -> k);
   LOOKUP t.m keep=(v -> lv2) key=(k -> k 名前 -> s);
   gi = mod(i, 4);
   合計 = 0;
-  FOREACH t.m keep=(v -> gv) key=(gi -> g) sort=desc o;
+  FOREACH t.m keep=(v -> gv) key=(gi -> g);
     n ++;
     合計 = 合計 + gv;
     IF n = 1 THEN 最初 = gv;
@@ -1310,7 +1303,7 @@ RUN;"
     assert_eq!(shown, shown2);
     assert_eq!(stats, stats2);
     assert_eq!(pandora, pandora2);
-    assert!(!pandora.is_empty(), "sort= で決まらないキーがあるはず");
+    assert!(!pandora.is_empty(), "同じキーの行が複数あるはず");
     // g = 1, 2 は 2000 行ずつ（塊をまたぐ）。gi = 3 は無い
     assert!(stats.iter().any(|s| s.contains("1キーあたり最大 2000 件")), "{stats:?}");
     assert!(shown.contains("| 1   | 7    |"), "{shown}");
@@ -2170,7 +2163,7 @@ RUN;"
 }
 
 /// keep=(列 -> 変数) で名前を付け替えて受け取る（外周・LOOKUP・内側 FOREACH・仮想データセット）。
-/// where= / sort= / key= の列はデータの側の名前で書く
+/// where= / key= の列はデータの側の名前で書く
 #[tokio::test]
 async fn var_の名前の付け替え() {
     let tmp = WorkDir::create(None).unwrap();
@@ -2181,9 +2174,9 @@ async fn var_の名前の付け替え() {
     let src = format!(
         "LIB_W t '{dir}';
 STREAM t.売上 keep=(id -> 明細 商品 単価) where=(id <= 3);
-  LOOKUP t.商品 keep=(単価 -> 標準単価 名前) key=商品 sort=desc 版;
+  LOOKUP t.商品 keep=(単価 -> 標準単価 名前) key=商品 where=(単価 ^= 170);
   件数 = 0;
-  FOREACH t.商品 keep=(版 -> 版番号) key=商品 sort=版;
+  FOREACH t.商品 keep=(版 -> 版番号) key=商品;
     件数 ++;
   END;
   LOOKUP sys.for keep=(i -> 番号2) firstrow=明細;
@@ -2196,7 +2189,7 @@ RUN;"
 | 明細 | 商品 | 単価 | 標準単価 | 名前   | 件数 | 版番号 | 番号2 |
 +------+------+------+----------+--------+------+--------+-------+
 | 1    | A    | 100  | 90       | りんご | 1    | 1      | 1     |
-| 2    | B    | 200  | 180      | みかん | 2    | 2      | 2     |
+| 2    | B    | 200  | 180      | みかん | 2    | 1      | 2     |
 | 3    | Z    | 300  |          |        | 0    |        | 3     |
 +------+------+------+----------+--------+------+--------+-------+";
     assert_eq!(shown, expected);
@@ -2429,7 +2422,7 @@ async fn 並列の_group_by_は行の順番まで同じ() {
 }
 
 /// 大きいファイル（DataFusion がバイトの範囲で分けて同時に読む 10MB 超）でも、1本読みの行の順番はファイルの順のまま。
-/// OUTPUT の行の順番と、RECALL（前の行の値）と、LOOKUP の sort= が無いときの「最初に読んだ1件」で確かめる
+/// OUTPUT の行の順番と、RECALL（前の行の値）と、LOOKUP の「最初に読んだ1件」で確かめる
 #[tokio::test(flavor = "multi_thread")]
 async fn 大きいファイルでも行の順番どおりに読む() {
     let tmp = WorkDir::create(None).unwrap();
@@ -3067,7 +3060,6 @@ RUN;",
         ("STREAM t.in keep=LowCase; RUN;", "2行目: STREAM t.in: 列「LowCase」には、大文字小文字だけ違う列「LOWCASE」があります。keep=(LowCase -> 別の名前) のように付け替えて読んでください"),
         ("STREAM t.in keep=(lowcase -> x); RUN;", "STREAM t.in: keep= の「lowcase」は、大文字小文字だけ違う列「LowCase」「LOWCASE」のどちらか決まりません"),
         ("STREAM t.in keep=id where=(lowcase = 'a'); RUN;", "where= の「lowcase」は、大文字小文字だけ違う列「LowCase」「LOWCASE」のどちらか決まりません"),
-        ("STREAM sys.for keep=i rows=1;\n  LOOKUP t.in keep=(LOWCASE -> 大) key=(i -> id) sort=lowcase; RUN;", "3行目: LOOKUP t.in: sort= の「lowcase」は"),
     ] {
         let e = run_src(body).await.err().unwrap().to_string();
         assert!(e.contains(msg), "{body}: {e}");

@@ -94,6 +94,12 @@ const SAMPLE_DATA: &[(&str, &str)] = &[
             ('C002', NULL, '佐藤', '堺市'))",
     ),
     (
+        "名簿.parquet",
+        "SELECT column1 AS \"顧客ID\", column2 AS \"顧客名\", column3 AS \"住所\" FROM (VALUES
+            ('C001', '山田', '新宿区'),
+            ('C002', '佐藤', '大阪市'))",
+    ),
+    (
         "単価表.parquet",
         "SELECT column1 AS \"商品ID\", CAST(column2 AS DATE) AS \"適用開始\", CAST(column3 AS DATE) AS \"適用終了\", column4 AS \"単価\" FROM (VALUES
             ('P1', '2026-01-01', '2026-11-01', 100),

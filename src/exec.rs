@@ -3029,23 +3029,18 @@ async fn build_tables(
                 None => build.await?,
             };
             take_notes(pandora, spec.line, &format!("LOOKUP {}", spec.dataset));
-            // sort= で決まらず、最初に読んだ1件を選んだキー（ANY。spec §1・§3.4）
+            // 同じキーの行が複数あり、最初に読んだ1件を選んだキー（ANY。spec §1・§3.4）
             if let Some(key) = &table.tie_example {
-                let what = if spec.order.is_empty() {
-                    "同じキーの行が複数あり、sort= が無いため、最初に読んだ1件を選びました"
-                } else {
-                    "同じキーで sort= の値も同じ行が複数あるため、最初に読んだ1件を選びました"
-                };
+                let what = "同じキーの行が複数あるため、最初に読んだ1件を選びました";
                 let example = spec.key.iter().zip(key).map(|(k, v)| format!("{} = {}", k.column, show_value(v))).collect::<Vec<_>>().join(", ");
                 pandora.add_count(spec.line, &format!("LOOKUP {}", spec.dataset), what, table.ties as u64, example);
             }
             let title = format!("LOOKUP {}", spec.dataset);
             let text = format!(
-                "{title}: {} 行読み込み、キー {} 件、同キー再出現 {} 行（うち sort= で置き換え {} 回）",
+                "{title}: {} 行読み込み、キー {} 件、同キー再出現 {} 行",
                 table.rows_read,
                 table.len(),
-                table.duplicates,
-                table.replaced
+                table.duplicates
             );
             stats.push(
                 Stat::new(spec.line, title, text)

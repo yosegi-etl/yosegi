@@ -5,7 +5,7 @@
 //!
 //! ここで検出するエラー:
 //! - STREAM の keep= の列が入力データに無い・重複している、where= の列が無い・条件にならない型
-//! - LOOKUP / 内側 FOREACH の参照データに key= / keep= / sort= / where= の列が無い、where= が条件にならない型
+//! - LOOKUP / 内側 FOREACH の参照データに key= / keep= / where= の列が無い、where= が条件にならない型
 //! - key= の列が PDV に無い、または参照データ側と型の種類が違う
 //! - keep= の変数が既に PDV にあり、型の種類が違う
 //! - in= の変数名が、他の in= や PDV の変数と重複している
@@ -23,7 +23,7 @@ use datafusion::logical_expr::Expr as DfExpr;
 use crate::expr::{compile_expr, is_condition, CExpr};
 use crate::names::{case_groups, find, fold, same, Found};
 use crate::parser::{
-    walk_stmts, AggFunc, Expr, GroupBy, InnerForEach, IterSource, Iterate, KeyPair, KeyValue, Lookup, OrderKey, Program, Recall, Stmt, VdsColumn, VdsDef,
+    walk_stmts, AggFunc, Expr, GroupBy, InnerForEach, IterSource, Iterate, KeyPair, KeyValue, Lookup, Program, Recall, Stmt, VdsColumn, VdsDef,
     VdsType, STEP_VAR,
 };
 use crate::pushdown::{split_where, SplitWhere};
@@ -104,7 +104,7 @@ pub enum PStmt {
         /// 文の行番号（パンドラの箱の表示用）
         line: usize,
     },
-    /// 内側の FOREACH（キーに該当するレコードを sort= 順に keep= へ入れて body を繰り返す）
+    /// 内側の FOREACH（キーに該当するレコードを1つずつ keep= へ入れて body を繰り返す）
     ForEach {
         /// 何番目の参照データか（LOOKUP と共通の番号）
         index: usize,
@@ -472,7 +472,7 @@ pub fn compile(program: &Program, input: SourceSchema, lookup_sources: &[SourceS
         SourceSchema::Parquet(schema) => schema,
         SourceSchema::Virtual(vds) => return compile_virtual_input(program, vds, lookup_sources),
     };
-    for (given, opt) in [(!fe.key.is_empty(), "key="), (!fe.order.is_empty(), "sort="), (fe.rows.is_some(), "rows="), (fe.firstrow.is_some(), "firstrow=")] {
+    for (given, opt) in [(!fe.key.is_empty(), "key="), (fe.rows.is_some(), "rows="), (fe.firstrow.is_some(), "firstrow=")] {
         if given {
             return Err(at(plan_err(format!(
                 "STREAM {ds}: {opt} は、仮想データセットにだけ書けます"
@@ -763,7 +763,7 @@ fn compile_virtual_input(program: &Program, ds: VSource, lookup_sources: &[Sourc
     let var: Vec<String> = if fe.var.is_empty() {
         // keep= が無ければ全部の列。列の名前は、文の書き方（key=(値 -> 名前) の名前）で決まった後のもの
         // （文の書き方の誤りは、後ろの compile_virtual が知らせる）
-        let named = ds.clone().for_statement(&[], &statement_key_names(&fe.key), &[], &[]).unwrap_or_else(|_| ds.clone());
+        let named = ds.clone().for_statement(&[], &statement_key_names(&fe.key), &[]).unwrap_or_else(|_| ds.clone());
         named.columns().into_iter().map(|c| c.name).collect()
     } else {
         fe.var.clone()
@@ -776,7 +776,6 @@ fn compile_virtual_input(program: &Program, ds: VSource, lookup_sources: &[Sourc
         var,
         var_names,
         where_: fe.where_.clone(),
-        order: fe.order.clone(),
         rows: fe.rows.clone(),
         firstrow: fe.firstrow.clone(),
         approx: None,
@@ -1061,7 +1060,7 @@ fn compile_group_by(vars: &Vars, g: &GroupBy) -> Result<GroupSpec> {
 }
 
 /// LOOKUP / 内側 FOREACH の key= / keep= / where= / in= を確認し、(key のスロット, var のスロット, in のスロット) を返す。
-/// - 参照データに key= / keep= / sort= の列があること
+/// - 参照データに key= / keep= の列があること
 /// - key= の列が PDV にあり、参照データ側と型の種類が同じこと
 /// - keep= の変数が既にあれば型の種類が同じこと（無ければ作る）
 /// - in= の変数名が既存の変数と重複しないこと
@@ -1078,12 +1077,6 @@ fn compile_source(
         })?;
         Ok((Kind::of(f.data_type()), f.data_type().clone()))
     };
-    for o in &spec.order {
-        let (kind, _) = source_kind(&o.column)?;
-        if let Kind::Vector(_) = kind {
-            return Err(plan_err(format!("{stmt_name} {ds}: sort= にベクトルの列は使えません（「{}」は{}）", o.column, kind.label())));
-        }
-    }
     for (i, v) in spec.var.iter().enumerate() {
         if spec.var[..i].contains(v) {
             return Err(plan_err(format!("{stmt_name} {ds}: keep= に「{v}」が2回書かれています")));
@@ -1129,9 +1122,6 @@ fn compile_source(
         if let Kind::Vector(_) = kind {
             if near.is_some() {
                 return Err(plan_err(format!("{stmt_name} {ds}: key= に書けるベクトルの列は1つまでです（2つ目は「{}」）", k.column)));
-            }
-            if !spec.order.is_empty() {
-                return Err(plan_err(format!("{stmt_name} {ds}: key= にベクトルの列（「{}」）があるときは、sort= は書けません（近い順に並びます）", k.column)));
             }
             // 出自（どのモデルで作ったか）が違えばエラー。分からなければ、統計で知らせる
             let theirs = source.field_with_name(&k.column).ok().and_then(Origin::of_field);
@@ -1266,7 +1256,6 @@ fn compile_ref(vars: &mut Vars, source: SourceSchema, spec: &Lookup, stmt_name: 
 /// - key= で引数を渡す（すべて必須。名前でも位置でも渡せる）。右側は定数か PDV の変数（外周では定数だけ）
 /// - where= は作った行を絞る条件だけ。名前は仮想データセットの列を先に探し、無ければ（この文より前の）PDV の変数とする
 /// - rows= は FOREACH で必須（整数）。LOOKUP には書けない（1行）。firstrow= はどちらにも書ける（省略は 1）
-/// - sort= は書けない（行は増分の順）
 /// key=(値 -> 名前) の名前（変数だけを書いた `key=営業日` は、名前を付けていないので入れない）
 fn statement_key_names(key: &[KeyPair]) -> Vec<String> {
     key.iter().filter(|k| !matches!(&k.value, KeyValue::Var(v) if same(v, &k.column))).map(|k| k.column.clone()).collect()
@@ -1279,13 +1268,13 @@ fn compile_virtual(
     stmt_name: &str,
 ) -> Result<SourceSlots> {
     let label = format!("{stmt_name} {}", spec.dataset);
-    // 文の書き方を見せて、列や向きを決めてもらう（sys.for の列の名前、key=(値 -> 名前) の名前。sort= は、仮想データセットには書けない）
+    // 文の書き方を見せて、列や向きを決めてもらう（sys.for の列の名前、key=(値 -> 名前) の名前）
     let key_names = statement_key_names(&spec.key);
     let mut where_columns = Vec::new();
     if let Some(w) = &spec.where_ {
         expr_vars(w, &mut where_columns);
     }
-    let ds = ds.for_statement(&spec.var, &key_names, &spec.order, &where_columns).map_err(|e| plan_err(format!("{label}: {e}")))?;
+    let ds = ds.for_statement(&spec.var, &key_names, &where_columns).map_err(|e| plan_err(format!("{label}: {e}")))?;
     let columns = ds.columns();
     let n_cols = columns.len();
     let col_index = |name: &str| columns.iter().position(|c| c.name == name);
@@ -2145,7 +2134,7 @@ pub struct CaseNote {
 /// パンドラの箱に書く文
 pub const CASE_NOTE: &str = "大文字小文字だけ違う列があります（取り込み先などでは同じ列とみなされることがあります）";
 
-/// スクリプトの列名（keep= / key= / sort= / where=）を、データセットの本当の列名に直したコピーを返す。
+/// スクリプトの列名（keep= / key= / where=）を、データセットの本当の列名に直したコピーを返す。
 /// - 書いたとおりの列を先に探し、無ければ大文字小文字を区別せずに探す
 /// - 大文字小文字だけ違う列が2つ以上あり、どちらか決まらなければエラー
 /// - そのような列を PDV に入れるときは、keep=(列 -> 変数) の付け替えを求める
@@ -2175,7 +2164,7 @@ pub fn resolve_columns(program: &Program, input: &SourceSchema, lookup_sources: 
             ),
         ));
     }
-    resolve_spec_names(&cols, &label, &mut fe.var, &mut fe.var_names, &mut fe.key, &mut fe.order, &mut fe.where_)
+    resolve_spec_names(&cols, &label, &mut fe.var, &mut fe.var_names, &mut fe.key, &mut fe.where_)
         .map_err(|m| at(fe.line, m))?;
     if parquet {
         let read: Vec<(String, String)> = if fe.var.is_empty() {
@@ -2246,7 +2235,7 @@ fn resolve_lookup(l: &mut Lookup, stmt_name: &str, sources: &[SourceSchema], n: 
     let columns = source_columns(source);
     let cols: Vec<&str> = columns.iter().map(String::as_str).collect();
     let parquet = matches!(source, SourceSchema::Parquet(_));
-    resolve_spec_names(&cols, &label, &mut l.var, &mut l.var_names, &mut l.key, &mut l.order, &mut l.where_)
+    resolve_spec_names(&cols, &label, &mut l.var, &mut l.var_names, &mut l.key, &mut l.where_)
         .map_err(|m| plan_err(format!("{}行目: {m}", l.line)))?;
     if parquet {
         let read: Vec<(String, String)> = l.var.iter().cloned().zip(l.var_names.iter().cloned()).collect();
@@ -2262,7 +2251,7 @@ fn source_columns(source: &SourceSchema) -> Vec<String> {
     }
 }
 
-/// 1つの文の keep= / key= / sort= / where= の列名を直す。エラーは行番号の無いメッセージで返す
+/// 1つの文の keep= / key= / where= の列名を直す。エラーは行番号の無いメッセージで返す
 #[allow(clippy::too_many_arguments)]
 fn resolve_spec_names(
     cols: &[&str],
@@ -2270,7 +2259,6 @@ fn resolve_spec_names(
     var: &mut [String],
     var_names: &mut [String],
     key: &mut [KeyPair],
-    order: &mut [OrderKey],
     where_: &mut Option<Expr>,
 ) -> std::result::Result<(), String> {
     let groups = case_groups(cols);
@@ -2304,11 +2292,6 @@ fn resolve_spec_names(
     for k in key.iter_mut() {
         if let Some(actual) = resolve("key=", &k.column)? {
             k.column = actual;
-        }
-    }
-    for o in order.iter_mut() {
-        if let Some(actual) = resolve("sort=", &o.column)? {
-            o.column = actual;
         }
     }
     if let Some(w) = where_ {
@@ -2487,7 +2470,6 @@ mod tests {
         for (src, msg) in [
             ("FOREACH sys.for keep=i; END;", "FOREACH sys.for: 仮想データセットの FOREACH には rows= が必要です"),
             ("LOOKUP sys.for keep=i rows=2;", "LOOKUP sys.for: 仮想データセットの LOOKUP には rows= は書けません（LOOKUP はいつも1行です。何行目かは firstrow= で選びます"),
-            ("FOREACH sys.for keep=i sort=i rows=2; END;", "仮想データセットには sort= は書けません"),
             ("FOREACH sys.for keep=i key=(売上 -> i) rows=2; END;", "key= に書けるのは引数だけです（「i」は sys.for の引数ではありません。引数: 。作った行を絞るときは where= に書きます）"),
             ("FOREACH sys.for keep=i rows=id; END;", "FOREACH sys.for の rows= には整数を書きます（文字列になっています）"),
             ("FOREACH sys.for keep=i firstrow=1.5 rows=1; END;", "FOREACH sys.for の firstrow= には整数を書きます（実数になっています）"),
@@ -2799,8 +2781,6 @@ RUN;",
         // Parquet の STREAM には key= を書けない
         let e = compile_src("STREAM d key=id; RUN;", &[]).unwrap_err().to_string();
         assert!(e.contains("STREAM d: key= は、仮想データセットにだけ書けます"), "{e}");
-        let e = compile_src("STREAM d sort=id; RUN;", &[]).unwrap_err().to_string();
-        assert!(e.contains("STREAM d: sort= は、仮想データセットにだけ書けます"), "{e}");
         // 仮想データセットの LOOKUP / 内側 FOREACH の key= は引数なので、右側に定数を書ける
         let p = compile_builtin("STREAM d; LOOKUP sys.dfor keep=日付 key=('2026-01-01'd -> 基準日); RUN;", SysDs::Date, 1).unwrap();
         assert!(matches!(vcall_of(&p.stmts[0]).args[..], [CExpr::Const(Value::Date(_))]));
