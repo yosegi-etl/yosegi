@@ -301,7 +301,7 @@ impl NumberFormat {
 pub fn date_text(parts: &[Part], days: i32, (h, mi, s): (i64, i64, i64), out: &mut String) {
     let (y, m, d) = date::to_ymd(days);
     let weekday = date::weekday(days) as usize - 1;
-    let mut number = |v: i64, two: bool, out: &mut String| {
+    let number = |v: i64, two: bool, out: &mut String| {
         let _ = if two { write!(out, "{v:02}") } else { write!(out, "{v}") };
     };
     for part in parts {

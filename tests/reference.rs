@@ -101,9 +101,9 @@ const SAMPLE_DATA: &[(&str, &str)] = &[
     ),
     (
         "名簿.parquet",
-        "SELECT column1 AS \"顧客ID\", column2 AS \"顧客名\", column3 AS \"住所\" FROM (VALUES
-            ('C001', '山田', '新宿区'),
-            ('C002', '佐藤', '大阪市'))",
+        "SELECT column1 AS \"顧客ID\", column2 AS \"顧客名\", column3 AS \"住所\", CAST(column4 AS DATE) AS \"入会日\" FROM (VALUES
+            ('C001', '山田', '新宿区', '2025-04-01'),
+            ('C002', '佐藤', '大阪市', '2026-01-10'))",
     ),
     // 削除フラグのある履歴（リファレンス 3章）
     (
