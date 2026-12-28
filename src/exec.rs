@@ -2538,6 +2538,9 @@ async fn run_part(
     Ok(r)
 }
 
+/// DataFusion の設定: 手の空いた範囲が、ほかの範囲のファイルを先に取って読む（止めると、ファイルは決めた範囲のまま読む）
+const STEALING: &str = "datafusion.execution.enable_file_stream_work_stealing";
+
 /// 先読みでためておけるデータの量の、全体の上限（バイト。読み込んで展開した後の大きさ）
 const PREFETCH_BUDGET: usize = 512 * 1024 * 1024;
 /// 分けた範囲1つでためておける量の下限（範囲やスレッドが多くても、これだけはためられる）
@@ -2552,11 +2555,13 @@ const PREFETCH_MIN_PER_RANGE: usize = 8 * 1024 * 1024;
 /// ためておける量は、範囲ごとに PREFETCH_BUDGET ÷（範囲の数 × 同時に読むストリームの数 readers）。
 /// 範囲ごとに別の上限なので、待ち合って止まることはない。
 /// バッチを範囲に配り直す最適化（round robin）は、順番が崩れるので止める。
+/// 手の空いた範囲が、ほかの範囲のファイルを先に取って読む仕組み（work stealing。DataFusion 54 から）も止める。
+/// PC が混んでいるときに、後ろの範囲が前の範囲のファイルを取り、行の順番が入れ替わるため（HIVE 形式のフォルダで実際に起きた）
 /// 実行計画も返す（読み終わった後に、読込サイズを調べるため。bytes_scanned）
 pub(crate) async fn ordered_stream(df: DataFrame, readers: usize) -> Result<(futures::stream::BoxStream<'static, Result<RecordBatch>>, Arc<dyn datafusion::physical_plan::ExecutionPlan>)> {
     use tokio::sync::Semaphore;
     let (state, plan) = df.into_parts();
-    let config = state.config().clone().set_bool("datafusion.optimizer.enable_round_robin_repartition", false);
+    let config = state.config().clone().set_bool("datafusion.optimizer.enable_round_robin_repartition", false).set_bool(STEALING, false);
     let state = datafusion::execution::SessionStateBuilder::new_from_existing(state).with_config(config).build();
     let df = DataFrame::new(state, plan);
     let task_ctx = Arc::new(df.task_ctx());
@@ -3652,8 +3657,10 @@ async fn run_step_bound(program: &Program, opts: &RunOptions, work: &WorkDir, bi
         libs.staged_target(path).unwrap_or_else(|| path.display().to_string())
     };
 
+    // ファイルは、決めた範囲のまま読む（行の順番を、実行のたびに同じにする。ordered_stream の説明）
     let config = SessionConfig::new()
-        .set_bool("datafusion.sql_parser.enable_ident_normalization", false);
+        .set_bool("datafusion.sql_parser.enable_ident_normalization", false)
+        .set_bool(STEALING, false);
     let ctx = SessionContext::new_with_config(config);
     // S3 のライブラリ: 数える係を通した接続を、バケットごとに DataFusion に登録する
     for s3 in libs.remotes() {

@@ -3850,6 +3850,32 @@ async fn 後ろに足す() {
     assert_eq!(read("ログ.csv"), "i\r\n2\r\n");
 }
 
+/// HIVE 形式の Parquet を、何個ものフォルダをまたいで読む: 行の順番は、いつもフォルダの名前の順（リファレンス 13.4）。
+/// DataFusion の「手の空いた読み手が、ほかの読み手のファイルを先に取る」仕組みを止めていないと、
+/// PC が混んでいるときに、後ろのフォルダの行が先に来ることがある。同時にたくさん動かして確かめる
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn hive_形式は_フォルダの名前の順に読む() {
+    let tmp = WorkDir::create(None).unwrap();
+    let dir = tmp.path().to_str().unwrap().replace('\\', "/");
+    let run_src = |body: String| {
+        let src = format!("CSV_W 字 '{dir}'; HIVE_W 蓄 '{dir}';\n{body}");
+        async move { run_script(&parse_script(&src).unwrap(), &RunOptions::default(), &mut |_| {}).await.map(|_| ()).map_err(|e| e.to_string()) }
+    };
+    // 区 = 10〜21 の 12 個のフォルダに、2 行ずつ
+    run_src("STREAM sys.for keep=(i -> 番号) rows=24;\n   区 = str(10 + mod(番号, 12));\n   OUTPUT 蓄.順 partition=(区);\nRUN;".into()).await.unwrap();
+    let want: String = (10..22).flat_map(|k| [k, k]).map(|k| format!("{k} ")).collect();
+    for round in 0..6 {
+        let runs = (0..24).map(|n| run_src(format!("STREAM 蓄.順 keep=区;\n   OUTPUT 字.確認{n};\nRUN;")));
+        for r in futures::future::join_all(runs).await {
+            r.unwrap();
+        }
+        for n in 0..24 {
+            let got = std::fs::read_to_string(format!("{dir}/確認{n}.csv")).unwrap().replace("\r\n", " ");
+            assert_eq!(got, format!("区 {want}"), "{round} 回目の {n} 本目");
+        }
+    }
+}
+
 /// HIVE 形式の Parquet（HIVE_W・HIVE_A のライブラリ）: 分ける列の値ごとのフォルダに書く。INSERT は足し、OUTPUT は置き換える
 #[tokio::test]
 async fn hive_形式の_parquet() {
