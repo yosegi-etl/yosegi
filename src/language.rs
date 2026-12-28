@@ -1295,6 +1295,11 @@ pub enum DropPlan {
 /// テンプレートは Monaco のスニペットの書き方（${1:値} は書き換える所、$0 は最後にカーソルを置く所）。
 /// keep は STREAM の keep= に書く列（空なら書かない）
 pub fn drop_dataset<'a>(src: &str, line: usize, dataset: &str, keep: &[String], places: impl Into<Places<'a>>) -> DropPlan {
+    drop_stream(src, line, dataset, keep, "", places)
+}
+
+/// drop_dataset と同じ。condition は STREAM の where= に書く条件（空なら書かない）
+pub fn drop_stream<'a>(src: &str, line: usize, dataset: &str, keep: &[String], condition: &str, places: impl Into<Places<'a>>) -> DropPlan {
     let lines: Vec<&str> = src.split('\n').map(|l| l.trim_end_matches('\r')).collect();
     let starts: Vec<usize> = std::iter::once(0).chain(src.match_indices('\n').map(|(i, _)| i + 1)).collect();
     let steps = steps(src);
@@ -1325,7 +1330,7 @@ pub fn drop_dataset<'a>(src: &str, line: usize, dataset: &str, keep: &[String], 
 
     // 何番目のステップになるか（入れる場所より前にあるステップの数 + 1）。頭のコメントに書く
     let number = starts.get(line - 1).map_or(steps.len(), |&at| steps.iter().filter(|s| s.range.start < at).count()) + 1;
-    let body = stream_snippet(dataset, keep, places.into(), &toks, number);
+    let body = stream_snippet(dataset, keep, condition, places.into(), &toks, number);
     let blank = |n: usize| lines.get(n - 1).is_none_or(|l| l.trim().is_empty());
     let end_col = |n: usize| lines[n - 1].encode_utf16().count() + 1;
     // 前後の文との間は1行あける
@@ -1397,7 +1402,7 @@ pub(crate) fn escape_snippet(s: &str) -> String {
 }
 
 /// STREAM のテンプレート。仮想データセットなら、必要な key= と rows= も付ける。結果は、work の同じ名前のデータセットに書く
-fn stream_snippet(dataset: &str, keep: &[String], places: Places<'_>, toks: &[(usize, Lex<'_>)], number: usize) -> String {
+fn stream_snippet(dataset: &str, keep: &[String], condition: &str, places: Places<'_>, toks: &[(usize, Lex<'_>)], number: usize) -> String {
     let mut options = String::new();
     if !keep.is_empty() {
         options = format!(" keep={}", escape_snippet(&crate::names::option_value(keep)));
@@ -1434,6 +1439,9 @@ fn stream_snippet(dataset: &str, keep: &[String], places: Places<'_>, toks: &[(u
         if !catalog.is_finite(dataset) {
             options += &format!(" rows=${{{}:10}}", args.len() + 1);
         }
+    }
+    if !condition.trim().is_empty() {
+        options += &format!(" where=({})", escape_snippet(condition.trim()));
     }
     // work の中でもう使っている名前は、後ろに番号を付けて避ける（読むデータや、前のステップの結果を上書きしないように）
     let member = dataset.split_once('.').map_or(dataset, |(_, m)| m);
@@ -1874,6 +1882,13 @@ mod tests {
         assert_eq!(snippet("売上.明細", &["顧客ID"]), "stream 売上.明細 keep=顧客ID;");
         assert_eq!(snippet("売上.明細", &["顧客ID", "売上"]), "stream 売上.明細 keep=(顧客ID 売上);");
         assert_eq!(snippet("sys.for", &["i"]), "stream sys.for keep=i rows=${1:10};");
+        // 読む行の範囲（where=）
+        let ranged = |condition: &str| match drop_stream("", 1, "売上.明細", &[], condition, base) {
+            DropPlan::Insert { snippet, .. } => snippet.lines().nth(1).unwrap().to_string(),
+            p => panic!("{p:?}"),
+        };
+        assert_eq!(ranged(" 売上 >= 100 "), "stream 売上.明細 where=(売上 >= 100);");
+        assert_eq!(ranged(""), "stream 売上.明細;");
         // そのままでは書けない名前
         assert_eq!(output("", "売上.2024 年"), "work.'2024 年'");
         assert_eq!(output("STREAM a.b; OUTPUT work.'2024 年'; RUN;", "売上.2024 年"), "work.'2024 年2'");

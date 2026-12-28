@@ -47,6 +47,62 @@ export interface StreamColumn {
 
 type Column = LookupForm["columns"][number];
 
+/** ウインドウの下に出すもの: データの見本（先頭の何行か。condition があれば、それに合う行の先頭）と、今の選び方で挿入するコード（まだ決まらなければ null） */
+export interface Preview<Choice> {
+  rows: (condition?: string) => Promise<{ columns: string[]; numeric: boolean[]; rows: (string | null)[][] }>;
+  code: (choice: Choice) => Promise<string | null>;
+}
+
+/** スニペット（${1:名前}・$0 の印が入っている）を、挿入されるコードの見た目にする */
+function shownCode(snippet: string): string {
+  return snippet
+    .replace(/\$\{\d+:([^}]*)\}/g, "$1")
+    .replace(/\$\{\d+\}|\$\d+/g, "")
+    .replace(/\\([$}\\])/g, "$1")
+    .replace(/^\n+|\s+$/g, ""); // 前後の空の行は出さない
+}
+
+/** ウインドウの下の 2 つの欄（データの見本・挿入するコード）。refresh を呼ぶと、今の選び方でコードを出し直す。
+ * reload は、見本を読み直す（condition があれば、それに合う行）。条件に誤りがあれば、その説明を返す（見本は前のまま） */
+function previewPart<Choice>(preview: Preview<Choice>, current: () => Choice | null) {
+  const data = el("div", { className: "preview-data" }, el("div", { className: "hint", textContent: tx("読んでいます…") }));
+  const code = el("pre", { className: "preview-code" });
+  let reading = 0;
+  const reload = async (condition?: string): Promise<string> => {
+    const mine = ++reading;
+    try {
+      const t = await preview.rows(condition);
+      if (mine !== reading) return "";
+      const table = el("table", {}, el("tr", {}, ...t.columns.map((name) => el("th", { textContent: name }))));
+      for (const r of t.rows) table.append(el("tr", {}, ...r.map((v, i) => el("td", { textContent: v ?? "(NULL)", className: v === null ? "null" : t.numeric[i] ? "num" : "" }))));
+      data.replaceChildren(table);
+      if (!t.rows.length) data.append(el("div", { className: "hint", textContent: condition ? tx("（条件に合う行がありません）") : tx("（0 行です）") }));
+      return "";
+    } catch (e) {
+      if (condition) return String(e);
+      if (mine === reading) data.replaceChildren(el("div", { className: "hint", textContent: tx("（ここでは、中身を出せないデータセットです）") }));
+      return "";
+    }
+  };
+  reload();
+  let seq = 0;
+  let timer: number | undefined;
+  const refresh = () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const mine = ++seq;
+      const choice = current();
+      const text = choice === null ? null : await preview.code(choice).catch(() => null);
+      if (mine !== seq) return;
+      code.textContent = text === null ? tx("（選ぶと、ここに出ます）") : shownCode(text);
+      code.classList.toggle("empty", text === null);
+    }, 120);
+  };
+  const dataNodes = [el("h3", {}, tx("データの見本"), el("span", { className: "hint", textContent: tx("5 行まで") })), data];
+  const codeNodes = [el("h3", {}, tx("挿入するコード")), code];
+  return { dataNodes, codeNodes, refresh, reload };
+}
+
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
   const e = Object.assign(document.createElement(tag), props);
   e.append(...children);
@@ -54,7 +110,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
 }
 
 /** ウインドウを開き、選んだものを返す（やめたら null） */
-export function askLookup(dataset: string, form: LookupForm): Promise<LookupChoice | null> {
+export function askLookup(dataset: string, form: LookupForm, preview: Preview<LookupChoice>): Promise<LookupChoice | null> {
   const lookupRadio = el("input", { type: "radio", name: "lookup-kind", checked: true });
   const foreachRadio = el("input", { type: "radio", name: "lookup-kind" });
 
@@ -105,6 +161,19 @@ export function askLookup(dataset: string, form: LookupForm): Promise<LookupChoi
   const problem = el("span", { className: "problem" });
   const ok = el("button", { type: "submit", textContent: tx("挿入") });
   const cancel = el("button", { type: "button", textContent: tx("やめる") });
+  /** 今の選び方（足りないものがあれば null） */
+  const chosen = (): LookupChoice | null =>
+    missing()
+      ? null
+      : {
+          foreach: foreachRadio.checked,
+          keys: keyRows.filter((r) => r.check.checked).map((r) => [r.column.name, r.value.value.trim()]),
+          vars: varRows.filter((r) => r.check.checked).map((r) => [r.column.name, r.name.value.trim() || r.column.name]),
+          order: orderPart.hidden ? null : orderColumn.value || null,
+          rows: rowsPart.hidden ? null : rows.value.trim(),
+          flag: !flagPart.hidden && flag.checked ? form.flag : null,
+        };
+  const shown = previewPart(preview, chosen);
   const body = el(
     "form",
     { method: "dialog" },
@@ -122,6 +191,8 @@ export function askLookup(dataset: string, form: LookupForm): Promise<LookupChoi
     rowsPart,
     flagPart,
     variables,
+    ...shown.dataNodes,
+    ...shown.codeNodes,
     el("div", { className: "foot" }, problem, ok, cancel),
   );
   const dialog = el("dialog", { className: "lookup" }, body);
@@ -144,6 +215,7 @@ export function askLookup(dataset: string, form: LookupForm): Promise<LookupChoi
     flagPart.hidden = foreachRadio.checked || form.always_found;
     problem.textContent = missing();
     ok.disabled = problem.textContent !== "";
+    shown.refresh();
   }
   body.addEventListener("input", update);
   update();
@@ -152,18 +224,8 @@ export function askLookup(dataset: string, form: LookupForm): Promise<LookupChoi
     let choice: LookupChoice | null = null;
     cancel.addEventListener("click", () => dialog.close());
     body.addEventListener("submit", (e) => {
-      if (missing()) {
-        e.preventDefault();
-        return;
-      }
-      choice = {
-        foreach: foreachRadio.checked,
-        keys: keyRows.filter((r) => r.check.checked).map((r) => [r.column.name, r.value.value.trim()]),
-        vars: varRows.filter((r) => r.check.checked).map((r) => [r.column.name, r.name.value.trim() || r.column.name]),
-        order: orderPart.hidden ? null : orderColumn.value || null,
-        rows: rowsPart.hidden ? null : rows.value.trim(),
-        flag: !flagPart.hidden && flag.checked ? form.flag : null,
-      };
+      choice = chosen();
+      if (!choice) e.preventDefault();
     });
     // Esc・「やめる」・「挿入」のどれでも、閉じたら終わり
     dialog.addEventListener("close", () => {
@@ -175,63 +237,61 @@ export function askLookup(dataset: string, form: LookupForm): Promise<LookupChoi
   });
 }
 
-/** STREAM の外側に落としたとき: 読む列を選ぶウインドウを開く。全部なら空の配列（keep= を書かない）、やめたら null */
-export function askColumns(dataset: string, columns: StreamColumn[]): Promise<string[] | null> {
-  // 書けない名前の列は、全部を読むときだけ入る
-  const rows = columns.map((column) => ({ column, check: el("input", { type: "checkbox", checked: true, disabled: !column.writable }) }));
-  const writable = rows.filter((r) => r.column.writable);
-  const setAll = (textContent: string, checked: boolean) => {
-    const b = el("button", { type: "button", textContent });
-    b.addEventListener("click", () => {
-      for (const r of writable) r.check.checked = checked;
-      update();
-    });
-    return b;
-  };
-  const count = el("span", { className: "hint" });
+/** STREAM の外側に落としたとき: データの見本を見て、読む行の範囲（where= の条件）を書けるウインドウを開く。
+ * 返すのは条件（書かなければ空の文字列）、やめたら null。読む列は選ばない（使う列だけを、STREAM が自動で読む） */
+export function askStream(dataset: string, preview: Preview<string>): Promise<string | null> {
+  const where = el("input", { type: "text", className: "where", placeholder: tx("例: 数量 >= 2（書かなければ、全部の行を読みます）"), spellcheck: false });
   const problem = el("span", { className: "problem" });
   const ok = el("button", { type: "submit", textContent: tx("挿入") });
   const cancel = el("button", { type: "button", textContent: tx("やめる") });
+  let bad = ""; // 条件の誤り（あれば、挿入できない）
+  const shown = previewPart(preview, () => (bad ? null : where.value.trim()));
   const body = el(
     "form",
     { method: "dialog" },
-    el("h2", { textContent: tx(`{0} を読む`, dataset) }),
-    el("h3", {}, "keep=", count, setAll(tx("全部選ぶ"), true), setAll(tx("全部外す"), false)),
-    el(
-      "div",
-      { className: "list tall" },
-      ...rows.map(({ column, check }) => {
-        const text = column.writable ? column.ty : tx("空白・記号のある名前は、まだスクリプトに書けません");
-        return el("div", { className: column.writable ? "row" : "row disabled" }, el("label", {}, check, " " + column.name, el("span", { className: "detail", textContent: text })));
-      }),
-    ),
+    el("h2", { textContent: tx(`{0} を 1 行ずつ読み込む`, dataset) }),
+    ...shown.dataNodes,
+    el("h3", {}, tx("読み込むデータの範囲を指定"), el("span", { className: "hint", textContent: tx("where= に書く条件。データの見本も、この条件で絞ります") })),
+    where,
+    ...shown.codeNodes,
     el("div", { className: "foot" }, problem, ok, cancel),
   );
   const dialog = el("dialog", { className: "lookup" }, body);
 
-  const chosen = () => writable.filter((r) => r.check.checked).map((r) => r.column.name);
-  const whole = () => chosen().length === writable.length;
-  function update() {
-    const n = whole() ? rows.length : chosen().length;
-    count.textContent = whole() ? tx(`全部の列（{0} 列。keep= は書きません）`, n) : tx(`{0} / {1} 列`, n, rows.length);
-    for (const r of rows) if (!r.column.writable) r.check.checked = whole();
-    problem.textContent = n ? "" : tx("読む列を選んでください");
-    ok.disabled = !n;
-  }
-  body.addEventListener("input", update);
-  update();
+  // 書いている間は待ち、手が止まったら、条件で見本を読み直す（誤りがあれば、ここで分かる）
+  let seq = 0;
+  let timer: number | undefined;
+  const check = async () => {
+    clearTimeout(timer);
+    const mine = ++seq;
+    const error = await shown.reload(where.value.trim() || undefined);
+    if (mine !== seq) return;
+    bad = error;
+    problem.textContent = bad;
+    ok.disabled = bad !== "";
+    shown.refresh();
+  };
+  where.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(check, 300);
+  });
+  shown.refresh();
 
   return new Promise((resolve) => {
-    let keep: string[] | null = null;
+    let condition: string | null = null;
     cancel.addEventListener("click", () => dialog.close());
-    body.addEventListener("submit", () => (keep = whole() ? [] : chosen()));
+    body.addEventListener("submit", (e) => {
+      if (bad) e.preventDefault();
+      else condition = where.value.trim();
+    });
     dialog.addEventListener("close", () => {
+      clearTimeout(timer);
       dialog.remove();
-      resolve(keep);
+      resolve(condition);
     });
     document.body.append(dialog);
     dialog.showModal();
-    ok.focus(); // Enter だけで、全部の列のまま入れられる
+    ok.focus(); // Enter だけで、全部の行のまま入れられる
   });
 }
 

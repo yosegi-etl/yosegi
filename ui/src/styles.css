@@ -105,11 +105,11 @@ dialog.ask-line .foot { display: flex; justify-content: flex-end; gap: 8px; marg
 #tree-refresh svg { transition: transform 0.15s; }
 #debug-pane .tree-head { background: var(--wis-head); border-bottom-color: var(--wis-line); }
 #tree { flex: 1; min-height: 0; display: flex; flex-direction: column; white-space: nowrap; user-select: none; }
-/* 2段: 上（利用者のライブラリと work）と、下（システムライブラリ）が、半分ずつの高さで、動かない（開いても閉じても、段の境目は同じ所） */
+/* 2段: 上（利用者のライブラリと work）と、下（システムライブラリ）が、7 対 3 の高さで、動かない（開いても閉じても、段の境目は同じ所） */
 #tree .tree-section { display: flex; flex-direction: column; min-height: 0; }
 /* 入りきらないときは、それぞれの段の中で縦に送る */
-#tree .tree-data { flex: 1 1 0; }
-#tree .tree-system { flex: 1 1 0; border-top: 1px solid var(--wis-line); }
+#tree .tree-data { flex: 7 1 0; }
+#tree .tree-system { flex: 3 1 0; border-top: 1px solid var(--wis-line); }
 #tree .tree-list > hr { border: 0; border-top: 1px dashed var(--wis-line); margin: 4px 2px; }
 #tree .tree-section-head { flex: none; padding: 2px 8px; font-size: 11px; color: #777; background: var(--wis-soft); border-bottom: 1px solid var(--wis-hover); }
 #tree .tree-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 4px; }
@@ -139,14 +139,14 @@ details[open] > summary::before { transform: rotate(45deg); margin-bottom: 3px; 
 .drop-after { border-bottom: 2px solid #2a6fdb; box-sizing: border-box; }
 
 /* STREAM の内側に落としたときのウインドウ（lookup.ts） */
-.lookup { border: 1px solid var(--split-hover); border-radius: 6px; padding: 14px 16px; width: 560px; max-width: 90vw; box-sizing: border-box; background: var(--wis-bg); box-shadow: 0 6px 22px rgba(77, 66, 117, 0.25); }
+.lookup { border: 1px solid var(--split-hover); border-radius: 6px; padding: 14px 16px; width: 640px; max-width: 90vw; box-sizing: border-box; background: var(--wis-bg); box-shadow: 0 6px 22px rgba(77, 66, 117, 0.25); }
 .lookup::backdrop { background: rgba(77, 66, 117, 0.16); }
 .lookup h2 { font-size: 15px; margin: -14px -16px 12px; padding: 10px 16px; color: #4d4275; background: var(--wis-head); border-bottom: 1px solid var(--wis-line); border-radius: 6px 6px 0 0; }
 .lookup .kinds { display: flex; gap: 18px; }
 .lookup h3 { font-size: 13px; margin: 12px 0 4px; display: flex; gap: 10px; align-items: baseline; color: #6a5aa8; }
 .lookup h3 .hint { font-weight: normal; color: #555; font-size: 12px; }
-.lookup .list { max-height: 24vh; overflow: auto; border: 1px solid var(--wis-line); background: #fff; padding: 2px 6px; }
-.lookup .list.tall { max-height: 50vh; }
+.lookup .list { max-height: 20vh; overflow: auto; border: 1px solid var(--wis-line); background: #fff; padding: 2px 6px; }
+.lookup .list.tall { max-height: 30vh; }
 .lookup .flag { display: block; margin-top: 12px; font-size: 13px; }
 .lookup .flag[hidden] { display: none; }
 .lookup .row { display: flex; align-items: center; gap: 8px; min-height: 26px; }
@@ -157,6 +157,17 @@ details[open] > summary::before { transform: rotate(45deg); margin-bottom: 3px; 
 .lookup .foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 14px; }
 .lookup .problem { flex: 1; color: #a05a00; font-size: 12px; }
 .lookup button, .lookup select { font: inherit; }
+/* ウインドウの下: データの先頭の何行か（下の欄の表と同じ見た目）と、挿入するコード */
+.lookup .preview-data { max-height: 150px; overflow: auto; border: 1px solid var(--wis-line); background: #fff; }
+.lookup .preview-data table { font-size: 12px; }
+.lookup .preview-data th, .lookup .preview-data td { padding: 2px 6px; border-color: #ddd; }
+.lookup .preview-data th { border-top: 0; text-align: left; }
+.lookup .preview-data th:first-child, .lookup .preview-data td:first-child { border-left: 0; }
+.lookup .preview-data td.null { font-style: italic; }
+.lookup .preview-data .hint { padding: 4px 6px; color: #777; font-size: 12px; }
+.lookup .preview-code { margin: 0; padding: 6px 8px; max-height: 150px; overflow: auto; border: 1px solid var(--wis-line); background: var(--wis-soft); font: 13px Consolas, "MS Gothic", monospace; white-space: pre; user-select: text; }
+.lookup input.where { width: 100%; box-sizing: border-box; padding: 3px 6px; font: 13px Consolas, "MS Gothic", monospace; }
+.lookup .preview-code.empty { color: #888; font-family: inherit; font-size: 12px; }
 .vds { width: 980px; max-width: 96vw; max-height: 92vh; overflow: hidden; }
 .vds[open] { display: flex; flex-direction: column; }
 .vds .panes { display: grid; grid-template-columns: 270px 1fr; gap: 16px; min-height: 0; flex: 1; }

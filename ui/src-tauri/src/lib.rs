@@ -156,6 +156,19 @@ async fn view_dataset(source: String, folder: String, dataset: String, version: 
     view(place, dataset, member, version, condition, &results).await
 }
 
+/// ドラッグして落としたときのウインドウに出す、データセットの先頭の PREVIEW_ROWS 行（どんなデータかを見て、列を選べるように）。
+/// condition があれば、その条件に合う行の先頭（読む範囲を書いたとき。条件の誤りも、ここで分かる）。
+/// 開いているタブの読み込みとは別の名前で読む（タブの読み込みを止めないため）
+#[tauri::command]
+async fn preview_dataset(source: String, folder: String, dataset: String, condition: Option<String>, work: State<'_, WorkState>, results: State<'_, ResultState>) -> Result<Table, String> {
+    let member = language::locate(&source, Places { base: Path::new(folder.trim()), work: work.path().as_deref() }, &dataset)?;
+    let mut table = view(format!("preview {}", dataset.to_lowercase()), dataset, member, None, condition.filter(|c| !c.trim().is_empty()), &results).await?;
+    table.rows.truncate(PREVIEW_ROWS);
+    table.index.truncate(PREVIEW_ROWS);
+    Ok(table)
+}
+const PREVIEW_ROWS: usize = 5;
+
 /// 仮想データセット（sys.* と .vds）の、中身を見るときに入れる引数
 #[derive(Serialize)]
 struct VirtualInfo {
@@ -1898,11 +1911,11 @@ fn insert_lookup(source: String, line: usize, dataset: String, choice: LookupCho
     insert_reply(insert::lookup_text(&source, line, &dataset, &insert::LookupChoice { foreach, keys, vars, order, rows, flag })?)
 }
 
-/// ウインドウで選んだ列（keep）だけを読む STREAM を、line 行目に入れる。keep が空なら、全部の列
+/// ウインドウで書いた範囲（where= の条件）の行だけを読む STREAM を、line 行目に入れる。condition が空なら、全部の行
 #[tauri::command(async)]
-fn insert_stream(source: String, folder: String, line: usize, dataset: String, keep: Vec<String>, work: State<'_, WorkState>) -> Option<DropReply> {
+fn insert_stream(source: String, folder: String, line: usize, dataset: String, condition: String, work: State<'_, WorkState>) -> Option<DropReply> {
     let work = work.path();
-    insert_reply(language::drop_dataset(&source, line, &dataset, &keep, Places { base: Path::new(folder.trim()), work: work.as_deref() }))
+    insert_reply(language::drop_stream(&source, line, &dataset, &[], &condition, Places { base: Path::new(folder.trim()), work: work.as_deref() }))
 }
 
 /// 読むデータセットの名前の場所（始まりの行・桁、終わりの行・桁）。ツリーのデータセットをこの上に落とすと、名前を入れ替える
@@ -1986,7 +1999,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![run_script, stop_script, debug_command, set_breakpoints, check_condition, view_result, view_dataset, virtual_info, view_virtual, inspect_table, set_variable, ask_markdown, find_rewrites, ai::ask_ai, ai::stop_ai, ai::estimate_ai, keys::has_key, keys::save_key, keys::delete_key, save_reference, language_info, app_info, set_language, open_folder, open_work, clear_work, check_script, flow_script,
+        .invoke_handler(tauri::generate_handler![run_script, stop_script, debug_command, set_breakpoints, check_condition, view_result, view_dataset, preview_dataset, virtual_info, view_virtual, inspect_table, set_variable, ask_markdown, find_rewrites, ai::ask_ai, ai::stop_ai, ai::estimate_ai, keys::has_key, keys::save_key, keys::delete_key, save_reference, language_info, app_info, set_language, open_folder, open_work, clear_work, check_script, flow_script,
             list_updates,
             list_prefix_counts,
             list_partitions,

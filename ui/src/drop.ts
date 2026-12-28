@@ -3,7 +3,7 @@
 import { tx } from "./i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { monaco } from "./editor";
-import { askColumns, askLookup, type LookupForm, type StreamColumn } from "./lookup";
+import { askStream, askLookup, type LookupForm, type StreamColumn } from "./lookup";
 import { DATASET_DRAG } from "./tree";
 
 /** Rust 側の drop_dataset が返すもの（ui/src-tauri/src/lib.rs の DropReply） */
@@ -114,9 +114,15 @@ export function registerDrop(
         tell(tx("スクリプトが変わったので、挿入をやめました。もう一度ドラッグしてください"));
         return;
       }
+      // ウインドウに出す、データの見本（先頭の何行か。条件があれば、それに合う行の先頭）
+      const rows = (condition?: string) => invoke<{ columns: string[]; numeric: boolean[]; rows: (string | null)[][] }>("preview_dataset", { source: model.getValue(), folder: folder(), dataset, condition: condition ?? null });
       if (reply.kind === "inside") {
         // STREAM の内側: LOOKUP / FOREACH と列を選んでもらう（開いている間、エディタは触れない）
-        const choice = await askLookup(dataset, reply);
+        const at = reply.line;
+        const choice = await askLookup(dataset, reply, {
+          rows,
+          code: async (choice) => (await invoke<InsertReply | null>("insert_lookup", { source: model.getValue(), line: at, dataset, choice }))?.snippet ?? null,
+        });
         if (!choice) {
           editor.focus();
           return;
@@ -128,13 +134,17 @@ export function registerDrop(
         }
         reply = text;
       } else if (reply.columns.length) {
-        // STREAM の外側: 読む列を選んでもらう（列を読めないデータセットなら、そのまま入れる）
-        const keep = await askColumns(dataset, reply.columns);
-        if (!keep) {
+        // STREAM の外側: データの見本を見て、読む行の範囲を書いてもらう（列を読めないデータセットなら、そのまま入れる）
+        const whole = reply.snippet;
+        const condition = await askStream(dataset, {
+          rows,
+          code: async (condition) => (condition ? ((await invoke<InsertReply | null>("insert_stream", { source: model.getValue(), folder: folder(), line, dataset, condition }))?.snippet ?? null) : whole),
+        });
+        if (condition === null) {
           editor.focus();
           return;
         }
-        if (keep.length) reply = await invoke<InsertReply>("insert_stream", { source: model.getValue(), folder: folder(), line, dataset, keep });
+        if (condition) reply = (await invoke<InsertReply | null>("insert_stream", { source: model.getValue(), folder: folder(), line, dataset, condition })) ?? reply;
       }
       editor.focus();
       editor.setSelection(new monaco.Range(reply.start_line, reply.start_col, reply.end_line, reply.end_col));
