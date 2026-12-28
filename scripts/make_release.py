@@ -47,7 +47,27 @@ def mask(path):
     print(f"exe の中のユーザー名を {count} か所、伏せました")
 
 
+def make_samples():
+    """samples.zip だけを作る（python scripts/make_release.py --samples）"""
+    os.makedirs(OUT, exist_ok=True)
+    with zipfile.ZipFile(os.path.join(OUT, "samples.zip"), "w", zipfile.ZIP_DEFLATED) as z:
+        for folder, _, files in os.walk(os.path.join(ROOT, "samples")):
+            for f in sorted(files):
+                path = os.path.join(folder, f)
+                z.write(path, os.path.relpath(path, ROOT))
+        z.writestr("samples/データ/帳票/", "")  # CSV を書く例（12章）の書き出し先。空のフォルダは git に入らない
+
+
+def show(names):
+    for f in names:
+        path = os.path.join(OUT, f)
+        print(f"{os.path.getsize(path) / 1e6:8.1f} MB  {hashlib.sha256(open(path, 'rb').read()).hexdigest()}  {f}")
+
+
 def main():
+    if "--samples" in sys.argv:
+        make_samples()
+        return show(["samples.zip"])
     version = json.load(open(os.path.join(ROOT, "ui", "src-tauri", "tauri.conf.json"), encoding="utf-8"))["version"]
     cargo = os.environ.get("CARGO_HOME", os.path.join(HOME, ".cargo"))
     # 後に書いたものほど優先される
@@ -64,14 +84,8 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     name = f"Yosegi ETL_{version}_x64-setup.exe"
     shutil.copy(os.path.join(ROOT, "target", "release", "bundle", "nsis", name), OUT)
-    with zipfile.ZipFile(os.path.join(OUT, "samples.zip"), "w", zipfile.ZIP_DEFLATED) as z:
-        for folder, _, files in os.walk(os.path.join(ROOT, "samples")):
-            for f in sorted(files):
-                path = os.path.join(folder, f)
-                z.write(path, os.path.relpath(path, ROOT))
-    for f in (name, "samples.zip"):
-        path = os.path.join(OUT, f)
-        print(f"{os.path.getsize(path) / 1e6:8.1f} MB  {hashlib.sha256(open(path, 'rb').read()).hexdigest()}  {f}")
+    make_samples()
+    show([name, "samples.zip"])
 
 
 if __name__ == "__main__":

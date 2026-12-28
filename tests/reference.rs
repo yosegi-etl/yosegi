@@ -165,6 +165,13 @@ const SAMPLE_DATA: &[(&str, &str)] = &[
     ),
 ];
 
+/// 配っている例のデータ（samples/データ）を作り直す: cargo test --test reference -- --ignored
+#[tokio::test]
+#[ignore]
+async fn 配る例のデータを作る() {
+    make_sample_data(&Path::new(env!("CARGO_MANIFEST_DIR")).join("samples")).await;
+}
+
 /// 例で使うデータを dir/データ に作る
 async fn make_sample_data(dir: &Path) {
     let data = dir.join("データ");
@@ -187,8 +194,8 @@ async fn make_sample_data(dir: &Path) {
 
 #[tokio::test]
 async fn リファレンスの例() {
-    let sample = tempfile_dir();
-    make_sample_data(&sample).await;
+    // 読む人の手元にあるものと同じ、配っている例のデータで確かめる
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("samples");
     let exe = env!("CARGO_BIN_EXE_yosegi");
     let examples = examples();
     assert!(!examples.is_empty());
@@ -196,6 +203,7 @@ async fn リファレンスの例() {
     for ex in &examples {
         let dir = tempfile_dir();
         copy_dir(&sample.join("データ"), &dir.join("データ"));
+        std::fs::create_dir_all(dir.join("データ/帳票")).unwrap();
         // 入門の例: 配っている見本のデータ（samples/data）と、書き出し先のフォルダ
         if ex.file.starts_with("00_入門_") {
             copy_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("samples/data"), &dir.join("data"));
@@ -275,7 +283,6 @@ async fn リファレンスの例() {
         }
         std::fs::remove_dir_all(&dir).ok();
     }
-    std::fs::remove_dir_all(&sample).ok();
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
