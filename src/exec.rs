@@ -3008,11 +3008,11 @@ async fn build_tables(
                 None => build.await?,
             };
             take_notes(pandora, spec.line, &format!("FOREACH {}", spec.dataset));
-            // sort= の値まで同じ行があり、どちらを先に回すか決まらなかったキー
+            // sortkey= の値まで同じ行があり、どちらを先に回すか決まらなかったキー
             if let Some(values) = &table.tie_example {
                 let columns = spec.key.iter().map(|k| &k.column).chain(&spec.order);
                 let example = columns.zip(values).map(|(c, v)| format!("{c} = {}", show_value(v))).collect::<Vec<_>>().join(", ");
-                pandora.add_count(spec.line, &format!("FOREACH {}", spec.dataset), "sort= の値まで同じ行が複数あるため、その行どうしの順番は決まっていません", table.ties as u64, example);
+                pandora.add_count(spec.line, &format!("FOREACH {}", spec.dataset), "sortkey= の値まで同じ行が複数あるため、その行どうしの順番は決まっていません", table.ties as u64, example);
             }
             let title = format!("FOREACH {}", spec.dataset);
             let text = format!("{title}: {} 行読み込み、キー {} 件、1キーあたり最大 {} 件", table.rows_read, table.len(), table.max_group);

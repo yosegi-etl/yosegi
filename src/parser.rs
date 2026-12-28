@@ -1002,7 +1002,7 @@ pub struct Lookup {
     pub var_names: Vec<String>,
     /// where=（参照データの行を絞り込む条件）
     pub where_: Option<Expr>,
-    /// sort=（内側 FOREACH で、行を回す順番の列。小さい順だけ。where= とは一緒に書けない。リファレンス 2.6）
+    /// sortkey=（内側 FOREACH で、行を回す順番の列。小さい順だけ。where= とは一緒に書けない。リファレンス 2.6）
     pub order: Vec<String>,
     /// rows=（仮想データセットの FOREACH で、where= に合った行をいくつ受け取るか。spec §3A）
     pub rows: Option<Expr>,
@@ -1537,7 +1537,7 @@ pub const MAX_CHAIN: usize = 10_000;
 
 /// 名前をいくつでも並べられるオプションか（2つ以上なら ( ) で囲む）
 fn is_list_option(name: &str) -> bool {
-    matches!(name, "key" | "keep" | "drop" | "sort") || AggFunc::from_name(name).is_some()
+    matches!(name, "key" | "keep" | "drop" | "sortkey") || AggFunc::from_name(name).is_some()
 }
 
 /// 文のオプションの名前か（行の頭の「名前 =」が、オプションか、次の代入文かを見分けるため）
@@ -3050,12 +3050,12 @@ impl Parser {
         for opt in self.parse_options()? {
             match opt.name.as_str() {
                 "keep" => (lookup.var, lookup.var_names) = keep_list(opt),
-                "sort" if stmt_name == "FOREACH" => {
+                "sortkey" if stmt_name == "FOREACH" => {
                     if let Some(word) = opt.values.iter().find(|v| is_direction(v)) {
-                        return Err(self.error_at(&opt.token, format!("sort= に {word} は書けません。いつも小さい順（古い順）に回します。列の名前だけを書きます（例: sort=更新日 ／ sort=(更新日 枝番)）")));
+                        return Err(self.error_at(&opt.token, format!("sortkey= に {word} は書けません。いつも小さい順（古い順）に回します。列の名前だけを書きます（例: sortkey=更新日 ／ sortkey=(更新日 枝番)）")));
                     }
                     if let Some(twice) = opt.values.iter().enumerate().find(|(i, v)| opt.values[..*i].contains(v)) {
-                        return Err(self.error_at(&opt.token, format!("sort= に「{}」が2回書かれています", twice.1)));
+                        return Err(self.error_at(&opt.token, format!("sortkey= に「{}」が2回書かれています", twice.1)));
                     }
                     sort_at = Some(opt.token.clone());
                     lookup.order = opt.values;
@@ -3079,7 +3079,7 @@ impl Parser {
 
         // 順にたどりながら、どの行をどう扱うかは、中の IF に書く（条件が、並べる前と後のどちらに効くのか迷わないように。利用者の決定）
         if let (Some(at), true) = (&sort_at, lookup.where_.is_some()) {
-            return Err(self.error_at(at, "FOREACH に where= と sort= は一緒に書けません。順に回すときは、行を選ぶ条件を FOREACH の中の IF に書きます（先に絞っておくなら、別のステップで OUTPUT したデータセットを回します。リファレンス 2.6）"));
+            return Err(self.error_at(at, "FOREACH に where= と sortkey= は一緒に書けません。順に回すときは、行を選ぶ条件を FOREACH の中の IF に書きます（先に絞っておくなら、別のステップで OUTPUT したデータセットを回します。リファレンス 2.6）"));
         }
         // key= が必要かどうかはデータセットの種類で決まる（仮想データセットでは省略できる）ので、コンパイル時に確かめる
         self.check_key_duplicates(&lookup.key, &lookup_token, stmt_name)?;
@@ -3681,7 +3681,7 @@ impl Parser {
     }
 
     fn unsupported_option(&self, stmt: &str, opt: &Opt) -> ParseError {
-        if opt.name == "sort" {
+        if opt.name == "sortkey" {
             return self.error_at(&opt.token, NO_SORT);
         }
         self.error_at(&opt.token, format!("{stmt} のオプション {}= には対応していません", opt.name))
@@ -3714,8 +3714,8 @@ impl Parser {
         if values.is_empty() {
             return Err(self.error_at(token, format!("{name}= の値がありません")));
         }
-        // sort=desc 列 は、向きは書けないと案内する（parse_source_spec）
-        if is_list_option(name) && values.len() > 1 && !(name == "sort" && is_direction(&values[0])) {
+        // sortkey=desc 列 は、向きは書けないと案内する（parse_source_spec）
+        if is_list_option(name) && values.len() > 1 && !(name == "sortkey" && is_direction(&values[0])) {
             return Err(self.error_at(token, format!("{name}= に2つ以上書くときは ( ) で囲みます（例: {name}=({})）", values.join(" "))));
         }
         Ok(values)
@@ -3790,10 +3790,10 @@ fn key_pairs(opt: Opt) -> Vec<KeyPair> {
     }
 }
 
-/// FOREACH のほかの文に sort= と書いたときの案内
-const NO_SORT: &str = "sort= を書けるのは、Parquet などのデータセットを回す FOREACH だけです（回す順番）。1つのキーに何行もあって、どの行を使うかを決めるときは、LOOKUP ではなく FOREACH で回して、中の IF で選びます。いちばん新しい行なら、先に GROUPBY で key= ごとの max= を求め、その値も key= に書いて LOOKUP で引けます（リファレンス 3章）";
+/// FOREACH のほかの文に sortkey= と書いたときの案内
+const NO_SORT: &str = "sortkey= を書けるのは、Parquet などのデータセットを回す FOREACH だけです（回す順番）。1つのキーに何行もあって、どの行を使うかを決めるときは、LOOKUP ではなく FOREACH で回して、中の IF で選びます。いちばん新しい行なら、先に GROUPBY で key= ごとの max= を求め、その値も key= に書いて LOOKUP で引けます（リファレンス 3章）";
 
-/// 並べる向きの語か（sort= には書けない）
+/// 並べる向きの語か（sortkey= には書けない）
 fn is_direction(word: &str) -> bool {
     word.eq_ignore_ascii_case("desc") || word.eq_ignore_ascii_case("asc")
 }
@@ -4319,28 +4319,28 @@ mod tests {
             let Stmt::ForEach(f) = &p.stream.body[0] else { panic!("FOREACH のはず") };
             Ok(f.spec.order.clone())
         };
-        assert_eq!(order("key=k sort=d").unwrap(), [s("d")]);
-        assert_eq!(order("sort=(d e) in=f").unwrap(), [s("d"), s("e")]);
+        assert_eq!(order("key=k sortkey=d").unwrap(), [s("d")]);
+        assert_eq!(order("sortkey=(d e) in=f").unwrap(), [s("d"), s("e")]);
         assert!(order("key=k").unwrap().is_empty());
         for (opts, message) in [
-            ("key=k sort=desc d", "sort= に desc は書けません。いつも小さい順（古い順）に回します"),
-            ("key=k sort=(d ASC e)", "sort= に ASC は書けません"),
-            ("key=k sort=d e", "sort= に2つ以上書くときは ( ) で囲みます（例: sort=(d e)）"),
-            ("key=k sort=(d d)", "sort= に「d」が2回書かれています"),
-            ("key=k sort=d where=(x = 1)", "FOREACH に where= と sort= は一緒に書けません"),
-            ("key=k where=(x = 1) sort=d", "FOREACH に where= と sort= は一緒に書けません"),
+            ("key=k sortkey=desc d", "sortkey= に desc は書けません。いつも小さい順（古い順）に回します"),
+            ("key=k sortkey=(d ASC e)", "sortkey= に ASC は書けません"),
+            ("key=k sortkey=d e", "sortkey= に2つ以上書くときは ( ) で囲みます（例: sortkey=(d e)）"),
+            ("key=k sortkey=(d d)", "sortkey= に「d」が2回書かれています"),
+            ("key=k sortkey=d where=(x = 1)", "FOREACH に where= と sortkey= は一緒に書けません"),
+            ("key=k where=(x = 1) sortkey=d", "FOREACH に where= と sortkey= は一緒に書けません"),
         ] {
             let e = order(opts).unwrap_err();
             assert!(e.message.contains(message) && e.line == 2, "{opts}: {e}");
         }
-        for stmt in ["LOOKUP m key=k keep=x sort=desc d;", "LOOKUP m key=k keep=x sort=d;", "LOOKUP m keep=x key=k sort=(d e) in=g;", "OUTPUT o sort=x;"] {
+        for stmt in ["LOOKUP m key=k keep=x sortkey=desc d;", "LOOKUP m key=k keep=x sortkey=d;", "LOOKUP m keep=x key=k sortkey=(d e) in=g;", "OUTPUT o sortkey=x;"] {
             let e = parse(&format!("STREAM 明細;\n{stmt}\nRUN;")).unwrap_err();
             assert!(e.message.contains("回す FOREACH だけです") && e.message.contains("LOOKUP ではなく FOREACH で回して"), "{stmt}: {e}");
         }
-        let e = parse("STREAM sys.for keep=i rows=3 sort=desc i; RUN;").unwrap_err();
+        let e = parse("STREAM sys.for keep=i rows=3 sortkey=desc i; RUN;").unwrap_err();
         assert!(e.message.contains("回す FOREACH だけです"), "{e}");
         // 変数の名前には使える
-        assert!(parse("STREAM 明細;\n   sort = 1;\n   desc = 2;\nRUN;").is_ok());
+        assert!(parse("STREAM 明細;\n   sortkey = 1;\n   desc = 2;\nRUN;").is_ok());
     }
 
     #[test]
@@ -4668,7 +4668,7 @@ END;";
             ("DATASET key=(d 日時) keep=a; END;", "key= の「d」の後に型が必要です"),
             ("DATASET key d date; END;", "「key」の後に = が必要です"),
             ("DATASET key=d keep=a; END;", "key= は ( ) で囲んで「名前 型」を並べます"),
-            ("DATASET keep=a sort=d; END;", "DATASET のオプション sort= には対応していません（key= / keep= が書けます）"),
+            ("DATASET keep=a sortkey=d; END;", "DATASET のオプション sortkey= には対応していません（key= / keep= が書けます）"),
             ("DATASET keep=a keep=b; END;", "keep= が2回指定されています"),
             ("DATASET key=(d int) keep=(d); END;", "列「d」が2回宣言されています"),
             ("DATASET keep=(a _step_); END;", "_STEP_ はエンジンが数える増分の名前なので、key= / keep= には書けません"),
@@ -5191,7 +5191,7 @@ RUN; /* 最後 */";
 
     #[test]
     fn エラー_output_の未対応オプション() {
-        let e = parse("STREAM 明細; OUTPUT a sort=x; RUN;").unwrap_err();
+        let e = parse("STREAM 明細; OUTPUT a sortkey=x; RUN;").unwrap_err();
         assert!(e.message.contains("回す FOREACH だけです"), "{e}");
     }
 

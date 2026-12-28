@@ -4,6 +4,8 @@
 //!   （[統計] と [LIVE] の行と空行は比べない）。無ければ構文だけを確かめる（--parse-only）。
 //! - 例はそれぞれ作業フォルダの中で「例.ysg」として実行する（エラーの表示のファイル名は 例.ysg になる）。
 //!   作業フォルダには、例で使うデータ（`データ/` の Parquet。下の SAMPLE_DATA）を置く。
+//! - ```結果の終わり の枠は、画面の表示の終わりの部分だけ（前の例と同じ表を、くり返し載せないため）。
+//! - 「入門_」の章の例には、配っている見本のデータ（samples/data）を `data/` に、空のフォルダを `結果/` に置く。
 //! - ```ファイル パス の枠は、その章のそれ以降の例の作業フォルダに、そのパスで置くファイル（.vds など）。
 //! - ```出力 パス の枠は、例が書き出したファイル（Parquet）の中身。.csv・.jsonl なら、書いた文字のまま（12章）。
 //! - ```統計 の枠は、[統計] の行（WORK の場所と処理時間の行は比べない。work に書いたファイルの場所は「work\名前.parquet」と書く）。
@@ -24,6 +26,8 @@ struct Example {
     line: usize,
     script: String,
     expected: Option<String>,
+    /// 「結果の終わり」の枠: 画面の表示の、終わりの部分だけを比べる
+    tail_only: bool,
     /// 例が書き出すファイル（作業フォルダからのパス）と、その中身の表示
     outputs: Vec<(String, String)>,
     /// 例の前に置くファイル（その章で、例より前に「ファイル パス」の枠で書かれたもの）
@@ -52,9 +56,11 @@ fn examples() -> Vec<Example> {
             }
             // 直後に続く「結果」（画面の表示）と「出力 ファイル」（書き出したファイルの中身）の枠
             let (mut expected, mut outputs, mut stats) = (None, Vec::new(), None);
+            let mut tail_only = false;
             for (l, _, b) in bs[i + 1..].iter() {
-                if l == "結果" {
+                if l == "結果" || l == "結果の終わり" {
                     expected = Some(b.clone());
+                    tail_only = l != "結果";
                 } else if l == "統計" {
                     stats = Some(b.clone());
                 } else if let Some(file) = l.strip_prefix("出力 ") {
@@ -67,7 +73,7 @@ fn examples() -> Vec<Example> {
             if expected.is_none() && !outputs.is_empty() && stats.is_none() {
                 expected = Some(String::new());
             }
-            out.push(Example { file: f.file_name().unwrap().to_string_lossy().into(), line: *line, script: body.clone(), expected, outputs, files: files.clone(), stats });
+            out.push(Example { file: f.file_name().unwrap().to_string_lossy().into(), line: *line, script: body.clone(), expected, tail_only, outputs, files: files.clone(), stats });
         }
     }
     out
@@ -190,6 +196,11 @@ async fn リファレンスの例() {
     for ex in &examples {
         let dir = tempfile_dir();
         copy_dir(&sample.join("データ"), &dir.join("データ"));
+        // 入門の例: 配っている見本のデータ（samples/data）と、書き出し先のフォルダ
+        if ex.file.starts_with("入門_") {
+            copy_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("samples/data"), &dir.join("data"));
+            std::fs::create_dir_all(dir.join("結果")).unwrap();
+        }
         for (path, content) in &ex.files {
             let p = dir.join(path);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -226,6 +237,8 @@ async fn リファレンスの例() {
                         lines.join("\n")
                     };
                     sorted(&shown) == sorted(&exp)
+                } else if ex.tail_only {
+                    !exp.is_empty() && shown.ends_with(&exp)
                 } else {
                     shown == exp
                 }

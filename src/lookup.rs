@@ -2,8 +2,8 @@
 //!
 //! 参照データから key= / keep= / where= の列だけを読み、where= を満たす行で表を作る。
 //! - LOOKUP: キー → 1件。同じキーが再び現れたら、最初に読んだ1件を残し、そうなったキーを数える（リファレンス 2章）。
-//! - 内側 FOREACH: キー → 該当する全レコード（sort= があれば、その列の小さい順。NULL は最後で、同じ値なら読み込み順。
-//!   sort= が無ければ読み込み順だが、言語としては順番を約束しない）。sort= の列は、作る途中だけ keep= の値の後ろに付けて持つ。
+//! - 内側 FOREACH: キー → 該当する全レコード（sortkey= があれば、その列の小さい順。NULL は最後で、同じ値なら読み込み順。
+//!   sortkey= が無ければ読み込み順だが、言語としては順番を約束しない）。sortkey= の列は、作る途中だけ keep= の値の後ろに付けて持つ。
 //!
 //! 持ち方（spec §6 の M-3）: 1件ごとに Vec を作らず、keep= の値は1本の配列に行の順に並べ（1行 = keep= の列の数）、
 //! 索引には「キー → 行の番号（u32）」だけを持つ。キーが1列なら、キーの値をそのまま索引に入れる。
@@ -501,7 +501,7 @@ pub async fn build(source: DataFrame, spec: &Lookup, spill: &SpillConfig, thread
     Ok(LookupTable { store: LookupStore::Memory { index, vars }, keys, disk_runs: None, disk_by_count: false, rows_read, bytes_read, memory: bytes, duplicates, ties, tie_example })
 }
 
-/// 内側 FOREACH 用の表（キー → 該当する全レコード。sort= の順。無ければ読み込み順）
+/// 内側 FOREACH 用の表（キー → 該当する全レコード。sortkey= の順。無ければ読み込み順）
 pub struct GroupTable {
     store: GroupStore,
     keys: usize,
@@ -517,9 +517,9 @@ pub struct GroupTable {
     pub memory: usize,
     /// 統計: 1つのキーに該当するレコードの最大件数
     pub max_group: usize,
-    /// sort= の値まで同じ行があり、順番が決まらなかったキーの数（spec §1 のパンドラの箱）
+    /// sortkey= の値まで同じ行があり、順番が決まらなかったキーの数（spec §1 のパンドラの箱）
     pub ties: usize,
-    /// その最初の例（キーの値、続いて sort= の値）
+    /// その最初の例（キーの値、続いて sortkey= の値）
     pub tie_example: Option<Vec<Value>>,
 }
 
@@ -533,7 +533,7 @@ impl GroupTable {
         self.keys == 0
     }
 
-    /// キーで引き、該当するレコードの keep= の値を sort= の順に返す（無ければ空。ディスクの索引なら cache に塊を覚える）
+    /// キーで引き、該当するレコードの keep= の値を sortkey= の順に返す（無ければ空。ディスクの索引なら cache に塊を覚える）
     pub fn get(&self, key: &[Value], cache: &mut ReadCache) -> Result<Vec<Cow<'_, [Value]>>> {
         Ok(match &self.store {
             GroupStore::Memory { index, starts, vars } => {
@@ -608,17 +608,17 @@ impl GroupTable {
 /// 内側 FOREACH の表の置き場所
 enum GroupStore {
     /// キー → グループの番号、グループの番号 → keep= の値の行の始まり（最後に全体の行数を足す。
-    /// グループ i は starts[i]..starts[i+1]）、keep= の値（グループごとに並べ、グループの中は sort= の順）
+    /// グループ i は starts[i]..starts[i+1]）、keep= の値（グループごとに並べ、グループの中は sortkey= の順）
     Memory { index: KeyIndex, starts: Vec<u32>, vars: RowStore },
     Disk(DiskTable),
 }
 
 /// 参照データから、内側 FOREACH の指定に従ってハッシュテーブルを作る。
-/// キーごとに sort= の順に並べる（比べ方は GROUPBY の key= と同じ。同じ値なら読み込み順のまま）。
+/// キーごとに sortkey= の順に並べる（比べ方は GROUPBY の key= と同じ。同じ値なら読み込み順のまま）。
 /// 見積もりが spill.budget を超えたら、ディスクの索引にする（spec §6）
 pub async fn build_group(source: DataFrame, spec: &Lookup, spill: &SpillConfig, threads: usize) -> Result<GroupTable> {
     let again = source.clone();
-    // sort= の列は keep= の列の後ろに付けて読む（並べ終わったら外す）
+    // sortkey= の列は keep= の列の後ろに付けて読む（並べ終わったら外す）
     let n_var = spec.var.len();
     let with_order = Lookup { var: spec.var.iter().chain(&spec.order).cloned().collect(), ..spec.clone() };
     let spec = &with_order;
@@ -708,7 +708,7 @@ pub async fn build_group(source: DataFrame, spec: &Lookup, spill: &SpillConfig, 
     Ok(GroupTable { store: GroupStore::Memory { index, starts, vars }, keys, disk_runs: None, disk_by_count: false, rows_read, bytes_read, memory: bytes, max_group, ties: ties.keys, tie_example: ties.example.map(|(_, v)| v) })
 }
 
-/// sort= の値まで同じ行があったキーの数と、その例（同じ値の2行目を読んだ順がいちばん早いもの。メモリの表でもディスクの索引でも同じになる）
+/// sortkey= の値まで同じ行があったキーの数と、その例（同じ値の2行目を読んだ順がいちばん早いもの。メモリの表でもディスクの索引でも同じになる）
 #[derive(Default)]
 struct Ties {
     keys: usize,
@@ -928,8 +928,8 @@ impl ReadCache {
     }
 }
 
-/// 中間ファイルの行の並べ方: キー（頭の n_keys 列）、内側 FOREACH の sort= の列（order_at から読んだ順の番号の手前まで）、
-/// 同じなら読んだ順。行は「キー・keep=・sort=・読んだ順の番号」の並び（LOOKUP には sort= が無い）
+/// 中間ファイルの行の並べ方: キー（頭の n_keys 列）、内側 FOREACH の sortkey= の列（order_at から読んだ順の番号の手前まで）、
+/// 同じなら読んだ順。行は「キー・keep=・sortkey=・読んだ順の番号」の並び（LOOKUP には sortkey= が無い）
 #[derive(Clone, Copy)]
 struct RowOrder {
     n_keys: usize,
@@ -937,7 +937,7 @@ struct RowOrder {
 }
 
 impl RowOrder {
-    /// sort= の値
+    /// sortkey= の値
     fn order_of(self, row: &[Value]) -> &[Value] {
         &row[self.order_at..row.len() - 1]
     }
@@ -1128,8 +1128,8 @@ async fn build_disk_lookup(source: DataFrame, spec: &Lookup, spill: &SpillConfig
     })
 }
 
-/// 内側 FOREACH のディスクの索引を作る。行を（キー, sort=, 読んだ順）に並べてそのまま置く。
-/// spec.var は、keep= の列（n_var 個）の後ろに sort= の列を付けたもの
+/// 内側 FOREACH のディスクの索引を作る。行を（キー, sortkey=, 読んだ順）に並べてそのまま置く。
+/// spec.var は、keep= の列（n_var 個）の後ろに sortkey= の列を付けたもの
 async fn build_disk_group(source: DataFrame, spec: &Lookup, n_var: usize, spill: &SpillConfig, threads: usize) -> Result<GroupTable> {
     let (key_kinds, var_kinds) = record_kinds(&source, spec)?;
     let nk = key_kinds.len();
@@ -1139,7 +1139,7 @@ async fn build_disk_group(source: DataFrame, spec: &Lookup, n_var: usize, spill:
     let mut out = RowFileWriter::create(&path, &file_kinds, BLOCK_ROWS, Some(nk))?;
     let (mut keys, mut max_group, mut in_group) = (0usize, 0usize, 0usize);
     let mut last_key: Option<Vec<Value>> = None;
-    // 前の行の sort= の値と、今のキーで順番の決まらなかった行（読んだ順の番号・例）
+    // 前の行の sortkey= の値と、今のキーで順番の決まらなかった行（読んだ順の番号・例）
     let mut last_order: Vec<Value> = Vec::new();
     let mut tie: Option<(i64, Vec<Value>)> = None;
     let mut ties = Ties::default();

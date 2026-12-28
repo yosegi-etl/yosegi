@@ -45,7 +45,7 @@ pub struct LookupChoice {
     pub keys: Vec<(String, String)>,
     /// keep= の (列, 受け取る変数)
     pub vars: Vec<(String, String)>,
-    /// sort= の列（FOREACH で、行を回す順番）
+    /// sortkey= の列（FOREACH で、行を回す順番）
     pub order: Option<String>,
     /// rows=（仮想データセットの FOREACH）
     pub rows: Option<String>,
@@ -247,7 +247,7 @@ pub fn lookup_text(src: &str, line: usize, dataset: &str, choice: &LookupChoice)
     text += &list("key", &choice.keys);
     text += &list("keep", &choice.vars);
     if let (Some(column), true) = (&choice.order, choice.foreach) {
-        text += &format!(" sort={column}");
+        text += &format!(" sortkey={column}");
     }
     if let Some(rows) = choice.rows.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
         // 式は ( ) で囲む
@@ -451,7 +451,7 @@ mod tests {
 
     #[test]
     fn sort_は_foreach_にだけ入る() {
-        for (foreach, want) in [(true, "\n   foreach 売上.履歴 key=id keep=状態 sort=枝番;\n"), (false, "\n   lookup 売上.履歴 key=id keep=状態;")] {
+        for (foreach, want) in [(true, "\n   foreach 売上.履歴 key=id keep=状態 sortkey=枝番;\n"), (false, "\n   lookup 売上.履歴 key=id keep=状態;")] {
             let choice = LookupChoice { foreach, keys: pairs(&[("id", "id")]), vars: pairs(&[("状態", "状態")]), order: Some("枝番".into()), ..Default::default() };
             let out = inserted("STREAM a.b;\n   x = 1;\nRUN;", 3, "売上.履歴", &choice);
             assert!(out.contains(want), "{out}");

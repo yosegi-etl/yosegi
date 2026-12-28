@@ -2146,7 +2146,7 @@ mod tests {
         let src = "STREAM sys.for keep=i rows=2; OUTPUT work.a; RUN;\nSTREAM work.a; x = ; RUN;\n";
         // 列の名前を決められるもの（sys.for）: keep の欄の名前が、そのまま列になる
         assert!(virtual_script("", "sys.for", &[], &[], &[], Some(3), Some("x > 1"), &out, Some(" x 番号 ")).0.contains("STREAM sys.for keep=(x 番号) where=(x > 1) rows=3;"));
-        // さかのぼる向きは、データセットの名前で決まる（sort= は書かない）
+        // さかのぼる向きは、データセットの名前で決まる（sortkey= は書かない）
         assert!(virtual_script("", "sys.desc_dfor", &["基準日".to_string()], &[("営業日".to_string(), "'2026-12-24'd".to_string())], &["日付".to_string()], Some(2), Some("日 > 1"), &out, None).0.contains("FOREACH sys.desc_dfor key=(営業日 -> 基準日) where=(日 > 1) rows=2 keep=(日付);"));
         let (script, step) = virtual_script(src, "sys.for", &[], &[], &[], Some(3), None, &out, None);
         assert_eq!(step, 3);

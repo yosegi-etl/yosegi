@@ -1086,7 +1086,7 @@ fn compile_source(
     for column in &spec.order {
         let (kind, _) = source_kind(column)?;
         if let Kind::Vector(_) = kind {
-            return Err(plan_err(format!("{stmt_name} {ds}: sort= にベクトルの列は使えません（「{column}」は{}）", kind.label())));
+            return Err(plan_err(format!("{stmt_name} {ds}: sortkey= にベクトルの列は使えません（「{column}」は{}）", kind.label())));
         }
     }
     // where= の確認（実行用のコンパイルはハッシュテーブル作成時に、読み込む列の並びで行う）
@@ -1131,7 +1131,7 @@ fn compile_source(
                 return Err(plan_err(format!("{stmt_name} {ds}: key= に書けるベクトルの列は1つまでです（2つ目は「{}」）", k.column)));
             }
             if !spec.order.is_empty() {
-                return Err(plan_err(format!("{stmt_name} {ds}: key= にベクトルの列（「{}」）があるときは、sort= は書けません（近い順に回します）", k.column)));
+                return Err(plan_err(format!("{stmt_name} {ds}: key= にベクトルの列（「{}」）があるときは、sortkey= は書けません（近い順に回します）", k.column)));
             }
             // 出自（どのモデルで作ったか）が違えばエラー。分からなければ、統計で知らせる
             let theirs = source.field_with_name(&k.column).ok().and_then(Origin::of_field);
@@ -1279,7 +1279,7 @@ fn compile_virtual(
 ) -> Result<SourceSlots> {
     let label = format!("{stmt_name} {}", spec.dataset);
     if !spec.order.is_empty() {
-        return Err(plan_err(format!("{label}: 仮想データセットには sort= は書けません（行は、作った順に返ります。日付・時刻をさかのぼるときは、sys.desc_dfor のように、名前が desc_ で始まるシステム仮想データセットを使います）")));
+        return Err(plan_err(format!("{label}: 仮想データセットには sortkey= は書けません（行は、作った順に返ります。日付・時刻をさかのぼるときは、sys.desc_dfor のように、名前が desc_ で始まるシステム仮想データセットを使います）")));
     }
     // 文の書き方を見せて、列や向きを決めてもらう（sys.for の列の名前、key=(値 -> 名前) の名前）
     let key_names = statement_key_names(&spec.key);
@@ -2264,7 +2264,7 @@ fn source_columns(source: &SourceSchema) -> Vec<String> {
     }
 }
 
-/// 1つの文の keep= / key= / sort= / where= の列名を直す。エラーは行番号の無いメッセージで返す
+/// 1つの文の keep= / key= / sortkey= / where= の列名を直す。エラーは行番号の無いメッセージで返す
 #[allow(clippy::too_many_arguments)]
 fn resolve_spec_names(
     cols: &[&str],
@@ -2309,7 +2309,7 @@ fn resolve_spec_names(
         }
     }
     for column in order.iter_mut() {
-        if let Some(actual) = resolve("sort=", column)? {
+        if let Some(actual) = resolve("sortkey=", column)? {
             *column = actual;
         }
     }
@@ -2489,7 +2489,7 @@ mod tests {
         for (src, msg) in [
             ("FOREACH sys.for keep=i; END;", "FOREACH sys.for: 仮想データセットの FOREACH には rows= が必要です"),
             ("LOOKUP sys.for keep=i rows=2;", "LOOKUP sys.for: 仮想データセットの LOOKUP には rows= は書けません（LOOKUP はいつも1行です。何行目かは firstrow= で選びます"),
-            ("FOREACH sys.for keep=i sort=i rows=2; END;", "FOREACH sys.for: 仮想データセットには sort= は書けません"),
+            ("FOREACH sys.for keep=i sortkey=i rows=2; END;", "FOREACH sys.for: 仮想データセットには sortkey= は書けません"),
             ("FOREACH sys.for keep=i key=(売上 -> i) rows=2; END;", "key= に書けるのは引数だけです（「i」は sys.for の引数ではありません。引数: 。作った行を絞るときは where= に書きます）"),
             ("FOREACH sys.for keep=i rows=id; END;", "FOREACH sys.for の rows= には整数を書きます（文字列になっています）"),
             ("FOREACH sys.for keep=i firstrow=1.5 rows=1; END;", "FOREACH sys.for の firstrow= には整数を書きます（実数になっています）"),

@@ -1239,7 +1239,7 @@ RUN;"
 /// データセットの並び（spec §4.1・リファレンス 9章）: 1スレッドと4スレッドで、
 /// GROUPBY の結果も OUTPUT の行（順番は保証しないので並べ替えて比べる）も同じになる。
 /// LOOKUP・内側 FOREACH のディスクの索引（spec §6 の M-4）: メモリの予算を小さくしてディスクの索引にしても、
-/// 結果・統計（読み込み行数・キーの数・同キー再出現・1キーあたり最大）・パンドラの箱（同じキーの行が複数あったキー・sort= で順番の決まらないキー）は同じ。
+/// 結果・統計（読み込み行数・キーの数・同キー再出現・1キーあたり最大）・パンドラの箱（同じキーの行が複数あったキー・sortkey= で順番の決まらないキー）は同じ。
 /// 1つのキーの行が塊（1024 行）をまたぐ場合、キーが複数列の場合、中間ファイルが 64 個より多い場合も確かめる
 #[tokio::test]
 async fn lookup_と内側_foreach_のディスクの索引() {
@@ -1269,7 +1269,7 @@ STREAM sys.for keep=i rows=600;
   LOOKUP t.m keep=(v -> lv2) key=(k -> k 名前 -> s);
   gi = mod(i, 4);
   合計 = 0;
-  FOREACH t.m keep=(v -> gv) key=(gi -> g) sort=(o s);
+  FOREACH t.m keep=(v -> gv) key=(gi -> g) sortkey=(o s);
     n ++;
     合計 = 合計 + gv;
     IF n = 1 THEN 最初 = gv;
@@ -1309,7 +1309,7 @@ RUN;"
     assert!(shown.contains("| 1   | 7    |"), "{shown}");
 }
 
-/// 内側 FOREACH の sort=: 小さい順（NULL は最後）に回る。列は keep= に無くてもよく、大文字小文字は区別しない。
+/// 内側 FOREACH の sortkey=: 小さい順（NULL は最後）に回る。列は keep= に無くてもよく、大文字小文字は区別しない。
 /// 値まで同じ行があれば、パンドラの箱で知らせる（メモリの表でも、ディスクの索引でも同じ）
 #[tokio::test]
 async fn foreach_の_sort_の順に回る() {
@@ -1330,11 +1330,11 @@ async fn foreach_の_sort_の順に回る() {
             async move { run(&parse(&src).unwrap(), &RunOptions { memory_budget: etl_engine::memory::Budget::fixed(budget), ..RunOptions::default() }).await }
         };
         for (body, want, tie) in [
-            ("FOREACH t.m keep=v key=(k1 -> k) sort=(no s); 並び = 並び || v || ' '; END;", "a1x a1y a3 a3-2 a-null", Some("1 回。最初: k = 'A', No = 3, s = 'x'")),
-            ("FOREACH t.m keep=v key=(k2 -> k) sort=(No s); 並び = 並び || v || ' '; END;", "b1 b1-null b2", Some("k = 'A'")),
-            ("FOREACH t.m keep=(v s) key=(k2 -> k) sort=(s no); 並び = 並び || v || ' '; END;", "b1 b2 b1-null", Some("k = 'A'")),
+            ("FOREACH t.m keep=v key=(k1 -> k) sortkey=(no s); 並び = 並び || v || ' '; END;", "a1x a1y a3 a3-2 a-null", Some("1 回。最初: k = 'A', No = 3, s = 'x'")),
+            ("FOREACH t.m keep=v key=(k2 -> k) sortkey=(No s); 並び = 並び || v || ' '; END;", "b1 b1-null b2", Some("k = 'A'")),
+            ("FOREACH t.m keep=(v s) key=(k2 -> k) sortkey=(s no); 並び = 並び || v || ' '; END;", "b1 b2 b1-null", Some("k = 'A'")),
             // key= を省くと、全部の行を並べて回る（値は全部違う）
-            ("FOREACH t.m keep=v sort=v; 並び = 並び || v || ' '; END;", "a-null a1x a1y a3 a3-2 b1 b1-null b2 n", None),
+            ("FOREACH t.m keep=v sortkey=v; 並び = 並び || v || ' '; END;", "a-null a1x a1y a3 a3-2 b1 b1-null b2 n", None),
         ] {
             let result = go(body).await.unwrap();
             ctx.deregister_table("o").unwrap();
@@ -1343,11 +1343,11 @@ async fn foreach_の_sort_の順に回る() {
             assert!(shown.contains(&format!("| {want} |")), "{budget} {body}\n{shown}");
             let lines = result.pandora.lines().join("\n");
             match tie {
-                Some(t) => assert!(lines.contains("sort= の値まで同じ行が複数あるため、その行どうしの順番は決まっていません") && lines.contains(t), "{budget} {body}\n{lines}"),
-                None => assert!(!lines.contains("sort="), "{lines}"),
+                Some(t) => assert!(lines.contains("sortkey= の値まで同じ行が複数あるため、その行どうしの順番は決まっていません") && lines.contains(t), "{budget} {body}\n{lines}"),
+                None => assert!(!lines.contains("sortkey="), "{lines}"),
             }
         }
-        let e = go("FOREACH t.m keep=v key=(k1 -> k) sort=無い; END;").await.err().unwrap().to_string();
+        let e = go("FOREACH t.m keep=v key=(k1 -> k) sortkey=無い; END;").await.err().unwrap().to_string();
         assert!(e.contains("参照データに列「無い」がありません"), "{e}");
     }
 }

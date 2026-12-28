@@ -31,7 +31,7 @@ export interface LookupChoice {
   foreach: boolean;
   keys: [string, string][];
   vars: [string, string][];
-  /** sort= の列（FOREACH で、行を回す順番） */
+  /** sortkey= の列（FOREACH で、行を回す順番） */
   order: string | null;
   rows: string | null;
   /** in= の変数（見つからないときの処理も入れる） */
@@ -90,9 +90,9 @@ export function askLookup(dataset: string, form: LookupForm): Promise<LookupChoi
     update();
   });
 
-  // sort=（FOREACH で、行を回す順番。いつも小さい順）
+  // sortkey=（FOREACH で、行を回す順番。いつも小さい順）
   const orderColumn = el("select", {}, el("option", { value: "", textContent: tx("（指定しない）") }), ...form.columns.filter((c) => c.writable).map((c) => el("option", { value: c.name, textContent: c.name })));
-  const orderPart = el("div", {}, el("h3", {}, "sort=", el("span", { className: "hint", textContent: tx("行を回す順番（小さい順・古い順）。順にたどるときに選ぶ") })), orderColumn);
+  const orderPart = el("div", {}, el("h3", {}, "sortkey=", el("span", { className: "hint", textContent: tx("行を回す順番（小さい順・古い順）。順にたどるときに選ぶ") })), orderColumn);
 
   // in= と、見つからないときの処理（LOOKUP だけ）。文の埋め込みは、どんな入力にもベクトルを返すので出さない
   const flag = el("input", { type: "checkbox", checked: !form.always_found });
