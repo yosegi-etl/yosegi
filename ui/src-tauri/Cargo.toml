@@ -1,6 +1,6 @@
 [package]
 name = "etl_editor"
-version = "0.1.0-beta.2"
+version = "0.1.0-beta.3"
 description = "Yosegi ETL のエディタ兼デバッガ"
 authors = ["Sano"]
 license = "MIT"
