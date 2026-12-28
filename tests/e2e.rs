@@ -4230,6 +4230,25 @@ async fn db_の表に書く() {
         assert_eq!(etl_engine::db_in::take_sent(), [sql], "{options}");
         assert_eq!(read_rows("絞った").await.1, want, "{options}");
     }
+    // 値の多い in: 1 つの in で 1000 個、全部で 2000 個までを DB に送る。残りはエンジンの中で絞る（結果は同じ）
+    let ints = |n: i64| (2..2 + n).map(|i| i.to_string()).collect::<Vec<_>>().join(", ");
+    let texts = |n: i64| (0..n).map(|i| format!("'x{i}'")).chain(["'い'".to_string()]).collect::<Vec<_>>().join(", ");
+    for (options, params, noted, want) in [
+        // 整数の範囲（最小〜最大）は、いつも送る
+        (format!("where=(番号 in ({}))", ints(1000)), 1002, 0, "2 3 4 5"),
+        (format!("where=(番号 in ({}))", ints(1001)), 2, 1, "2 3 4 5"),
+        (format!("where=(番号 in ({}) and 名前 in ({}))", ints(1000), texts(999)), 1002, 1, "2"),
+        (format!("where=(番号 in ({}) and 名前 in ({}))", ints(900), texts(899)), 1802, 0, "2"),
+    ] {
+        etl_engine::db_in::take_sent();
+        let stats = run_src(&format!("STREAM 庫.days keep=(番号) {options};
+   OUTPUT 置.絞った;
+RUN;")).await.unwrap();
+        let sent = etl_engine::db_in::take_sent();
+        assert_eq!(sent[0].matches('?').count(), params, "{}", sent[0]);
+        assert_eq!(format!("{stats:?}").matches("値が多いので DB に送らず").count(), noted, "{stats:?}");
+        assert_eq!(read_rows("絞った").await.1, want);
+    }
     // 行にあって表に無い列は、書けない（黙って捨てない。keep= で選ぶ）。表にあって行に無い列は、送らないだけ
     let err = run_src(&step(1, "余り = 1;\n   OUTPUT 庫.days;")).await.unwrap_err();
     assert!(err.contains("庫.days: 列「余り」が、表 days にありません"), "{err}");

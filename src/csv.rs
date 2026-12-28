@@ -57,7 +57,7 @@ pub enum CsvNoteKind {
 
 /// 1回の実行の、読めなかった値の記録
 #[derive(Debug, Default)]
-pub struct CsvNotes(Mutex<Vec<CsvNote>>, Mutex<Vec<String>>, Mutex<Vec<ReadFile>>);
+pub struct CsvNotes(Mutex<Vec<CsvNote>>, Mutex<Vec<String>>, Mutex<Vec<ReadFile>>, Mutex<Vec<(String, String)>>);
 
 /// 読んだ CSV のファイルと、読み始めたときの大きさ・更新日時（読んでいる間の書き換えを見つける。spec §3B.3）
 #[derive(Debug)]
@@ -100,6 +100,19 @@ impl CsvNotes {
         if !list.iter().any(|d| d == dataset) {
             list.push(dataset.to_string());
         }
+    }
+
+    /// 値が多いので DB に送らなかった条件（データセットと、条件の説明）を記録する（統計に出す）
+    pub(crate) fn add_unsent(&self, dataset: &str, what: String) {
+        let mut list = self.3.lock().unwrap();
+        let note = (dataset.to_string(), what);
+        if !list.contains(&note) {
+            list.push(note);
+        }
+    }
+
+    pub fn take_unsent(&self) -> Vec<(String, String)> {
+        std::mem::take(&mut self.3.lock().unwrap())
     }
 
     /// 読み始めるファイルを記録する（同じファイルは最初の1回だけ）

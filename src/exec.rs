@@ -214,7 +214,7 @@ fn n_rows(near: &crate::compile::Near) -> Option<usize> {
 }
 
 /// バインド変数の配列に入る値の数の上限
-pub const BIND_ARRAY_LIMIT: usize = 1000;
+pub const BIND_ARRAY_LIMIT: usize = 10_000;
 
 /// バインド変数の置き場（スクリプトの実行の間、ステップをまたいで値を持つ）。
 /// 値の元は、work の下の bind フォルダの Parquet（バインド変数 1 つが、同じ名前の Parquet 1 つ。列は value、データセット型は dataset）。
@@ -293,6 +293,7 @@ async fn read_bind_file(path: &Path, var: &BindVar, version: Option<u32>) -> Res
     let column = if var.dataset { crate::parser::BIND_DATASET_COLUMN } else { crate::parser::BIND_VALUE_COLUMN };
     let batches = df.collect().await.map_err(|e| fail(e.to_string()))?;
     let mut out: Vec<Expr> = Vec::new();
+    let mut seen: std::collections::HashSet<Value> = std::collections::HashSet::new();
     for batch in &batches {
         let Some(array) = batch.column_by_name(column) else {
             return Err(plan_err(format!("バインド変数 @{}: {shown} に、列「{column}」がありません", var.name)));
@@ -321,7 +322,12 @@ async fn read_bind_file(path: &Path, var: &BindVar, version: Option<u32>) -> Res
             if let (true, Expr::Str(name)) = (var.dataset, &value) {
                 crate::parser::check_bind_dataset(name).map_err(|m| plan_err(format!("バインド変数 @{}: {m}", var.name)))?;
             }
-            if out.contains(&value) {
+            // 同じ値は 1 つに数える（-0.0 と 0.0 は同じ値）
+            let key = match bind_value(&value) {
+                Some(Value::Float(f)) if f == 0.0 => Some(Value::Float(0.0)),
+                key => key,
+            };
+            if key.is_some_and(|key| !seen.insert(key)) {
                 continue;
             }
             if out.len() >= BIND_ARRAY_LIMIT {
@@ -1326,7 +1332,7 @@ fn source_specs(program: &Program) -> Vec<(&Lookup, bool)> {
 
 /// where= をどう処理したかの統計（spec §7: 学習・チューニング支援）
 fn where_stat(line: usize, label: &str, pushed: Option<&DfExpr>, residual: bool) -> Stat {
-    let pushed = pushed.map_or("なし".to_string(), |e| e.to_string());
+    let pushed = pushed.map_or("なし".to_string(), crate::pushdown::shown);
     let residual = if residual { "あり" } else { "なし" };
     Stat::new(line, label, format!("{label} の where=: DataFusion に渡した条件: {pushed} ／ エンジン内で評価する条件: {residual}"))
 }
@@ -4332,6 +4338,9 @@ async fn run_step_bound(program: &Program, opts: &RunOptions, work: &WorkDir, bi
 /// check_changes: 読んでいる間に書き換わった CSV も知らせる（LIVE; は自分で見張っているので知らせない）
 pub(crate) fn note_csv(libs: &Libraries, program: &Program, pandora: &mut Pandora, stats: &mut Vec<Stat>, check_changes: bool) {
     let changed = libs.csv_notes.take_changed();
+    for (dataset, what) in libs.csv_notes.take_unsent() {
+        stats.push(Stat::whole(format!("{dataset}: {what}は、値が多いので DB に送らず、読んだ後にエンジンの中で絞りました（DB に送るのは、1 つの in で 1,000 個、全部で 2,000 個までです）")));
+    }
     for dataset in libs.csv_notes.take_sjis() {
         stats.push(Stat::whole(format!("CSV {dataset}: UTF-8 として読めないので、Shift_JIS として読みました")));
     }

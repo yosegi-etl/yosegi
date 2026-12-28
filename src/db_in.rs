@@ -118,7 +118,7 @@ pub async fn read(ctx: &SessionContext, def_path: &Path, dataset: &str, notes: &
     .map_err(|e| err(format!("{def_file}: DB を調べる作業が止まりました: {e}")))??;
     let parsers: Vec<ParseUdf> = def.columns.iter().map(|c| ParseUdf::new(dataset, &c.name, c.ty, c.format.clone(), notes.clone())).collect();
     let schema: SchemaRef = Arc::new(Schema::new(def.columns.iter().zip(&parsers).map(|(c, p)| Field::new(&c.name, p.out_type(), true)).collect::<Vec<_>>()));
-    let table = DbTable { schema, def, def_file, kinds, parsers: Arc::new(parsers) };
+    let table = DbTable { notes: notes.clone(), schema, def, def_file, kinds, parsers: Arc::new(parsers) };
     ctx.read_table(Arc::new(table))
 }
 
@@ -162,8 +162,27 @@ impl Param {
     }
 }
 
+/// 1 つの IN で DB に送る値の数の上限（Oracle は 1000 個まで）
+const MAX_IN: usize = 1000;
+/// 1 つの SELECT で DB に送る値の数の上限（SQL Server は 2100 個まで）
+const MAX_PARAMS: usize = 2000;
+
+/// 条件の中の、いちばん値の多い IN の、値の数
+fn longest_in(e: &Expr) -> usize {
+    use datafusion::common::tree_node::{TreeNode, TreeNodeRecursion};
+    let mut longest = 0;
+    let _ = e.apply(|e| {
+        if let Expr::InList(l) = e {
+            longest = longest.max(l.list.len());
+        }
+        Ok(TreeNodeRecursion::Continue)
+    });
+    longest
+}
+
 #[derive(Debug)]
 struct DbTable {
+    notes: Arc<CsvNotes>,
     /// 定義の型に直した後の列
     schema: SchemaRef,
     def: DbTableDef,
@@ -271,13 +290,33 @@ impl TableProvider for DbTable {
             // 行の数だけが要るとき: どれか1列を読む
             columns.push(0);
         }
-        let mut params = Vec::new();
-        let conditions: Vec<String> = filters.iter().filter_map(|f| {
+        let mut sent: Vec<(usize, String, Vec<Param>)> = Vec::new();
+        for (at, f) in filters.iter().enumerate() {
             let mut own = Vec::new();
-            let text = self.translate(f, &mut own)?;
+            let Some(text) = self.translate(f, &mut own) else { continue };
+            sent.push((at, text, own));
+        }
+        // 値の少ない条件から順に、DB の上限に収まる分だけを送る。送らない条件は、エンジンが見る（Inexact なので、いつも見ている）
+        sent.sort_by_key(|(_, _, own)| own.len());
+        let mut total = 0;
+        sent.retain(|(at, _, own)| {
+            let fits = longest_in(&filters[*at]) <= MAX_IN && total + own.len() <= MAX_PARAMS;
+            if fits {
+                total += own.len();
+            } else {
+                let mut columns: Vec<String> = filters[*at].column_refs().iter().map(|c| c.name.clone()).collect();
+                columns.sort();
+                self.notes.add_unsent(&self.def_file, format!("{} の条件（値 {} 個）", columns.join("・"), own.len()));
+            }
+            fits
+        });
+        sent.sort_by_key(|(at, _, _)| *at);
+        let mut params = Vec::new();
+        let mut conditions: Vec<String> = Vec::new();
+        for (_, text, own) in sent {
+            conditions.push(text);
             params.extend(own);
-            Some(text)
-        }).collect();
+        }
         let sql = select(&self.def, &columns, (!conditions.is_empty()).then(|| conditions.join(" AND ")).as_deref());
         let schema: SchemaRef = Arc::new(self.schema.project(&columns)?);
         let wanted = projection.is_some_and(|p| p.is_empty());

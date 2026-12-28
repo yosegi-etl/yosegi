@@ -41,7 +41,13 @@ pub fn split_where(w: &Expr, schema: &Schema) -> SplitWhere {
     let mut split = SplitWhere::default();
     for c in conjuncts {
         match t.cond(c, false) {
-            Some(e) => split.pushed = Some(and_opt(split.pushed.take(), e)),
+            Some(e) => {
+                let range = in_range(&e);
+                split.pushed = Some(and_opt(split.pushed.take(), e));
+                if let Some(range) = range {
+                    split.pushed = Some(and_opt(split.pushed.take(), range));
+                }
+            }
             None => {
                 split.residual = Some(match split.residual.take() {
                     None => c.clone(),
@@ -51,6 +57,47 @@ pub fn split_where(w: &Expr, schema: &Schema) -> SplitWhere {
         }
     }
     split
+}
+
+/// DataFusion が、in の値と Row Group の統計を比べて読み飛ばせる値の数（datafusion-pruning の MAX_LIST_VALUE_SIZE_REWRITE）
+const PRUNE_IN: usize = 20;
+
+/// 値の多い `列 in (値, …)` に足す、最小〜最大の範囲の条件。値が PRUNE_IN 個より多いと、DataFusion は
+/// Row Group を読み飛ばさないので、範囲で読み飛ばせるようにする（in に合う行は、必ず範囲に入るので、結果は変わらない）
+fn in_range(e: &DfExpr) -> Option<DfExpr> {
+    let DfExpr::InList(l) = e else { return None };
+    if l.negated || l.list.len() <= PRUNE_IN || !matches!(*l.expr, DfExpr::Column(_)) {
+        return None;
+    }
+    let value = |e: &DfExpr| if let DfExpr::Literal(v, _) = e { Some(v.clone()) } else { None };
+    let mut min = value(&l.list[0])?;
+    let mut max = min.clone();
+    for e in &l.list[1..] {
+        let v = value(e)?;
+        if v.partial_cmp(&min)?.is_lt() {
+            min = v;
+        } else if v.partial_cmp(&max)?.is_gt() {
+            max = v;
+        }
+    }
+    Some(l.expr.as_ref().clone().gt_eq(lit(min)).and(l.expr.as_ref().clone().lt_eq(lit(max))))
+}
+
+/// 渡した条件の、統計での見せ方。値の多い in は、初めの 3 個と、値の数だけにする
+pub fn shown(e: &DfExpr) -> String {
+    use datafusion::common::tree_node::{Transformed, TreeNode};
+    let short = e.clone().transform(|e| {
+        Ok(match e {
+            DfExpr::InList(mut l) if l.list.len() > PRUNE_IN => {
+                let n = l.list.len();
+                l.list.truncate(3);
+                l.list.push(ident(format!("…（全部で {n} 個）")));
+                Transformed::yes(DfExpr::InList(l))
+            }
+            e => Transformed::no(e),
+        })
+    });
+    short.map_or_else(|_| e.to_string(), |t| t.data.to_string())
 }
 
 fn flatten_and<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) {
@@ -367,6 +414,19 @@ mod tests {
         assert_eq!(pushed("i is null"), "i IS NULL");
         assert_eq!(pushed("s is not null and i > 1"), "s IS NOT NULL AND i > Int64(1)");
         assert_eq!(pushed("not (i is null or f is not null)"), "i IS NOT NULL AND f IS NULL");
+    }
+
+    #[test]
+    fn 値の多い_in_には範囲を足す() {
+        let list = |n: i64| (0..n).map(|i| ((i * 5) % n - 3).to_string()).collect::<Vec<_>>().join(", ");
+        assert!(!pushed(&format!("i in ({})", list(20))).contains(">="));
+        let long = pushed(&format!("i in ({})", list(21)));
+        assert!(long.ends_with("AND i >= Int64(-3) AND i <= Int64(17)"), "{long}");
+        // not in・or の中には足さない
+        assert!(!pushed(&format!("i not in ({})", list(21))).contains(">="));
+        assert!(!pushed(&format!("i in ({}) or s = 'x'", list(21))).contains(">="));
+        let e = split(&format!("i in ({})", list(21))).pushed.unwrap();
+        assert_eq!(shown(&e), "i IN ([Int64(-3), Int64(2), Int64(7), …（全部で 21 個）]) AND i >= Int64(-3) AND i <= Int64(17)");
     }
 
     #[test]

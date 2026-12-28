@@ -37,7 +37,51 @@ pub enum CExpr {
     /// x is null（true なら x is not null）
     IsNull(Box<CExpr>, bool),
     /// x in (値, …)（true なら x not in (値, …)）。値は NULL でない定数
-    In(Box<CExpr>, Vec<Value>, bool),
+    In(Box<CExpr>, InValues, bool),
+}
+
+/// in ( ) の値の並び。多いときは小さい順に並べておき、二分探索で引く（1 行ごとに全部と比べない）
+#[derive(Debug, Clone, PartialEq)]
+pub struct InValues {
+    values: Vec<Value>,
+    sorted: bool,
+}
+
+impl InValues {
+    /// これより多ければ、並べておく
+    const LINEAR: usize = 8;
+
+    fn new(mut values: Vec<Value>) -> Self {
+        // 整数と実数が混ざっているときは、並べない（大きな整数を実数にそろえると、順番が 1 つに決まらないため）
+        let same = values.windows(2).all(|w| std::mem::discriminant(&w[0]) == std::mem::discriminant(&w[1]));
+        let sorted = values.len() > Self::LINEAR && same && values.iter().all(|v| compare_non_null(v, v).is_some());
+        if sorted {
+            values.sort_by(|a, b| compare_non_null(a, b).unwrap_or(Ordering::Equal));
+        }
+        Self { values, sorted }
+    }
+
+    fn contains(&self, x: &Value) -> Result<bool> {
+        let compare = |v: &Value| compare_non_null(x, v).ok_or_else(|| DataFusionError::Execution(format!("値を比較できません: {x:?} と {v:?}")));
+        if !self.sorted {
+            for v in &self.values {
+                if compare(v)? == Ordering::Equal {
+                    return Ok(true);
+                }
+            }
+            return Ok(false);
+        }
+        let (mut from, mut to) = (0, self.values.len());
+        while from < to {
+            let mid = (from + to) / 2;
+            match compare(&self.values[mid])? {
+                Ordering::Equal => return Ok(true),
+                Ordering::Less => to = mid,
+                Ordering::Greater => from = mid + 1,
+            }
+        }
+        Ok(false)
+    }
 }
 
 impl CExpr {
@@ -924,7 +968,7 @@ pub fn compile_expr(
                 }
                 consts.push(vc.eval(&[])?);
             }
-            (CExpr::In(Box::new(c), consts, *not), Kind::Bool)
+            (CExpr::In(Box::new(c), InValues::new(consts), *not), Kind::Bool)
         }
         Expr::Call(name, args) if matches!(name.as_str(), "intnx" | "intck" | "today") => {
             compile_date_func(name, args, lookup)?
@@ -1399,20 +1443,13 @@ fn eval_compare(op: BinOp, l: &CExpr, r: &CExpr, pdv: &[Value]) -> Result<Value>
 
 /// x in (値, …)。x が NULL なら不明（NULL）。値は NULL でない定数なので、それ以外は真か偽
 #[inline(never)]
-fn eval_in(inner: &CExpr, values: &[Value], not: bool, pdv: &[Value]) -> Result<Value> {
+fn eval_in(inner: &CExpr, values: &InValues, not: bool, pdv: &[Value]) -> Result<Value> {
     let mut tmp = Value::Null;
     let x = operand(inner, pdv, &mut tmp)?;
     if x.is_null() {
         return Ok(Value::Null);
     }
-    for v in values {
-        let ord = compare_non_null(x, v)
-            .ok_or_else(|| DataFusionError::Execution(format!("値を比較できません: {x:?} と {v:?}")))?;
-        if ord == Ordering::Equal {
-            return Ok(Value::Bool(!not));
-        }
-    }
-    Ok(Value::Bool(not))
+    Ok(Value::Bool(values.contains(x)? != not))
 }
 
 /// 四則演算と、日付・日時の計算

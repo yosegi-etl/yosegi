@@ -228,10 +228,15 @@ async fn 書き方の誤り() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn 配列の上限() {
-    let err = run("BIND int a = (0); APPEND bind.a; FOREACH sys.for keep=i rows=1000; value = i; INSERT; END; RUN;\nSTREAM sys.for keep=i rows=1; x = @a; OUTPUT t.o; RUN;").await.unwrap_err();
-    assert!(err.contains("1000 個を超えました"), "{err}");
-    let (table, _, _) = run("BIND int a = (0); APPEND bind.a; FOREACH sys.for keep=i rows=999; value = i; INSERT; END; RUN;\nSTREAM bind.a; 個 = 1; name = 'a'; GROUPBY t.o key=name sum=個; RUN;").await.unwrap();
-    assert_eq!(rows(&table), ["|a|1000|"], "{table}");
+    let err = run("BIND int a = (0); APPEND bind.a; FOREACH sys.for keep=i rows=10000; value = i; INSERT; END; RUN;\nSTREAM sys.for keep=i rows=1; x = @a; OUTPUT t.o; RUN;").await.unwrap_err();
+    assert!(err.contains("10000 個を超えました"), "{err}");
+    let (table, _, _) = run("BIND int a = (0); APPEND bind.a; FOREACH sys.for keep=i rows=9999; value = i; INSERT; END; RUN;\nSTREAM bind.a; 個 = 1; name = 'a'; GROUPBY t.o key=name sum=個; RUN;").await.unwrap();
+    assert_eq!(rows(&table), ["|a|10000|"], "{table}");
+    // 上限いっぱいの値で絞る（where= で渡す形・エンジンの中で見る形・not in・重なりのある値）
+    for (w, want) in [("i in (@a)", 9999), ("i + 0 in (@a)", 9999), ("i not in (@a)", 2001), ("i + 0 not in (@a)", 2001)] {
+        let (table, _, _) = run(&format!("BIND int a = (0); APPEND bind.a; FOREACH sys.for keep=i rows=9999; value = i; INSERT; value = 1; INSERT; END; RUN;\nSTREAM sys.for keep=i rows=20000 where=(i <= 12000 and {w}); 個 = 1; name = 'a'; GROUPBY t.o key=name sum=個; RUN;")).await.unwrap();
+        assert_eq!(rows(&table), [format!("|a|{want}|")], "{w}: {table}");
+    }
 }
 
 /// データセット型で使う元のデータ: t.n（i = 1..6）と t.a（i = 1..3）・t.b（i = 4..5）
@@ -700,7 +705,7 @@ async fn bind_に値を足す() {
     assert_eq!(rows(&table), ["1", "2", "11"]);
     // 誤り
     for (body, want) in [
-        ("APPEND bind.上限; FOREACH sys.for keep=i rows=1001; value = i; INSERT; END; RUN;\nSTREAM sys.for keep=i rows=1; x = @上限; OUTPUT t.r; RUN;", "1000 個を超えました"),
+        ("APPEND bind.上限; FOREACH sys.for keep=i rows=10001; value = i; INSERT; END; RUN;\nSTREAM sys.for keep=i rows=1; x = @上限; OUTPUT t.r; RUN;", "10000 個を超えました"),
     ] {
         let err = run(&format!("{head}{body}")).await.expect_err(body);
         assert!(err.contains(want), "{body}\n→ {err}");
