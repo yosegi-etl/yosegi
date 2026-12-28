@@ -226,17 +226,56 @@ async fn 書き方の誤り() {
     }
 }
 
+/// 値が多くても（1,000 個を超えて、ハッシュテーブルで引くときも）、どの型でも、where= でも IF でも、答えは同じ
 #[tokio::test(flavor = "multi_thread")]
-async fn 配列の上限() {
-    let err = run("BIND int a = (0); APPEND bind.a; FOREACH sys.for keep=i rows=10000; value = i; INSERT; END; RUN;\nSTREAM sys.for keep=i rows=1; x = @a; OUTPUT t.o; RUN;").await.unwrap_err();
-    assert!(err.contains("10000 個を超えました"), "{err}");
-    let (table, _, _) = run("BIND int a = (0); APPEND bind.a; FOREACH sys.for keep=i rows=9999; value = i; INSERT; END; RUN;\nSTREAM bind.a; 個 = 1; name = 'a'; GROUPBY t.o key=name sum=個; RUN;").await.unwrap();
-    assert_eq!(rows(&table), ["|a|10000|"], "{table}");
-    // 上限いっぱいの値で絞る（where= で渡す形・エンジンの中で見る形・not in・重なりのある値）
-    for (w, want) in [("i in (@a)", 9999), ("i + 0 in (@a)", 9999), ("i not in (@a)", 2001), ("i + 0 not in (@a)", 2001)] {
-        let (table, _, _) = run(&format!("BIND int a = (0); APPEND bind.a; FOREACH sys.for keep=i rows=9999; value = i; INSERT; value = 1; INSERT; END; RUN;\nSTREAM sys.for keep=i rows=20000 where=(i <= 12000 and {w}); 個 = 1; name = 'a'; GROUPBY t.o key=name sum=個; RUN;")).await.unwrap();
-        assert_eq!(rows(&table), [format!("|a|{want}|")], "{w}: {table}");
+async fn 値の多い_in() {
+    let types = [
+        ("int", "i * 3", "x"),
+        ("float", "i * 3 * 1.0", "f"),
+        ("float", "i * 3 * 1.0", "x"),
+        ("int", "i * 3", "f"),
+        ("str", "'K' || str(i * 3)", "s"),
+        ("date", "'2000-01-01'd + i * 3", "d"),
+        ("datetime", "dhms('2000-01-01'd + i * 3, 0, 0, 0)", "t"),
+    ];
+    // x = 1..6000（5 の倍数の行は NULL）。値は 3, 6, … で、n 個。重なりと NULL も足す
+    let data = "STREAM sys.for keep=(i -> x) rows=6000;
+   f = x * 1.0; s = 'K' || str(x); d = '2000-01-01'd + x; t = dhms(d, 0, 0, 0); 群 = 'a';
+   IF mod(x, 5) = 0 THEN x = null;
+   IF x is null THEN f = null;
+   IF x is null THEN s = null;
+   IF x is null THEN d = null;
+   IF x is null THEN t = null;
+   OUTPUT t.元;
+RUN;
+";
+    for n in [1000i64, 1001, 1900] {
+        // 5 の倍数でない行 4800 のうち、3 の倍数で 3n 以下のもの
+        let hit = (1..=n).filter(|i| i % 5 != 0).count();
+        for (ty, value, column) in types {
+            let bind = format!("BIND {ty} a;\n{data}APPEND bind.a; FOREACH sys.for keep=i rows={n}; value = {value}; INSERT; INSERT; END; RUN;\n");
+            for (step, want) in [
+                (format!("STREAM t.元 where=({column} in (@a));"), hit),
+                (format!("STREAM t.元 where=({column} not in (@a));"), 4800 - hit),
+                (format!("STREAM t.元 where=({column} in (@a) or 群 = 'b');"), hit),
+                (format!("STREAM t.元; 当 = 0; IF {column} in (@a) THEN 当 = 1; IF 当 = 0 THEN 群 = null;"), hit),
+            ] {
+                let (table, _, _) = run(&format!("{bind}{step} 個 = 1; IF 群 = 'a' THEN GROUPBY t.o key=群 sum=個; RUN;")).await.unwrap_or_else(|e| panic!("{n} {ty} {step}: {e}"));
+                assert_eq!(rows(&table), [format!("|a|{want}|")], "{n} {ty} {step}");
+            }
+        }
     }
+    // 定数と並べて書く・2 つのバインド変数・型が合わないときは、いつものエラー
+    let two = format!("BIND int a; BIND int b = (1 2);\n{data}APPEND bind.a; FOREACH sys.for keep=i rows=1500; value = i + 100; INSERT; END; RUN;\n");
+    let (table, stats, _) = run(&format!("{two}STREAM t.元 where=(x in (@a, @b, 3)); 個 = 1; GROUPBY t.o key=群 sum=個; RUN;")).await.unwrap();
+    assert_eq!(rows(&table), ["|a|1203|"], "{table}");
+    let stats = format!("{stats:?}");
+    assert!(stats.contains("x >= Int64(1) AND x <= Int64(1600)") && stats.contains("@a の 1500 個の値は、ハッシュテーブルで引きます"), "{stats}");
+    let err = run(&format!("{two}STREAM t.元 where=(s in (@a)); OUTPUT t.o; RUN;")).await.unwrap_err();
+    assert!(err.contains("文字列と整数は比べられません") && err.contains("@a"), "{err}");
+    // 上限は無い
+    let (table, _, _) = run("BIND int a;\nAPPEND bind.a; FOREACH sys.for keep=i rows=30000; value = i; INSERT; END; RUN;\nSTREAM sys.for keep=i rows=40000; 群 = 'a'; 個 = 1; IF i in (@a) THEN GROUPBY t.o key=群 sum=個; RUN;").await.unwrap();
+    assert_eq!(rows(&table), ["|a|30000|"], "{table}");
 }
 
 /// データセット型で使う元のデータ: t.n（i = 1..6）と t.a（i = 1..3）・t.b（i = 4..5）
@@ -703,13 +742,6 @@ async fn bind_に値を足す() {
     .await
     .unwrap();
     assert_eq!(rows(&table), ["1", "2", "11"]);
-    // 誤り
-    for (body, want) in [
-        ("APPEND bind.上限; FOREACH sys.for keep=i rows=10001; value = i; INSERT; END; RUN;\nSTREAM sys.for keep=i rows=1; x = @上限; OUTPUT t.r; RUN;", "10000 個を超えました"),
-    ] {
-        let err = run(&format!("{head}{body}")).await.expect_err(body);
-        assert!(err.contains(want), "{body}\n→ {err}");
-    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

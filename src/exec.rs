@@ -40,6 +40,7 @@ use crate::recall::{find_conflicts, ConflictKeys, RecallTable};
 use crate::group::{AggTable, SpillConfig};
 use crate::output::OutputWriter;
 use crate::report::{Amount, Level, Stat, MEMORY};
+use crate::bind_set::{expr_value, BindSet};
 use crate::pushdown::split_where;
 use crate::dataset_list;
 use crate::parser::{walk_stmts, AggFunc, DatasetItem, Stream, Lookup, Output, Program, Script, Stmt, replace_today};
@@ -76,8 +77,6 @@ pub struct RunOptions {
     pub threads: usize,
     /// today() の値（1970-01-01 からの日数。起動引数 --today）。None なら実行を始めたときのこの PC の日付
     pub today: Option<i32>,
-    /// バインド変数の、このステップを始めるときの値（run_step_bound が入れる）
-    pub bind_values: Arc<Vec<(String, Vec<crate::parser::Expr>)>>,
     /// バインド変数の版の全部（最後が、ステップを始めるときの姿。デバッガが見せる）
     pub bind_versions: Arc<Vec<crate::sys_ds::BindVersion>>,
     /// 起動時に渡した 名前=値（sys.args が1行ずつ返す。リファレンス 16章）
@@ -123,7 +122,6 @@ impl Default for RunOptions {
             table_key_limit: crate::group::MAX_TABLE_KEYS,
             threads: default_threads(),
             today: None,
-            bind_values: Arc::default(),
             bind_versions: Arc::default(),
             args: Vec::new(),
             stop: None,
@@ -213,9 +211,6 @@ fn n_rows(near: &crate::compile::Near) -> Option<usize> {
     }
 }
 
-/// バインド変数の配列に入る値の数の上限
-pub const BIND_ARRAY_LIMIT: usize = 10_000;
-
 /// バインド変数の置き場（スクリプトの実行の間、ステップをまたいで値を持つ）。
 /// 値の元は、work の下の bind フォルダの Parquet（バインド変数 1 つが、同じ名前の Parquet 1 つ。列は value、データセット型は dataset）。
 /// 宣言のときに、初期値の行で作る（版 1）。ステップを始めるときに読んで、@名前 を解決する。
@@ -225,6 +220,8 @@ pub struct BindStore {
     vars: Vec<BindVar>,
     /// 版（1 から。版 1 は宣言の初期値、その後は、バインド変数を変えたステップが終わるたびに1つ増える）
     versions: Vec<crate::sys_ds::BindVersion>,
+    /// 前の版も残すか（デバッガで動かしているときだけ。値が多いと、版ごとにメモリを使うため）
+    keep_versions: bool,
 }
 
 struct BindVar {
@@ -232,10 +229,18 @@ struct BindVar {
     ty: crate::parser::CsvType,
     /// データセット型（値は「ライブラリ名.データセット名」の文字列）
     dataset: bool,
-    /// 今の値（定数の式。bind の Parquet から読んだもの。NULL と重なりは除く）
-    values: Vec<crate::parser::Expr>,
+    /// 今の値（bind の Parquet から読んだもの。NULL と重なりは除く）
+    values: Arc<BindSet>,
+    /// 値を読んだときの、Parquet の大きさと更新日時（変わっていなければ、読み直さない）
+    read: Option<(u64, std::time::SystemTime)>,
     /// データセット型の手本（最後に入っていた、最初のデータセット名。空になっても覚えておく。空のときの LOOKUP・FOREACH が、列の形を知るのに使う）
     template: Option<String>,
+}
+
+impl BindVar {
+    fn new(d: &crate::parser::BindDecl) -> Self {
+        Self { name: d.name.clone(), ty: d.ty, dataset: d.dataset, values: Arc::new(BindSet::new(&d.name, d.ty, [])), read: None, template: None }
+    }
 }
 
 /// バインド変数の Parquet の、列の型
@@ -280,8 +285,9 @@ fn write_bind_file(path: &Path, d: &crate::parser::BindDecl) -> Result<()> {
 
 /// バインド変数の Parquet の今の姿（UPDATE・DELETE の更新分を重ねたもの）を読んで、値の並びにする。NULL と、重なった値は除く。
 /// version があれば、その版の時点の姿（版 1 は、宣言の初期値）
-async fn read_bind_file(path: &Path, var: &BindVar, version: Option<u32>) -> Result<Vec<crate::parser::Expr>> {
-    use crate::parser::{BinOp, Expr};
+async fn read_bind_file(path: &Path, var: &BindVar, version: Option<u32>) -> Result<BindSet> {
+    use crate::parser::CsvType;
+    use crate::value::SmallStr;
     use datafusion::arrow::array::{Array, BooleanArray, Date32Array, Float64Array, Int64Array, StringArray};
     let shown = format!("{}.{}", crate::parser::BIND_LIB, var.name);
     let fail = |e: String| plan_err(format!("バインド変数 @{}: 置き場（{}）を読めません: {e}", var.name, path.display()));
@@ -292,8 +298,7 @@ async fn read_bind_file(path: &Path, var: &BindVar, version: Option<u32>) -> Res
     };
     let column = if var.dataset { crate::parser::BIND_DATASET_COLUMN } else { crate::parser::BIND_VALUE_COLUMN };
     let batches = df.collect().await.map_err(|e| fail(e.to_string()))?;
-    let mut out: Vec<Expr> = Vec::new();
-    let mut seen: std::collections::HashSet<Value> = std::collections::HashSet::new();
+    let mut out: Vec<Value> = Vec::new();
     for batch in &batches {
         let Some(array) = batch.column_by_name(column) else {
             return Err(plan_err(format!("バインド変数 @{}: {shown} に、列「{column}」がありません", var.name)));
@@ -308,38 +313,20 @@ async fn read_bind_file(path: &Path, var: &BindVar, version: Option<u32>) -> Res
             }
             let any = array.as_any();
             let value = match var.ty {
-                crate::parser::CsvType::Str => Expr::Str(any.downcast_ref::<StringArray>().map(|a| a.value(row).to_string()).unwrap_or_default()),
-                crate::parser::CsvType::Int => Expr::Int(any.downcast_ref::<Int64Array>().map_or(0, |a| a.value(row))),
-                crate::parser::CsvType::Float => Expr::Float(any.downcast_ref::<Float64Array>().map_or(0.0, |a| a.value(row))),
-                // 真偽値の定数は無いので、1 = 1（真）/ 1 = 0（偽）の形にする
-                crate::parser::CsvType::Bool => {
-                    let b = any.downcast_ref::<BooleanArray>().is_some_and(|a| a.value(row));
-                    Expr::Binary(BinOp::Eq, Box::new(Expr::Int(1)), Box::new(Expr::Int(i64::from(b))))
-                }
-                crate::parser::CsvType::Date => Expr::Date(any.downcast_ref::<Date32Array>().map_or(0, |a| a.value(row))),
-                crate::parser::CsvType::DateTime => Expr::DateTime(any.downcast_ref::<Int64Array>().map_or(0, |a| a.value(row))),
+                CsvType::Str => Value::Str(any.downcast_ref::<StringArray>().map(|a| SmallStr::from(a.value(row))).unwrap_or_else(|| SmallStr::from(""))),
+                CsvType::Int => Value::Int(any.downcast_ref::<Int64Array>().map_or(0, |a| a.value(row))),
+                CsvType::Float => Value::Float(any.downcast_ref::<Float64Array>().map_or(0.0, |a| a.value(row))),
+                CsvType::Bool => Value::Bool(any.downcast_ref::<BooleanArray>().is_some_and(|a| a.value(row))),
+                CsvType::Date => Value::Date(any.downcast_ref::<Date32Array>().map_or(0, |a| a.value(row))),
+                CsvType::DateTime => Value::Timestamp(any.downcast_ref::<Int64Array>().map_or(0, |a| a.value(row))),
             };
-            if let (true, Expr::Str(name)) = (var.dataset, &value) {
-                crate::parser::check_bind_dataset(name).map_err(|m| plan_err(format!("バインド変数 @{}: {m}", var.name)))?;
-            }
-            // 同じ値は 1 つに数える（-0.0 と 0.0 は同じ値）
-            let key = match bind_value(&value) {
-                Some(Value::Float(f)) if f == 0.0 => Some(Value::Float(0.0)),
-                key => key,
-            };
-            if key.is_some_and(|key| !seen.insert(key)) {
-                continue;
-            }
-            if out.len() >= BIND_ARRAY_LIMIT {
-                return Err(plan_err(format!(
-                    "バインド変数 @{} に入っている値が {BIND_ARRAY_LIMIT} 個を超えました（入れられるのは {BIND_ARRAY_LIMIT} 個までです。多い値と突き合わせるときは、LOOKUP を使います）",
-                    var.name
-                )));
+            if let (true, Value::Str(name)) = (var.dataset, &value) {
+                crate::parser::check_bind_dataset(name.as_str()).map_err(|m| plan_err(format!("バインド変数 @{}: {m}", var.name)))?;
             }
             out.push(value);
         }
     }
-    Ok(out)
+    Ok(BindSet::new(&var.name, var.ty, out))
 }
 
 /// bind フォルダ dir に、変数 d の、初期値の行の Parquet を作る（在れば、作り直して版 1 に戻す）
@@ -370,28 +357,8 @@ async fn declared_same(path: &Path, d: &crate::parser::BindDecl, var: &BindVar) 
         .ok()
         .and_then(|f| datafusion::parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder::try_new(f).ok())
         .is_some_and(|b| b.schema().field_with_name(column).is_ok_and(|f| *f.data_type() == bind_type(d.ty)));
-    let mut init: Vec<crate::parser::Expr> = Vec::new();
-    for e in &d.init {
-        if !init.contains(e) {
-            init.push(e.clone());
-        }
-    }
+    let init = BindSet::new(&d.name, d.ty, d.init.iter().filter_map(expr_value));
     same_type && read_bind_file(path, var, Some(1)).await.is_ok_and(|first| first == init)
-}
-
-/// バインド変数の値（定数の式）を、値にする
-fn bind_value(e: &crate::parser::Expr) -> Option<Value> {
-    use crate::parser::{BinOp, Expr};
-    match e {
-        Expr::Int(i) => Some(Value::Int(*i)),
-        Expr::Float(f) => Some(Value::Float(*f)),
-        Expr::Str(s) => Some(Value::Str(crate::value::SmallStr::from(s.as_str()))),
-        Expr::Date(d) => Some(Value::Date(*d)),
-        Expr::DateTime(t) => Some(Value::Timestamp(*t)),
-        // 真偽値は、1 = 1（真）/ 1 = 0（偽）の形で持っている（read_bind_file）
-        Expr::Binary(BinOp::Eq, _, b) => Some(Value::Bool(**b == Expr::Int(1))),
-        _ => None,
-    }
 }
 
 /// 宣言したバインド変数の、版ごとの値（エディタの「バインドログ」）: (名前, 版 1 から順の、値の文字の並び)。
@@ -400,14 +367,13 @@ pub async fn bind_history(decls: &[crate::parser::BindDecl], work: &WorkDir) -> 
     let mut out = Vec::new();
     for d in decls {
         let path = bind_dir(work).join(format!("{}.parquet", d.name));
-        let var = BindVar { name: d.name.clone(), ty: d.ty, dataset: d.dataset, values: Vec::new(), template: None };
+        let var = BindVar::new(d);
         let mut versions = Vec::new();
         if path.exists() {
             let last = crate::update::list_of(&path)?.last().map_or(1, |u| u.version);
             for version in 1..=last {
                 let values = read_bind_file(&path, &var, Some(version)).await?;
-                let text = |v: Value| if let Value::Str(s) = crate::sys_ds::value_text(&v) { Some(s.as_str().to_string()) } else { None };
-                versions.push(values.iter().filter_map(bind_value).filter_map(text).collect());
+                versions.push(crate::sys_ds::bind_texts(&values.values));
             }
         }
         out.push((d.name.clone(), versions));
@@ -422,7 +388,7 @@ pub async fn sync_binds(decls: &[crate::parser::BindDecl], work: &WorkDir) -> Re
     let dir = bind_dir(work);
     let mut changed = false;
     for d in decls {
-        let var = BindVar { name: d.name.clone(), ty: d.ty, dataset: d.dataset, values: Vec::new(), template: None };
+        let var = BindVar::new(d);
         if !declared_same(&dir.join(format!("{}.parquet", d.name)), d, &var).await {
             init_bind_file(&dir, d)?;
             changed = true;
@@ -445,7 +411,7 @@ impl BindStore {
     async fn declare(&mut self, decls: &[crate::parser::BindDecl], dir: &Path, keep: bool) -> Result<()> {
         for d in decls {
             if !self.vars.iter().any(|v| crate::names::same(&v.name, &d.name)) {
-                let var = BindVar { name: d.name.clone(), ty: d.ty, dataset: d.dataset, values: Vec::new(), template: None };
+                let var = BindVar::new(d);
                 if !(keep && declared_same(&dir.join(format!("{}.parquet", d.name)), d, &var).await) {
                     init_bind_file(dir, d)?;
                 }
@@ -458,9 +424,15 @@ impl BindStore {
     /// 値を、bind フォルダの Parquet から読み直す（ステップを始めるとき・終わったとき）
     async fn load(&mut self, dir: &Path) -> Result<()> {
         for v in &mut self.vars {
-            v.values = read_bind_file(&dir.join(format!("{}.parquet", v.name)), v, None).await?;
-            if let (true, Some(crate::parser::Expr::Str(s))) = (v.dataset, v.values.first()) {
-                v.template = Some(s.clone());
+            let path = dir.join(format!("{}.parquet", v.name));
+            let now = std::fs::metadata(&path).ok().and_then(|m| Some((m.len(), m.modified().ok()?)));
+            if now.is_some() && now == v.read {
+                continue;
+            }
+            v.values = Arc::new(read_bind_file(&path, v, None).await?);
+            v.read = now;
+            if let (true, Some(crate::parser::Expr::Str(s))) = (v.dataset, v.values.exprs().next()) {
+                v.template = Some(s);
             }
         }
         Ok(())
@@ -468,13 +440,8 @@ impl BindStore {
 
     /// データセット型のバインド変数の今の値: (@名前, データセット名)
     fn aliases(&self) -> Vec<(String, Vec<String>)> {
-        let names = |v: &BindVar| v.values.iter().filter_map(|e| if let crate::parser::Expr::Str(s) = e { Some(s.clone()) } else { None }).collect();
+        let names = |v: &BindVar| v.values.exprs().filter_map(|e| if let crate::parser::Expr::Str(s) = e { Some(s) } else { None }).collect();
         self.vars.iter().filter(|v| v.dataset).map(|v| (format!("@{}", v.name), names(v))).collect()
-    }
-
-    /// 今の値: (名前, 値)
-    fn values(&self) -> Vec<(String, Vec<crate::parser::Expr>)> {
-        self.vars.iter().map(|v| (v.name.clone(), v.values.clone())).collect()
     }
 
     /// 版をそろえる（宣言を取り込んだ後に呼ぶ）: 最初なら版 1 を作る。後から宣言された変数は、前の版にも初期値で足す
@@ -500,6 +467,9 @@ impl BindStore {
         let before = self.versions.last().map(|v| v.rows.clone()).unwrap_or_default();
         let changed: Vec<String> = now.iter().filter(|row| !before.iter().any(|b| b == *row)).map(|row| row.name.clone()).collect();
         if !changed.is_empty() {
+            if !self.keep_versions {
+                self.versions.clear();
+            }
             self.versions.push(crate::sys_ds::BindVersion { line: Some(line), rows: Arc::new(now) });
         }
         changed
@@ -513,7 +483,7 @@ impl BindStore {
                 name: v.name.clone(),
                 data_type: bind_type(v.ty),
                 dataset: v.dataset,
-                values: v.values.iter().filter_map(bind_value).collect(),
+                values: v.values.values.clone(),
             })
             .collect()
     }
@@ -524,7 +494,7 @@ impl BindStore {
         use crate::parser::{Bound, CsvType};
         crate::parser::replace_binds(program, &|name| match self.vars.iter().find(|v| crate::names::same(&v.name, name)) {
             Some(v) => Bound { ty: v.ty, values: v.values.clone(), template: v.template.clone() },
-            None => Bound { ty: CsvType::Str, values: Vec::new(), template: None }, // 構文で確認済みなので、ここには来ない
+            None => Bound { ty: CsvType::Str, values: Arc::new(BindSet::new(name, CsvType::Str, [])), template: None }, // 構文で確認済みなので、ここには来ない
         })
         .map_err(plan_err)
     }
@@ -1331,9 +1301,18 @@ fn source_specs(program: &Program) -> Vec<(&Lookup, bool)> {
 }
 
 /// where= をどう処理したかの統計（spec §7: 学習・チューニング支援）
-fn where_stat(line: usize, label: &str, pushed: Option<&DfExpr>, residual: bool) -> Stat {
+fn where_stat(line: usize, label: &str, pushed: Option<&DfExpr>, residual: bool, where_: Option<&crate::parser::Expr>) -> Stat {
     let pushed = pushed.map_or("なし".to_string(), crate::pushdown::shown);
-    let residual = if residual { "あり" } else { "なし" };
+    let mut sets = Vec::new();
+    if let Some(w) = where_ {
+        crate::compile::bind_sets(w, &mut sets);
+    }
+    let sets: Vec<String> = sets.iter().map(|s| format!("@{} の {} 個の値は、ハッシュテーブルで引きます", s.name, s.len())).collect();
+    let residual = match (residual, sets.is_empty()) {
+        (false, _) => "なし".to_string(),
+        (true, true) => "あり".to_string(),
+        (true, false) => format!("あり（{}）", sets.join("。")),
+    };
     Stat::new(line, label, format!("{label} の where=: DataFusion に渡した条件: {pushed} ／ エンジン内で評価する条件: {residual}"))
 }
 
@@ -2952,6 +2931,7 @@ async fn build_tables(
                 &format!("{label} {}", spec.dataset),
                 split.pushed.as_ref(),
                 split.residual.is_some(),
+                spec.where_.as_ref(),
             ));
         }
         if let Some(stored) = crate::near::stored_spec(spec, &schema) {
@@ -3559,10 +3539,11 @@ fn set_update_columns(program: &Program, libs: &Libraries) -> Result<Program> {
 
 async fn run_step_bound(program: &Program, opts: &RunOptions, work: &WorkDir, binds: &mut BindStore) -> Result<RunResult> {
     // バインド変数（@名前）は、ステップを始めるときの値の定数に置き換える（where= の絞り込みも、定数と同じに効く）
+    binds.keep_versions = opts.debug.is_some();
     binds.declare(&program.binds, &bind_dir(work), opts.keep_binds).await?;
     binds.load(&bind_dir(work)).await?;
     binds.sync();
-    let opts = &RunOptions { bind_values: Arc::new(binds.values()), bind_versions: Arc::new(binds.versions.clone()), ..opts.clone() };
+    let opts = &RunOptions { bind_versions: Arc::new(binds.versions.clone()), ..opts.clone() };
     let mut bound = program.clone();
     let bind_notes = binds.apply(&mut bound)?;
     if let Some(p) = &opts.progress {
@@ -4005,7 +3986,7 @@ async fn run_step_bound(program: &Program, opts: &RunOptions, work: &WorkDir, bi
     if let Some(vc) = &plan.input_vcall {
         stats.push(vc.stats_line(&input_vstats));
     } else if fe.where_.is_some() {
-        stats.push(where_stat(fe.line, &format!("STREAM {ds}"), plan.pushed_where.as_ref(), plan.where_.is_some()));
+        stats.push(where_stat(fe.line, &format!("STREAM {ds}"), plan.pushed_where.as_ref(), plan.where_.is_some(), fe.where_.as_ref()));
     }
     let mut vcalls = Vec::new();
     collect_vcalls(&plan.stmts, &mut vcalls);

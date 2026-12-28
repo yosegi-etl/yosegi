@@ -103,7 +103,7 @@ pub struct BindNote {
 /// バインド変数の今の中身（replace_binds に渡す。1つの値なら values は 0〜1 個）
 pub struct Bound {
     pub ty: CsvType,
-    pub values: Vec<Expr>,
+    pub values: std::sync::Arc<crate::bind_set::BindSet>,
     /// データセット型の手本（最後に入っていた、最初のデータセット名。1 度も入っていなければ None）
     pub template: Option<String>,
 }
@@ -144,16 +144,20 @@ pub fn replace_binds_expr(e: &mut Expr, get: &dyn Fn(&str) -> Bound, many: &mut 
         Expr::Bind(name) => {
             let b = get(name);
             if b.values.len() > 1 {
-                many.push((name.clone(), b.values.len(), b.values[0].to_string()));
+                many.push((name.clone(), b.values.len(), b.values.exprs().next().map(|v| v.to_string()).unwrap_or_default()));
             }
-            *e = b.values.into_iter().next().unwrap_or(Expr::BindNull(b.ty));
+            *e = b.values.exprs().next().unwrap_or(Expr::BindNull(b.ty));
         }
         Expr::In(x, values, not) => {
             replace_binds_expr(x, get, many);
             let mut list = Vec::with_capacity(values.len());
             for v in values.drain(..) {
                 match v {
-                    Expr::Bind(name) => list.extend(get(&name).values),
+                    // 値が多ければ、並べずに、共有の表への参照を置く（エンジンの中で、ハッシュテーブルで引く）
+                    Expr::Bind(name) => match get(&name).values {
+                        set if set.len() > crate::bind_set::EXPAND_LIMIT => list.push(Expr::BindSet(set)),
+                        set => list.extend(set.exprs()),
+                    },
                     v => list.push(v),
                 }
             }
@@ -194,8 +198,8 @@ pub fn replace_binds(program: &mut Program, get: &dyn Fn(&str) -> Bound) -> std:
         }
     }
     fn first(b: &Bound) -> Option<String> {
-        match b.values.first() {
-            Some(Expr::Str(s)) => Some(s.clone()),
+        match b.values.exprs().next() {
+            Some(Expr::Str(s)) => Some(s),
             _ => None,
         }
     }
@@ -302,7 +306,7 @@ pub fn replace_binds(program: &mut Program, get: &dyn Fn(&str) -> Bound) -> std:
             match item {
                 DatasetItem::Name(n) if bind_dataset(&n).is_some() => {
                     let (lib, bind) = bind_dataset(&n).unwrap_or_default();
-                    for v in get(bind).values {
+                    for v in get(bind).values.exprs() {
                         if let Expr::Str(s) = v {
                             items.push(DatasetItem::Bound { name: qualify(lib, s), bind: bind.to_string() });
                         }
@@ -724,6 +728,8 @@ pub enum Expr {
     Var(String),
     /// バインド変数（@名前。名前は @ を除いたもの）。ステップを始めるときに、今の値の定数に置き換える（replace_binds）
     Bind(String),
+    /// in ( ) の中の、値の多いバインド変数（置き換えた後の形。値を並べずに、共有の表を引く）
+    BindSet(std::sync::Arc<crate::bind_set::BindSet>),
     /// まだ値が入っていないバインド変数（置き換えた後の形。型の付いた NULL）
     BindNull(CsvType),
     /// 関数の呼び出し（関数名は小文字にそろえる。リファレンス 24章）
@@ -829,6 +835,7 @@ impl fmt::Display for Expr {
             Expr::DateTime(t) => write!(f, "'{}'dt", date::format_datetime(*t)),
             Expr::Var(name) => write!(f, "{name}"),
             Expr::Bind(name) => write!(f, "@{name}"),
+            Expr::BindSet(set) => write!(f, "@{}", set.name),
             Expr::Null | Expr::BindNull(_) => write!(f, "null"),
             Expr::IsNull(e, not) => {
                 child(f, e, 5)?;

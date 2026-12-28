@@ -473,7 +473,7 @@ pub(super) async fn run_live(program: &Program, opts: &RunOptions, live: &Live, 
         p.rows();
     }
     if fe.where_.is_some() {
-        stats.push(where_stat(fe.line, &format!("STREAM {ds}"), plan.pushed_where.as_ref(), plan.where_.is_some()));
+        stats.push(where_stat(fe.line, &format!("STREAM {ds}"), plan.pushed_where.as_ref(), plan.where_.is_some(), fe.where_.as_ref()));
     }
 
     let threads = opts.threads.max(1);

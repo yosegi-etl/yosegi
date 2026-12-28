@@ -380,7 +380,7 @@ pub struct BindRow {
     /// データセット型か（値は ライブラリ名.データセット名 の文字列）
     pub dataset: bool,
     /// 今の値（空になっていれば 0 個）
-    pub values: Vec<Value>,
+    pub values: Arc<Vec<Value>>,
 }
 
 /// バインド変数の版1つ（全部の変数をまとめた姿。デバッガが「いつから今の値か」を見せるのに使う）。版 1 は宣言の初期値で、バインド変数を変えたステップが終わるたびに1つ増える
@@ -406,6 +406,19 @@ pub(crate) fn value_text(v: &Value) -> Value {
         }
         .as_str(),
     ))
+}
+
+/// 画面に渡す、バインド変数の値の数の上限
+const SHOWN_VALUES: usize = 1000;
+
+/// バインド変数の値を、画面に渡す文字にする。多いときは、初めの SHOWN_VALUES 個と、全部の数だけにする
+pub(crate) fn bind_texts(values: &[Value]) -> Vec<String> {
+    let text = |v: &Value| if let Value::Str(s) = value_text(v) { s.as_str().to_string() } else { "NULL".to_string() };
+    let mut out: Vec<String> = values.iter().take(SHOWN_VALUES).map(text).collect();
+    if values.len() > SHOWN_VALUES {
+        out.push(format!("…（全部で {} 個）", values.len()));
+    }
+    out
 }
 
 /// デバッガに出す、データセット型（リファレンス 9.4）の名前。中では「文字列＋データセットの印」で持つが、見せるときは 1 つの型として出す

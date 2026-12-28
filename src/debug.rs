@@ -228,7 +228,7 @@ impl Debugger {
         collect_lines(stmts, &mut lines);
         // 今の値になった版: 後ろの版からさかのぼって、値が同じ間は前の版に戻る
         let since = |name: &str, values: &[Value]| {
-            let same = |v: &crate::sys_ds::BindVersion| v.rows.iter().any(|r| r.name == name && r.values == values);
+            let same = |v: &crate::sys_ds::BindVersion| v.rows.iter().any(|r| r.name == name && r.values.as_slice() == values);
             let mut at = versions.len();
             while at > 1 && same(&versions[at - 2]) {
                 at -= 1;
@@ -245,10 +245,7 @@ impl Debugger {
                 line: since(&b.name, &b.values).1,
                 name: b.name.clone(),
                 kind: if b.dataset { crate::sys_ds::BIND_DATASET_TYPE.to_string() } else { Kind::of(&b.data_type).label() },
-                values: b.values.iter().map(|v| match crate::sys_ds::value_text(v) {
-                    Value::Str(s) => s.as_str().to_string(),
-                    _ => "NULL".to_string(),
-                }).collect(),
+                values: crate::sys_ds::bind_texts(&b.values),
             })
             .collect();
         let mut st = self.state.lock().unwrap();

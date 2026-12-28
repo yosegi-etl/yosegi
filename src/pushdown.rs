@@ -49,6 +49,10 @@ pub fn split_where(w: &Expr, schema: &Schema) -> SplitWhere {
                 }
             }
             None => {
+                // 値の多いバインド変数は、エンジンの中で引く。読み飛ばせるように、最小〜最大の範囲だけは渡す
+                if let Some(range) = t.bind_range(c) {
+                    split.pushed = Some(and_opt(split.pushed.take(), range));
+                }
                 split.residual = Some(match split.residual.take() {
                     None => c.clone(),
                     Some(r) => Expr::Binary(BinOp::And, Box::new(r), Box::new(c.clone())),
@@ -187,6 +191,27 @@ impl Translator<'_> {
                 })
             }
         }
+    }
+
+    /// `列 in (@名前)` の、値の多いバインド変数の、最小〜最大の範囲の条件。in に合う行は、必ず範囲に入る
+    fn bind_range(&self, e: &Expr) -> Option<DfExpr> {
+        let Expr::In(inner, values, false) = e else { return None };
+        if !matches!(**inner, Expr::Var(_)) || !values.iter().any(|v| matches!(v, Expr::BindSet(_))) {
+            return None;
+        }
+        let x = self.value(inner)?;
+        let mut all: Vec<crate::value::Value> = Vec::new();
+        for v in values {
+            let (min, max) = if let Expr::BindSet(set) = v { set.min_max()? } else { (v.clone(), v.clone()) };
+            if self.value(&min)?.kind != x.kind {
+                return None;
+            }
+            all.push(crate::bind_set::expr_value(&min)?);
+            all.push(crate::bind_set::expr_value(&max)?);
+        }
+        let (min, max) = crate::bind_set::BindSet::new("", crate::parser::CsvType::Str, all).min_max()?;
+        let from = self.comparison(BinOp::Ge, x.clone(), self.value(&min)?)?;
+        Some(from.and(self.comparison(BinOp::Le, x, self.value(&max)?)?))
     }
 
     /// 比較 a op b を変形する（NULL の扱いは SQL 方式でそろっている）

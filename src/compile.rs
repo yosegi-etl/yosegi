@@ -439,6 +439,28 @@ impl Vars {
     }
 }
 
+/// 式の中の、値の多いバインド変数（in ( ) の中で、ハッシュテーブルで引くもの）を集める
+pub(crate) fn bind_sets(expr: &Expr, out: &mut Vec<std::sync::Arc<crate::bind_set::BindSet>>) {
+    match expr {
+        Expr::BindSet(set) => {
+            if !out.iter().any(|s| s.name == set.name) {
+                out.push(set.clone());
+            }
+        }
+        Expr::Call(_, args) => args.iter().for_each(|a| bind_sets(a, out)),
+        Expr::Neg(e) | Expr::Not(e) | Expr::IsNull(e, _) => bind_sets(e, out),
+        Expr::In(e, values, _) => {
+            bind_sets(e, out);
+            values.iter().for_each(|v| bind_sets(v, out));
+        }
+        Expr::Binary(_, a, b) => {
+            bind_sets(a, out);
+            bind_sets(b, out);
+        }
+        _ => {}
+    }
+}
+
 /// 式の中の cosine(変数, 変数) の、2つの変数の名前を集める
 fn cosine_calls(expr: &Expr, out: &mut Vec<(String, String)>) {
     match expr {
@@ -853,7 +875,7 @@ pub fn expr_vars(expr: &Expr, out: &mut Vec<String>) {
             expr_vars(l, out);
             expr_vars(r, out);
         }
-        Expr::Int(_) | Expr::Float(_) | Expr::Str(_) | Expr::Date(_) | Expr::DateTime(_) | Expr::Null | Expr::Bind(_) | Expr::BindNull(_) => {}
+        Expr::Int(_) | Expr::Float(_) | Expr::Str(_) | Expr::Date(_) | Expr::DateTime(_) | Expr::Null | Expr::Bind(_) | Expr::BindSet(_) | Expr::BindNull(_) => {}
     }
 }
 
@@ -2340,7 +2362,7 @@ fn rename_expr_vars(
             rename_expr_vars(l, f)?;
             rename_expr_vars(r, f)?;
         }
-        Expr::Int(_) | Expr::Float(_) | Expr::Str(_) | Expr::Date(_) | Expr::DateTime(_) | Expr::Null | Expr::Bind(_) | Expr::BindNull(_) => {}
+        Expr::Int(_) | Expr::Float(_) | Expr::Str(_) | Expr::Date(_) | Expr::DateTime(_) | Expr::Null | Expr::Bind(_) | Expr::BindSet(_) | Expr::BindNull(_) => {}
     }
     Ok(())
 }

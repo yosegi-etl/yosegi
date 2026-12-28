@@ -4249,6 +4249,14 @@ RUN;")).await.unwrap();
         assert_eq!(format!("{stats:?}").matches("値が多いので DB に送らず").count(), noted, "{stats:?}");
         assert_eq!(read_rows("絞った").await.1, want);
     }
+    // 値の多いバインド変数も、範囲だけを送る（1000 個までは、値を全部送る）
+    for (n, params) in [(1000, 1002), (1500, 2)] {
+        etl_engine::db_in::take_sent();
+        run_src(&format!("BIND int 番;\nAPPEND bind.番; FOREACH sys.for keep=i rows={n}; value = i + 1; INSERT; END; RUN;\nSTREAM 庫.days keep=(番号) where=(番号 in (@番));\n   OUTPUT 置.絞った;\nRUN;")).await.unwrap();
+        let sent = etl_engine::db_in::take_sent();
+        assert_eq!(sent.last().unwrap().matches('?').count(), params, "{sent:?}");
+        assert_eq!(read_rows("絞った").await.1, "2 3 4 5");
+    }
     // 行にあって表に無い列は、書けない（黙って捨てない。keep= で選ぶ）。表にあって行に無い列は、送らないだけ
     let err = run_src(&step(1, "余り = 1;\n   OUTPUT 庫.days;")).await.unwrap_err();
     assert!(err.contains("庫.days: 列「余り」が、表 days にありません"), "{err}");

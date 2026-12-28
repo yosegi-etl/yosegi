@@ -1,6 +1,7 @@
 //! Parquet-First Step-Based ETL Language & Engine
 
 pub mod append;
+pub mod bind_set;
 pub mod catalog;
 pub mod compile;
 pub mod csv;

@@ -45,23 +45,34 @@ pub enum CExpr {
 pub struct InValues {
     values: Vec<Value>,
     sorted: bool,
+    /// 値の多いバインド変数（ハッシュテーブル）
+    tables: Vec<crate::bind_set::BindTable>,
 }
 
 impl InValues {
     /// これより多ければ、並べておく
     const LINEAR: usize = 8;
 
-    fn new(mut values: Vec<Value>) -> Self {
+    fn new(mut values: Vec<Value>, tables: Vec<crate::bind_set::BindTable>) -> Self {
         // 整数と実数が混ざっているときは、並べない（大きな整数を実数にそろえると、順番が 1 つに決まらないため）
         let same = values.windows(2).all(|w| std::mem::discriminant(&w[0]) == std::mem::discriminant(&w[1]));
         let sorted = values.len() > Self::LINEAR && same && values.iter().all(|v| compare_non_null(v, v).is_some());
         if sorted {
             values.sort_by(|a, b| compare_non_null(a, b).unwrap_or(Ordering::Equal));
         }
-        Self { values, sorted }
+        Self { values, sorted, tables }
     }
 
     fn contains(&self, x: &Value) -> Result<bool> {
+        if !self.tables.is_empty() {
+            // 非数（NaN）は、定数と比べるときと同じく、エラーにする
+            if compare_non_null(x, x).is_none() {
+                return Err(DataFusionError::Execution(format!("値を比較できません: {x:?}")));
+            }
+            if self.tables.iter().any(|t| t.contains(x)) {
+                return Ok(true);
+            }
+        }
         let compare = |v: &Value| compare_non_null(x, v).ok_or_else(|| DataFusionError::Execution(format!("値を比較できません: {x:?} と {v:?}")));
         if !self.sorted {
             for v in &self.values {
@@ -938,6 +949,8 @@ pub fn compile_expr(
         Expr::Str(s) => (CExpr::Const(Value::Str(SmallStr::from(s.as_str()))), Kind::Str),
         Expr::Date(d) => (CExpr::Const(Value::Date(*d)), Kind::Date),
         Expr::DateTime(t) => (CExpr::Const(Value::Timestamp(*t)), Kind::Timestamp),
+        // 値の多いバインド変数は、in ( ) の中にだけ置く（replace_binds_expr）ので、ここには来ない
+        Expr::BindSet(set) => return Err(plan_err(format!("バインド変数 @{} は、in ( ) の中でだけ、値の並びとして使えます", set.name))),
         Expr::Bind(name) => {
             return Err(plan_err(format!("バインド変数 @{name} は、ここでは使えません（ステップの中の式と where= で使います）")));
         }
@@ -956,9 +969,13 @@ pub fn compile_expr(
         Expr::In(inner, values, not) => {
             let (c, kind) = compile_expr(inner, lookup)?;
             let mut consts = Vec::with_capacity(values.len());
+            let mut tables = Vec::new();
             for v in values {
                 // 値は定数だけ（構文で確認済み）なので、変数は出てこない
-                let (vc, vk) = compile_expr(v, &|_| None)?;
+                let (vc, vk) = match v {
+                    Expr::BindSet(set) => (None, crate::compile::bind_kind(set.ty)),
+                    v => compile_expr(v, &|_| None).map(|(c, k)| (Some(c), k))?,
+                };
                 if !((is_numeric(&kind) && is_numeric(&vk)) || kind == vk) {
                     return Err(plan_err(format!(
                         "{}と{}は比べられません（in の値 {v}。( ) の中には、左側と同じ型の定数を書きます）",
@@ -966,9 +983,13 @@ pub fn compile_expr(
                         vk.label()
                     )));
                 }
-                consts.push(vc.eval(&[])?);
+                match (vc, v) {
+                    (Some(c), _) => consts.push(c.eval(&[])?),
+                    (None, Expr::BindSet(set)) => tables.push(set.table(kind == Kind::Float)),
+                    _ => {}
+                }
             }
-            (CExpr::In(Box::new(c), InValues::new(consts), *not), Kind::Bool)
+            (CExpr::In(Box::new(c), InValues::new(consts, tables), *not), Kind::Bool)
         }
         Expr::Call(name, args) if matches!(name.as_str(), "intnx" | "intck" | "today") => {
             compile_date_func(name, args, lookup)?
