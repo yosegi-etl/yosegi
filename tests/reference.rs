@@ -327,3 +327,32 @@ fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
+
+/// 表の列の数が、見出しの行とそろっているか。
+/// GitHub の表では、`||` のような `|` も列の区切りになる（表の中では `\|` と書く）。
+#[test]
+fn 表の列の数がそろっている() {
+    let mut bad = Vec::new();
+    for entry in std::fs::read_dir("docs/リファレンス").unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "md") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        let (mut fence, mut want) = (false, None);
+        for (i, line) in text.lines().enumerate() {
+            if line.trim_start().starts_with("```") {
+                fence = !fence;
+            }
+            if fence || !line.starts_with('|') {
+                want = None;
+                continue;
+            }
+            let n = line.replace("\\|", "").matches('|').count();
+            if *want.get_or_insert(n) != n {
+                bad.push(format!("{}:{}: {line}", path.display(), i + 1));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "表の列の数が違います（表の中の | は \\| と書く）\n{}", bad.join("\n"));
+}
