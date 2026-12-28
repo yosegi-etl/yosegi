@@ -159,7 +159,7 @@ pub fn format_datetime_nanos(nanos: i64) -> String {
 }
 
 // ---------------------------------------------------------------------------
-// 単位で進める・数える（intnx / intck。リファレンス 9章）
+// 進める・数える（add_months / add_dates / intck と、sys.dfor の区切り。リファレンス 9章）
 // ---------------------------------------------------------------------------
 
 /// 日付の単位（grain= と同じ名前。週は ISO の月曜始まり）
@@ -170,17 +170,6 @@ pub enum Unit {
     Month,
     Quarter,
     Year,
-}
-
-/// intnx の結果の位置
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Align {
-    /// 単位の初め（月初など。SAS の 'b'）
-    Begin,
-    /// 単位の終わり（月末など。SAS の 'e'）
-    End,
-    /// 同じ日（無い日はその単位の末日。SAS の 's'）
-    Same,
 }
 
 impl Unit {
@@ -232,47 +221,28 @@ impl Unit {
     }
 }
 
-impl Align {
-    /// 位置の名前（日本語と SAS の書き方）
-    pub fn from_name(name: &str) -> Option<Align> {
-        Some(match name.to_ascii_lowercase().as_str() {
-            "初" | "b" | "begin" | "beginning" => Align::Begin,
-            "末" | "e" | "end" => Align::End,
-            "同" | "s" | "same" => Align::Same,
-            _ => return None,
-        })
-    }
-}
-
-/// 月数を足す。日はその月の末日を超えないようにする（1月31日 + 1か月 = 2月28日）。扱える範囲を超えれば None
-fn add_months(days: i32, months: i64) -> Option<i32> {
+/// 月数を足す。日はその月の末日を超えないようにする（1月31日 + 1か月 = 2月28日）。扱える範囲を超えれば None。
+/// 関数 add_months（リファレンス 9章）
+pub fn add_months(days: i32, months: i64) -> Option<i32> {
     let (y, m, d) = to_ymd(days);
     let month0 = (y * 12 + m - 1).checked_add(months)?;
     let (y2, m2) = (month0.div_euclid(12), month0.rem_euclid(12) + 1);
     from_ymd(y2, m2, d.min(days_in_month(y2, m2)))
 }
 
-/// 単位を n 個進めた日付（SAS の INTNX）。扱える範囲を超えれば None
-pub fn intnx(unit: Unit, days: i32, n: i64, align: Align) -> Option<i32> {
-    match align {
-        Align::Same => match unit.months() {
-            Some(per) => add_months(days, n.checked_mul(per)?),
-            None => {
-                let step = if unit == Unit::Week { n.checked_mul(7)? } else { n };
-                i32::try_from((days as i64).checked_add(step)?).ok()
-            }
-        },
-        Align::Begin => unit.start(unit.index(days).checked_add(n)?),
-        Align::End => {
-            let next = unit.start(unit.index(days).checked_add(n)?.checked_add(1)?)?;
-            next.checked_sub(1)
-        }
-    }
+/// 日数を足す。扱える範囲を超えれば None。関数 add_dates（リファレンス 9章）
+pub fn add_dates(days: i32, n: i64) -> Option<i32> {
+    i32::try_from((days as i64).checked_add(n)?).ok()
+}
+
+/// 日付を含む区切り（週・月など）から n 個進んだ区切りの最初の日（sys.dfor の値）。扱える範囲を超えれば None
+pub fn unit_start(unit: Unit, days: i32, n: i64) -> Option<i32> {
+    unit.start(unit.index(days).checked_add(n)?)
 }
 
 /// 開始から終了までの単位の数（SAS の INTCK）。
 /// continuous が false なら区切りをまたいだ回数、true なら満でいくつか
-/// （intnx(単位, 開始, k, 同) が終了を超えない最大の k。終了が開始より前なら負の向きで同じ）
+/// （開始から単位 k 個だけ進めた同じ日が、終了を超えない最大の k。終了が開始より前なら負の向きで同じ）
 pub fn intck(unit: Unit, from: i32, to: i32, continuous: bool) -> i64 {
     if !continuous {
         return unit.index(to) - unit.index(from);
@@ -381,28 +351,36 @@ mod tests {
     }
 
     #[test]
-    fn intnx_の位置() {
-        let f = |u, s, n, a| format_ymd(intnx(u, d(s), n, a).unwrap());
-        use Align::*;
-        assert_eq!(f(Unit::Month, "2026-01-31", 1, Begin), "2026-02-01");
-        assert_eq!(f(Unit::Month, "2026-12-15", 1, Begin), "2027-01-01"); // 12月の翌月
-        assert_eq!(f(Unit::Month, "2026-01-31", 1, Same), "2026-02-28"); // 無い日は末日
-        assert_eq!(f(Unit::Month, "2026-02-10", 0, End), "2026-02-28");
-        assert_eq!(f(Unit::Month, "2024-02-10", 0, End), "2024-02-29");
-        assert_eq!(f(Unit::Month, "2026-03-31", -1, Same), "2026-02-28");
-        assert_eq!(f(Unit::Year, "2024-02-29", -1, Same), "2023-02-28");
-        assert_eq!(f(Unit::Year, "2026-07-01", 0, End), "2026-12-31");
-        assert_eq!(f(Unit::Quarter, "2026-05-20", 0, Begin), "2026-04-01");
-        assert_eq!(f(Unit::Quarter, "2026-05-20", 1, End), "2026-09-30");
-        assert_eq!(f(Unit::Quarter, "2026-05-20", 1, Same), "2026-08-20");
+    fn 月や日を足す() {
+        let m = |s, n| format_ymd(add_months(d(s), n).unwrap());
+        assert_eq!(m("2026-01-15", 1), "2026-02-15");
+        assert_eq!(m("2026-01-31", 1), "2026-02-28"); // 無い日は末日
+        assert_eq!(m("2024-01-31", 1), "2024-02-29");
+        assert_eq!(m("2026-02-28", 1), "2026-03-28"); // 末日から始めても、同じ日
+        assert_eq!(m("2026-03-31", -1), "2026-02-28");
+        assert_eq!(m("2024-02-29", -12), "2023-02-28");
+        assert_eq!(m("2026-12-15", 1), "2027-01-15");
+        assert_eq!(m("1970-01-15", -1), "1969-12-15"); // 1970 年より前
+        assert_eq!(add_months(d("2026-01-01"), i64::MAX), None);
+        assert_eq!(add_months(d("2026-01-01"), 120_000_000), None);
+        assert_eq!(add_dates(d("2026-12-31"), 1), Some(d("2027-01-01")));
+        assert_eq!(add_dates(d("2026-01-01"), -1), Some(d("2025-12-31")));
+        assert_eq!(add_dates(d("2026-01-01"), i64::MAX), None);
+    }
+
+    #[test]
+    fn 区切りの最初の日() {
+        let f = |u, s, n| format_ymd(unit_start(u, d(s), n).unwrap());
+        assert_eq!(f(Unit::Month, "2026-01-31", 1), "2026-02-01");
+        assert_eq!(f(Unit::Month, "2026-12-15", 1), "2027-01-01"); // 12月の翌月
+        assert_eq!(f(Unit::Quarter, "2026-05-20", 0), "2026-04-01");
+        assert_eq!(f(Unit::Year, "2026-07-01", -1), "2025-01-01");
         // 週は月曜始まり（2026-12-19 は土曜）
-        assert_eq!(f(Unit::Week, "2026-12-19", 0, Begin), "2026-12-14");
-        assert_eq!(f(Unit::Week, "2026-12-19", 0, End), "2026-12-20");
-        assert_eq!(f(Unit::Week, "2026-12-21", 0, Begin), "2026-12-21");
-        assert_eq!(f(Unit::Week, "2026-12-19", 1, Same), "2026-12-26");
-        assert_eq!(f(Unit::Day, "2026-12-31", 1, Begin), "2027-01-01");
-        assert_eq!(f(Unit::Month, "1969-12-15", 1, Begin), "1970-01-01"); // 1970 年より前
-        assert_eq!(intnx(Unit::Year, d("2026-01-01"), 10_000_000, Begin), None);
+        assert_eq!(f(Unit::Week, "2026-12-19", 0), "2026-12-14");
+        assert_eq!(f(Unit::Week, "2026-12-21", 0), "2026-12-21");
+        assert_eq!(f(Unit::Day, "2026-12-31", 1), "2027-01-01");
+        assert_eq!(f(Unit::Month, "1969-12-15", 1), "1970-01-01"); // 1970 年より前
+        assert_eq!(unit_start(Unit::Year, d("2026-01-01"), 10_000_000), None);
     }
 
     #[test]

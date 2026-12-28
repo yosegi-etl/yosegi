@@ -235,7 +235,7 @@ impl SysDs {
                 col("分", Kind::Timestamp.canonical_type()),
                 col("秒", Kind::Timestamp.canonical_type()),
             ],
-            // 列は、細かさ 1 つにつき 1 つ（その区切りの最初の日。intnx(単位, 基準日, 増分, '初') と同じ）。文の keep= に、どれか 1 つを書く
+            // 列は、細かさ 1 つにつき 1 つ（その区切りの最初の日）。文の keep= に、どれか 1 つを書く
             SysDs::Date => vec![
                 col("基準日", DataType::Date32),
                 col("日付", DataType::Date32),
@@ -339,7 +339,7 @@ impl Unit {
 }
 
 /// sys.dfor の行: 基準日を含む区切り（日・週・月・四半期・年）から、符号つきの増分 step だけ進んだ区切りの最初の日
-/// （intnx(単位, 基準日, 増分, '初') と同じ。週は月曜始まり）。その細かさの列だけに値が入る。型の範囲を超えるなら None
+/// （週は月曜始まり）。その細かさの列だけに値が入る。型の範囲を超えるなら None
 fn date_row(base: i32, step: i64, unit: Unit) -> Option<Vec<Value>> {
     let by = match unit {
         Unit::Week => date::Unit::Week,
@@ -348,7 +348,7 @@ fn date_row(base: i32, step: i64, unit: Unit) -> Option<Vec<Value>> {
         Unit::Year => date::Unit::Year,
         _ => date::Unit::Day,
     };
-    let d = date::intnx(by, base, step, date::Align::Begin)?;
+    let d = date::unit_start(by, base, step)?;
     let mut row = vec![Value::Date(base)];
     row.extend([Unit::Day, Unit::Week, Unit::Month, Unit::Quarter, Unit::Year].map(|u| if u == unit { Value::Date(d) } else { Value::Null }));
     Some(row)
@@ -1059,7 +1059,7 @@ mod tests {
                 })
                 .collect()
         };
-        // 値は、その区切りの最初の日（intnx(単位, 基準日, 増分, '初') と同じ。週は月曜始まり）
+        // 値は、その区切りの最初の日（週は月曜始まり）
         assert_eq!(rows(SysDs::Date, "日付", 2), [d(2026, 12, 24), d(2026, 12, 25)]);
         assert_eq!(rows(SysDs::Date, "週", 3), [d(2026, 12, 21), d(2026, 12, 28), d(2027, 1, 4)]);
         assert_eq!(rows(SysDs::Date, "月", 3), [d(2026, 12, 1), d(2027, 1, 1), d(2027, 2, 1)]);

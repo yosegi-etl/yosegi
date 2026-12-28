@@ -162,9 +162,11 @@ pub enum Func {
     Datepart,
     Dhms,
     Datetime,
-    /// intnx(単位, 日付, n, 位置)。単位と位置はコンパイル時に決める（定数）
-    Intnx(date::Unit, date::Align),
-    /// intck(単位, 開始, 終了, 数え方)。true なら満で数える
+    /// add_months(日付, n): n か月後の同じ日（無い日はその月の末日）
+    AddMonths,
+    /// add_dates(日付, n): n 日後
+    AddDates,
+    /// intck(単位, 開始, 終了, 数え方)。単位と数え方はコンパイル時に決める（定数）。true なら満で数える
     Intck(date::Unit, bool),
     /// cosine(ベクトル, ベクトル): コサイン類似度（向きの近さ。1 に近いほど似ている）
     Cosine,
@@ -223,7 +225,7 @@ pub(crate) fn dot(a: &[f32], b: &[f32]) -> f64 {
 }
 
 /// 使える関数の名前（エラーの案内用。リファレンス 9章の表の順）
-pub(crate) const FUNC_NAMES: &str = "coalesce, abs, round, int, mod, length, upcase, lowcase, strip, substr, index, tranwrd, split, capture, match, zfill, str, num, date, year, month, day, weekday, qtr, week, ymd, hour, minute, second, datepart, dhms, datetime, intnx, intck, today, cosine";
+pub(crate) const FUNC_NAMES: &str = "coalesce, abs, round, int, mod, length, upcase, lowcase, strip, substr, index, tranwrd, split, capture, match, zfill, str, num, date, year, month, day, weekday, qtr, week, ymd, hour, minute, second, datepart, dhms, datetime, add_months, add_dates, intck, today, cosine";
 
 impl Func {
     /// 関数名（小文字）から関数を探す
@@ -259,6 +261,8 @@ impl Func {
             "hour" => Func::Hour,
             "minute" => Func::Minute,
             "second" => Func::Second,
+            "add_months" => Func::AddMonths,
+            "add_dates" => Func::AddDates,
             "datepart" => Func::Datepart,
             "dhms" => Func::Dhms,
             "datetime" => Func::Datetime,
@@ -272,10 +276,10 @@ impl Func {
             Func::Coalesce => (2, None),
             Func::Round => (1, Some(2)),
             Func::Substr => (2, Some(3)),
-            Func::Mod | Func::Index | Func::Zfill | Func::Cosine | Func::Match => (2, Some(2)),
+            Func::Mod | Func::Index | Func::Zfill | Func::Cosine | Func::Match | Func::AddMonths | Func::AddDates => (2, Some(2)),
             Func::Ymd | Func::Tranwrd | Func::Split | Func::Capture => (3, Some(3)),
             Func::Dhms => (4, Some(4)),
-            Func::Intnx(..) | Func::Intck(..) => (0, None), // compile_date_func で確かめる
+            Func::Intck(..) => (0, None), // compile_date_func で確かめる
             _ => (1, Some(1)),
         }
     }
@@ -316,7 +320,8 @@ impl Func {
             Func::Datepart => "datepart(日時)",
             Func::Dhms => "dhms(日付, 時, 分, 秒)",
             Func::Datetime => "datetime(文字列)",
-            Func::Intnx(..) => "intnx(単位, 日付, n, 位置)",
+            Func::AddMonths => "add_months(日付, 月数)",
+            Func::AddDates => "add_dates(日付, 日数)",
             Func::Intck(..) => "intck(単位, 開始, 終了, 数え方)",
             Func::ToFloat => "",
         }
@@ -429,7 +434,11 @@ impl Func {
                 Ok(Kind::Date)
             }
             Func::ToFloat => Ok(Kind::Float),
-            Func::Intnx(..) => Ok(Kind::Date),
+            Func::AddMonths | Func::AddDates => {
+                need(0, kinds[0] == Kind::Date, "日付")?;
+                need(1, kinds[1] == Kind::Int, "整数")?;
+                Ok(Kind::Date)
+            }
             Func::Intck(..) => Ok(Kind::Int),
         }
     }
@@ -671,12 +680,17 @@ impl Func {
                     Value::Null
                 }
             },
-            Func::Intnx(unit, align) => {
+            Func::AddMonths | Func::AddDates => {
                 let (Value::Date(d), n) = (&args[0], int(args[1])) else { unreachable!("コンパイル時に日付であることを確認済み") };
-                match date::intnx(unit, *d, n, align) {
-                    Some(days) => Value::Date(days),
+                match if self == Func::AddMonths { date::add_months(*d, n) } else { date::add_dates(*d, n) } {
+                    Some(days) => {
+                        if self == Func::AddMonths && date::to_ymd(days).2 != date::to_ymd(*d).2 {
+                            note(Note::MonthEnd, || format!("add_months({}, {n}) = {}", date::format_ymd(*d), date::format_ymd(days)));
+                        }
+                        Value::Date(days)
+                    }
                     None => {
-                        note(Note::DateRange, || format!("intnx({}, {n})", date::format_ymd(*d)));
+                        note(Note::DateRange, || format!("{}({}, {n})", self.name(), date::format_ymd(*d)));
                         Value::Null
                     }
                 }
@@ -873,8 +887,8 @@ pub fn truthy(v: &Value) -> bool {
     }
 }
 
-/// intnx / intck / today をコンパイルする（リファレンス 9章）。
-/// 単位・位置・数え方は文字列の定数で書き、ここで決める（打ち間違いを実行前にエラーにするため）。
+/// intck / today をコンパイルする（リファレンス 9章）。
+/// 単位・数え方は文字列の定数で書き、ここで決める（打ち間違いを実行前にエラーにするため）。
 /// today() はスクリプトでは実行の前に日付の定数に置き換えてあるので、ここに来るのは仮想データセットの定義の中
 fn compile_date_func(name: &str, args: &[Expr], lookup: &dyn Fn(&str) -> Option<(usize, Kind)>) -> Result<(CExpr, Kind)> {
     if name == "today" {
@@ -884,57 +898,37 @@ fn compile_date_func(name: &str, args: &[Expr], lookup: &dyn Fn(&str) -> Option<
             "today() には引数を書きません".into()
         }));
     }
-    let (usage, n_values) = if name == "intnx" {
-        ("intnx(単位, 日付, n) / intnx(単位, 日付, n, 位置)", 2)
-    } else {
-        ("intck(単位, 開始, 終了) / intck(単位, 開始, 終了, 数え方)", 2)
-    };
-    if args.len() != n_values + 1 && args.len() != n_values + 2 {
-        return Err(plan_err(format!("関数 {name} の引数の数が違います（{}〜{} 個必要です。{usage}）", n_values + 1, n_values + 2)));
+    let usage = "intck(単位, 開始, 終了) / intck(単位, 開始, 終了, 数え方)";
+    if args.len() != 3 && args.len() != 4 {
+        return Err(plan_err(format!("関数 intck の引数の数が違います（3〜4 個必要です。{usage}）")));
     }
     let constant = |e: &Expr, what: &str| match e {
         Expr::Str(s) => Ok(s.clone()),
-        _ => Err(plan_err(format!("関数 {name} の{what}は、'月' のように文字列の定数で書きます（{usage}）"))),
+        _ => Err(plan_err(format!("関数 intck の{what}は、'月' のように文字列の定数で書きます（{usage}）"))),
     };
     let unit_name = constant(&args[0], "単位")?;
     let unit = date::Unit::from_name(&unit_name).ok_or_else(|| {
-        plan_err(format!("関数 {name} の単位「{unit_name}」はありません（日 / 週 / 月 / 四半期 / 年。day / week / month / quarter / year でもよい）"))
+        plan_err(format!("関数 intck の単位「{unit_name}」はありません（日 / 週 / 月 / 四半期 / 年。day / week / month / quarter / year でもよい）"))
     })?;
-    let option = match args.get(n_values + 1) {
-        None => None,
-        Some(e) => Some(constant(e, if name == "intnx" { "位置" } else { "数え方" })?),
-    };
+    let option = args.get(3).map(|e| constant(e, "数え方")).transpose()?;
     let mut compiled = Vec::new();
-    let wants: [(Kind, &str); 2] = if name == "intnx" { [(Kind::Date, "日付"), (Kind::Int, "整数")] } else { [(Kind::Date, "日付"), (Kind::Date, "日付")] };
-    for (i, (arg, (want, label))) in args[1..=n_values].iter().zip(wants).enumerate() {
+    for (i, arg) in args[1..3].iter().enumerate() {
         let (c, kind) = compile_expr(arg, lookup)?;
-        if kind != want {
-            return Err(plan_err(format!("関数 {name} の {} 番目の引数は{label}です（{}が渡されています。{usage}）", i + 2, kind.label())));
+        if kind != Kind::Date {
+            return Err(plan_err(format!("関数 intck の {} 番目の引数は日付です（{}が渡されています。{usage}）", i + 2, kind.label())));
         }
         compiled.push(c);
     }
-    let func = if name == "intnx" {
-        let align = match &option {
-            None => date::Align::Begin,
-            Some(o) => date::Align::from_name(o).ok_or_else(|| {
-                plan_err(format!("関数 intnx の位置「{o}」はありません（'初' / '末' / '同'。SAS の 'b' / 'e' / 's' でもよい）"))
-            })?,
-        };
-        Func::Intnx(unit, align)
-    } else {
-        let continuous = match option.as_deref().map(str::to_ascii_lowercase).as_deref() {
-            None | Some("d" | "discrete") => false,
-            Some("満" | "c" | "continuous") => true,
-            Some(o) => {
-                return Err(plan_err(format!(
-                    "関数 intck の数え方「{o}」はありません（'満' で満でいくつか。省略すると区切りをまたいだ回数。SAS の 'c' / 'd' でもよい）"
-                )))
-            }
-        };
-        Func::Intck(unit, continuous)
+    let continuous = match option.as_deref().map(str::to_ascii_lowercase).as_deref() {
+        None | Some("d" | "discrete") => false,
+        Some("満" | "c" | "continuous") => true,
+        Some(o) => {
+            return Err(plan_err(format!(
+                "関数 intck の数え方「{o}」はありません（'満' で満でいくつか。省略すると区切りをまたいだ回数。SAS の 'c' / 'd' でもよい）"
+            )))
+        }
     };
-    let kind = if name == "intnx" { Kind::Date } else { Kind::Int };
-    Ok((CExpr::Call(func, compiled), kind))
+    Ok((CExpr::Call(Func::Intck(unit, continuous), compiled), Kind::Int))
 }
 
 /// 式をコンパイルし、(コンパイル済みの式, 結果の型) を返す。
@@ -991,7 +985,7 @@ pub fn compile_expr(
             }
             (CExpr::In(Box::new(c), InValues::new(consts, tables), *not), Kind::Bool)
         }
-        Expr::Call(name, args) if matches!(name.as_str(), "intnx" | "intck" | "today") => {
+        Expr::Call(name, args) if matches!(name.as_str(), "intck" | "today") => {
             compile_date_func(name, args, lookup)?
         }
         Expr::Call(name, args) => {
@@ -1218,6 +1212,8 @@ pub enum Note {
     BadDate,
     /// 扱える範囲を超える日付
     DateRange,
+    /// add_months で、その日が無い月になったので、月末の日に丸めた（続けて足すと、元の日に戻らずにずれる）
+    MonthEnd,
     /// 関数の引数が範囲外（substr の開始が 1 より小さい、round の単位が 0 以下など）
     BadArg,
     /// 数値・日付として読めない文字列（num / int / date）
@@ -1239,6 +1235,7 @@ impl Note {
             Note::DivZero => "0 で割ったため NULL にしました",
             Note::BadDate => "存在しない日付のため NULL にしました",
             Note::DateRange => "扱える範囲を超える日付になったため NULL にしました",
+            Note::MonthEnd => "その日が無い月のため、月末の日に丸めました",
             Note::BadArg => "関数の引数が範囲外のため NULL にしました",
             Note::BadConvert => "数値・日付として読めない文字列のため NULL にしました",
             Note::IntRange => "整数に入らない値のため NULL にしました",
@@ -1645,8 +1642,9 @@ mod tests {
         assert_eq!(eval("week('2026-12-24'd)"), (Value::Int(52), Kind::Int));
         assert_eq!(eval("week('2027-01-01'd)"), (Value::Int(53), Kind::Int));
         assert_eq!(eval("week('2027-01-04'd)"), (Value::Int(1), Kind::Int));
-        // 週の年は、その週の木曜日の年
-        assert_eq!(eval("year(intnx('週', '2027-01-01'd, 0) + 3)"), (Value::Int(2026), Kind::Int));
+        assert_eq!(eval("ADD_MONTHS('2026-01-31'd, 1)"), (day(2026, 2, 28), Kind::Date));
+        assert_eq!(eval("add_months('2024-02-29'd, -12)"), (day(2023, 2, 28), Kind::Date));
+        assert_eq!(eval("ADD_DATES('2026-12-31'd, 1)"), (day(2027, 1, 1), Kind::Date));
         assert_eq!(eval("ymd(2026, 2, 28) + 1"), (day(2026, 3, 1), Kind::Date));
         // 関数名の大文字小文字は区別しない。式を引数にできる
         assert_eq!(eval("YEAR(dt + 14)"), (Value::Int(2027), Kind::Int));
@@ -1727,7 +1725,7 @@ mod tests {
     #[test]
     fn エラー_関数() {
         for (src, msg) in [
-            ("nendo(dt)", "関数「nendo」はありません（使える関数: coalesce, abs, round, int, mod, length, upcase, lowcase, strip, substr, index, tranwrd, split, capture, match, zfill, str, num, date, year, month, day, weekday, qtr, week, ymd, hour, minute, second, datepart, dhms, datetime, intnx, intck, today, cosine）"),
+            ("nendo(dt)", "関数「nendo」はありません（使える関数: coalesce, abs, round, int, mod, length, upcase, lowcase, strip, substr, index, tranwrd, split, capture, match, zfill, str, num, date, year, month, day, weekday, qtr, week, ymd, hour, minute, second, datepart, dhms, datetime, add_months, add_dates, intck, today, cosine）"),
             ("year(dt, 1)", "関数 year の引数の数が違います（1 個必要です。year(日付・日時)）"),
             ("ymd(2026, 1)", "関数 ymd の引数の数が違います（3 個必要です。ymd(年, 月, 日)）"),
             ("year()", "関数 year の引数の数が違います"),
