@@ -5,7 +5,7 @@
 //! - 例はそれぞれ作業フォルダの中で「例.ysg」として実行する（エラーの表示のファイル名は 例.ysg になる）。
 //!   作業フォルダには、例で使うデータ（`データ/` の Parquet。下の SAMPLE_DATA）を置く。
 //! - ```結果の終わり の枠は、画面の表示の終わりの部分だけ（前の例と同じ表を、くり返し載せないため）。
-//! - 「入門_」の章の例には、配っている見本のデータ（samples/data）を `data/` に、空のフォルダを `結果/` に置く。
+//! - 「00_入門_」の章の例には、配っている見本のデータ（samples/data）を `data/` に、空のフォルダを `結果/` に置く。
 //! - ```ファイル パス の枠は、その章のそれ以降の例の作業フォルダに、そのパスで置くファイル（.vds など）。
 //! - ```出力 パス の枠は、例が書き出したファイル（Parquet）の中身。.csv・.jsonl なら、書いた文字のまま（12章）。
 //! - ```統計 の枠は、[統計] の行（WORK の場所と処理時間の行は比べない。work に書いたファイルの場所は「work\名前.parquet」と書く）。
@@ -197,7 +197,7 @@ async fn リファレンスの例() {
         let dir = tempfile_dir();
         copy_dir(&sample.join("データ"), &dir.join("データ"));
         // 入門の例: 配っている見本のデータ（samples/data）と、書き出し先のフォルダ
-        if ex.file.starts_with("入門_") {
+        if ex.file.starts_with("00_入門_") {
             copy_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("samples/data"), &dir.join("data"));
             std::fs::create_dir_all(dir.join("結果")).unwrap();
         }
