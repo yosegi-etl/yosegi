@@ -1999,7 +1999,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![run_script, stop_script, debug_command, set_breakpoints, check_condition, view_result, view_dataset, preview_dataset, virtual_info, view_virtual, inspect_table, set_variable, ask_markdown, find_rewrites, ai::ask_ai, ai::stop_ai, ai::estimate_ai, keys::has_key, keys::save_key, keys::delete_key, save_reference, language_info, app_info, set_language, open_folder, open_work, clear_work, check_script, flow_script,
+        .invoke_handler(tauri::generate_handler![run_script, stop_script, debug_command, set_breakpoints, check_condition, view_result, view_dataset, preview_dataset, virtual_info, view_virtual, inspect_table, set_variable, ask_markdown, find_rewrites, ai::ask_ai, ai::stop_ai, ai::estimate_ai, keys::has_key, keys::key_states, keys::save_key, keys::delete_key, save_reference, language_info, app_info, set_language, open_folder, open_work, clear_work, check_script, flow_script,
             list_updates,
             list_prefix_counts,
             list_partitions,

@@ -5,8 +5,18 @@
 use keyring::{v1::Entry, Error};
 
 const SERVICE: &str = "etl-editor";
-/// 会社の名前（会社ごとに1つ）
+/// キーの名前（相手ごとに 1 つ）。画面の「API キーの管理」に並ぶ行と同じ名前（ui/src/keys.ts の KEYS）。
+/// 登録できるのは、ここにあるものだけ（相手を足すときは、ここと check_for に足す）
 const CLAUDE: &str = "claude";
+const COMPANIES: [&str; 1] = [CLAUDE];
+
+/// 相手ごとの、写し間違いの確かめ。知らない相手のキーは、しまわない
+fn check_for<'a>(company: &str, key: &'a str) -> Result<&'a str, String> {
+    match company {
+        CLAUDE => check(key),
+        _ => Err("この相手のキーには、まだ対応していません".into()),
+    }
+}
 
 fn entry(service: &str, company: &str) -> Result<Entry, String> {
     Entry::new(service, company).map_err(explain)
@@ -30,7 +40,8 @@ fn load_from(service: &str, company: &str) -> Result<Option<String>, String> {
 }
 
 fn save_to(service: &str, company: &str, key: &str) -> Result<(), String> {
-    entry(service, company)?.set_password(check(key)?).map_err(explain)
+    let key = check_for(company, key)?;
+    entry(service, company)?.set_password(key).map_err(explain)
 }
 
 fn delete_from(service: &str, company: &str) -> Result<(), String> {
@@ -69,14 +80,23 @@ pub fn has_key() -> Result<bool, String> {
     Ok(load()?.is_some())
 }
 
+/// 「API キーの管理」に出す、相手ごとの登録の有無（名前, 登録してあるか）。キーそのものは返さない
 #[tauri::command]
-pub fn save_key(key: String) -> Result<(), String> {
-    save_to(SERVICE, CLAUDE, &key)
+pub fn key_states() -> Result<Vec<(String, bool)>, String> {
+    COMPANIES.iter().map(|c| Ok((c.to_string(), load_from(SERVICE, c)?.is_some()))).collect()
 }
 
 #[tauri::command]
-pub fn delete_key() -> Result<(), String> {
-    delete_from(SERVICE, CLAUDE)
+pub fn save_key(company: String, key: String) -> Result<(), String> {
+    save_to(SERVICE, &company, &key)
+}
+
+#[tauri::command]
+pub fn delete_key(company: String) -> Result<(), String> {
+    if !COMPANIES.contains(&company.as_str()) {
+        return Err("この相手のキーには、まだ対応していません".into());
+    }
+    delete_from(SERVICE, &company)
 }
 
 #[cfg(test)]
@@ -100,6 +120,9 @@ mod tests {
         delete_from(s, CLAUDE).unwrap();
         assert_eq!(load_from(s, CLAUDE), Ok(None));
         delete_from(s, CLAUDE).unwrap(); // 無いものを消しても誤りにしない
+        // 知らない相手のキーは、しまわない
+        assert!(save_to(s, "unknown", "sk-ant-test-0123456789abcdef").is_err());
+        assert_eq!(load_from(s, "unknown"), Ok(None));
     }
 
     #[test]
