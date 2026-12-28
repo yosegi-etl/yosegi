@@ -42,7 +42,7 @@ const CHAPTERS: &[(&str, &str)] = &[
     ("00_早見表.md", include_str!("../docs/リファレンス/00_早見表.md")),
     ("00_入門_文の意味を比べる.md", include_str!("../docs/リファレンス/00_入門_文の意味を比べる.md")),
     ("00_入門_はじめてのスクリプト.md", include_str!("../docs/リファレンス/00_入門_はじめてのスクリプト.md")),
-    ("01_基本.md", include_str!("../docs/リファレンス/01_基本.md")),
+    ("01_データを1行ずつ読む（STREAM）.md", include_str!("../docs/リファレンス/01_データを1行ずつ読む（STREAM）.md")),
     ("02_データを紐づける（LOOKUP・FOREACH）.md", include_str!("../docs/リファレンス/02_データを紐づける（LOOKUP・FOREACH）.md")),
     ("03_複数の行が紐づくとき.md", include_str!("../docs/リファレンス/03_複数の行が紐づくとき.md")),
     ("04_NULLと型と日付.md", include_str!("../docs/リファレンス/04_NULLと型と日付.md")),
@@ -63,6 +63,7 @@ const CHAPTERS: &[(&str, &str)] = &[
     ("19_動き続ける実行（LIVE）.md", include_str!("../docs/リファレンス/19_動き続ける実行（LIVE）.md")),
     ("20_AIに相談する.md", include_str!("../docs/リファレンス/20_AIに相談する.md")),
     ("21_速さとメモリ.md", include_str!("../docs/リファレンス/21_速さとメモリ.md")),
+    ("22_そのほかの基本（仮）.md", include_str!("../docs/リファレンス/22_そのほかの基本（仮）.md")),
 ];
 
 /// リファレンスの番号。中身が少しでも変われば変わる（相談の文にも入れ、古いリファレンスを渡したら AI が気づけるようにする）

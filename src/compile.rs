@@ -224,7 +224,7 @@ pub struct GroupSpec {
     pub line: usize,
 }
 
-/// OUTPUT の書き出す変数（リファレンス 1章）
+/// OUTPUT の書き出す変数（リファレンス 22.5）
 #[derive(Debug, Clone, PartialEq)]
 pub struct OutputCols {
     pub slots: Vec<usize>,
@@ -498,7 +498,7 @@ pub fn compile(program: &Program, input: SourceSchema, lookup_sources: &[SourceS
     };
     let n_pdv = read_columns.len();
 
-    // 2. where= の型を確認し、DataFusion に渡す部分とエンジン内で評価する残りに分ける（リファレンス 1.11）
+    // 2. where= の型を確認し、DataFusion に渡す部分とエンジン内で評価する残りに分ける（リファレンス 1.3）
     let label = format!("STREAM {ds}");
     let split = match &fe.where_ {
         None => SplitWhere::default(),
@@ -528,7 +528,7 @@ pub fn compile(program: &Program, input: SourceSchema, lookup_sources: &[SourceS
     };
     let pushed_where = split.pushed;
 
-    // 5. PDV に入れる列を変数にする（keep=(列 -> 変数) なら付け替えた名前。リファレンス 1.11）
+    // 5. PDV に入れる列を変数にする（keep=(列 -> 変数) なら付け替えた名前。リファレンス 1.3）
     let mut vars = Vars { vars: Vec::new(), index: HashMap::new(), aliases: HashMap::new(), reuse_flags: HashSet::new(), made: HashMap::new(), notes: Vec::new() };
     let input_slots = read_columns[..n_pdv]
         .iter()
@@ -641,7 +641,7 @@ fn mentioned_names(body: &[Stmt], out: &mut HashSet<String>) {
     out.extend(names.iter().map(|n| fold(n)));
 }
 
-/// OUTPUT ごとに書き出す変数を決める（keep= / drop=。リファレンス 1章）。
+/// OUTPUT ごとに書き出す変数を決める（keep= / drop=。リファレンス 22.5）。
 /// 指定が無ければ in= の変数を除く全部（登場順）。keep= は書いた順に並べる
 fn output_columns(vars: &[Var], body: &[Stmt]) -> Result<Vec<OutputCols>> {
     // 行番号（UPDATE 文があるステップの入力に付く）は、UPDATE のほかには出さない
@@ -811,7 +811,7 @@ fn compile_virtual_input(program: &Program, ds: VSource, lookup_sources: &[Sourc
     })
 }
 
-/// where= をコンパイルする（リファレンス 1.11）。
+/// where= をコンパイルする（リファレンス 1.3）。
 /// 使えるのはそのデータセットの列だけで、変数の番号は columns の並び（読み込んだ1行の並び）。
 /// label はエラー表示用（「FOREACH 明細」「LOOKUP 顧客マスタ」など）。
 pub fn compile_where(w: &Expr, columns: &[String], kinds: &[Kind], label: &str) -> Result<CExpr> {

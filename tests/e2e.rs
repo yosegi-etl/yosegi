@@ -3714,7 +3714,7 @@ async fn csv_w_で書く() {
     }
 }
 
-/// 行を足すステップ（APPEND データセット; … INSERT; … RUN;）で、今ある Parquet の後ろに足す（リファレンス 1.7・7.9）。中身は、CSV のライブラリ（CSV_W）に書いて確かめる
+/// 行を足すステップ（APPEND データセット; … INSERT; … RUN;）で、今ある Parquet の後ろに足す（リファレンス 22.5・7.9）。中身は、CSV のライブラリ（CSV_W）に書いて確かめる
 #[tokio::test]
 async fn 後ろに足す() {
     let tmp = WorkDir::create(None).unwrap();

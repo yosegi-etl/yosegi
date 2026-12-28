@@ -33,7 +33,7 @@
 //!     + - * /、単項マイナス、( )、比較 = ^= < <= > >=、x is [not] null、論理 and / or / not、null（代入の右辺だけ）
 //! 優先順位（低い順）: or → and → not → 比較 → + - → * / → 単項マイナス
 //!
-//! オプション（keep= / where= / in= / key= など）はすべて文のオプションで、順不同（リファレンス 1.10）。
+//! オプション（keep= / where= / in= / key= など）はすべて文のオプションで、順不同（リファレンス 22.7）。
 //! key= は Parquet の参照データでは必須、仮想データセットでは省略できる（コンパイル時に確かめる）。
 //! key= は「key=列」のほか、「key=(変数 -> 列  列 ...)」で参照データの列と名前の違う PDV の変数を対応づけられる。
 //!
@@ -3105,7 +3105,7 @@ impl Parser {
 
     /// OUTPUT オプション... ;
     /// OUTPUT データセット [keep=変数 | drop=変数];（keep=(変数 -> 列名) で列名を付けられる）
-    /// GROUPBY データセット key=変数 [sum= min= max= mean=];（リファレンス 1章・5章）
+    /// GROUPBY データセット key=変数 [sum= min= max= mean=];（リファレンス 5章）
     /// .vds の本体では OUTPUT;（1行を返す）だけ
     fn parse_output(&mut self) -> Result<Stmt, ParseError> {
         self.check_semi()?;
@@ -3123,7 +3123,7 @@ impl Parser {
             ));
         }
 
-        // 出力先のデータセット名は必ず書く（「名前=」はオプションなので、データセット名ではない。リファレンス 1章）。
+        // 出力先のデータセット名は必ず書く（「名前=」はオプションなので、データセット名ではない。リファレンス 22.5）。
         // 書き出さないときは _NULL_ と書く
         let named = matches!(self.peek().kind, TokenKind::Word(_)) && self.peek_at(1).kind != TokenKind::Eq && !self.is_group_by();
         if !named {
