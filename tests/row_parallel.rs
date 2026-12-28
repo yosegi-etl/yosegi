@@ -66,6 +66,8 @@ async fn 行の処理を配っても_結果は変わらない() {
         ("STREAM t.in keep=(n k x);\n  LOOKUP t.r keep=(id f) key=x where=(n > 5 and f * 2 > 100);\n  OUTPUT t.{o}a;\nRUN;", &["a"], &[]),
         // 内側の FOREACH（参照データの行の順番どおりに回る）
         ("STREAM t.in keep=(n k x) where=(n = 1);\n  FOREACH t.r keep=(id s) key=(n k x) where=(id <= 2000);\n    OUTPUT t.{o}a;\n  END;\nRUN;", &["a"], &[]),
+        // 内側の FOREACH を sort= の順に回る（同じ値の行もある）
+        ("STREAM t.in keep=(n k x) where=(n = 1 and id <= 3000);\n  FOREACH t.r keep=(id s) key=(n k x) sort=(s f);\n    OUTPUT t.{o}a;\n  END;\nRUN;", &["a"], &[]),
     ];
     let run_with = |n: usize, body: &'static str, table_key_limit: usize| {
         let dir = dir.clone();

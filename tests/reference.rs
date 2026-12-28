@@ -108,6 +108,13 @@ const SAMPLE_DATA: &[(&str, &str)] = &[
             ('M02', '2025-05-01', '大阪市', 0),
             ('M02', '2026-03-01', '大阪市', 1))",
     ),
+    // 起きた順に並んでいない履歴（リファレンス 3.6）
+    (
+        "注文履歴.parquet",
+        "SELECT column1 AS \"注文ID\", column2 AS \"枝番\", column3 AS \"出来事\" FROM (VALUES
+            ('A1', 3, '取消依頼'), ('A2', 2, '取消依頼'), ('A1', 1, '受付'),
+            ('A1', 4, '住所変更'), ('A2', 1, '受付'), ('A1', 2, '出荷'))",
+    ),
     (
         "単価表.parquet",
         "SELECT column1 AS \"商品ID\", CAST(column2 AS DATE) AS \"適用開始\", CAST(column3 AS DATE) AS \"適用終了\", column4 AS \"単価\" FROM (VALUES

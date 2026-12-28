@@ -27,13 +27,13 @@ pub struct RowFileWriter {
     writer: FileWriter<BufWriter<File>>,
     batch_rows: usize,
     in_batch: usize,
-    /// 塊ごとの先頭の行の、先頭 capture 個の値（ディスクの索引のキー）
-    capture: usize,
+    /// 塊ごとの先頭の行の、先頭 capture 個の値（ディスクの索引のキー。0 個でも塊の目次は要る。None なら目次を作らない）
+    capture: Option<usize>,
     firsts: Vec<Vec<Value>>,
 }
 
 impl RowFileWriter {
-    pub fn create(path: &Path, kinds: &[Kind], batch_rows: usize, capture: usize) -> Result<Self> {
+    pub fn create(path: &Path, kinds: &[Kind], batch_rows: usize, capture: Option<usize>) -> Result<Self> {
         let schema: SchemaRef = Arc::new(Schema::new(
             kinds.iter().enumerate().map(|(i, k)| Field::new(format!("c{i}"), k.canonical_type(), true)).collect::<Vec<_>>(),
         ));
@@ -44,8 +44,8 @@ impl RowFileWriter {
     }
 
     pub fn push(&mut self, row: &[Value]) -> Result<()> {
-        if self.in_batch == 0 && self.capture > 0 {
-            self.firsts.push(row[..self.capture].to_vec());
+        if let (0, Some(n)) = (self.in_batch, self.capture) {
+            self.firsts.push(row[..n].to_vec());
         }
         for (b, v) in self.builders.iter_mut().zip(row) {
             b.append(v)?;

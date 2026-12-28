@@ -152,7 +152,7 @@ impl RecallTable {
         }
         entries.sort_by(|(a, _), (b, _)| merge_order(a, b));
         let path = disk_path(&self.spill, "recall", self.line);
-        let mut w = RowFileWriter::create(&path, &self.kinds, BLOCK_ROWS, self.n_keys)?;
+        let mut w = RowFileWriter::create(&path, &self.kinds, BLOCK_ROWS, Some(self.n_keys))?;
         let mut hashes = Vec::with_capacity(entries.len());
         let mut row = Vec::with_capacity(self.kinds.len());
         for (key, i) in entries {
@@ -183,7 +183,7 @@ impl RecallTable {
         let mut readers = paths.iter().map(|p| RowFileReader::open(p, self.kinds.clone())).collect::<Result<Vec<_>>>()?;
         let mut heads: Vec<Option<Vec<Value>>> = readers.iter_mut().map(|r| r.next_row()).collect::<Result<_>>()?;
         let path = disk_path(&self.spill, "recall", self.line);
-        let mut w = RowFileWriter::create(&path, &self.kinds, BLOCK_ROWS, n_keys)?;
+        let mut w = RowFileWriter::create(&path, &self.kinds, BLOCK_ROWS, Some(n_keys))?;
         let mut hashes: Vec<u64> = Vec::new();
         loop {
             // いちばん小さいキー。同じキーが複数の表にあれば、新しい表（番号の大きい方）を選ぶ
@@ -290,7 +290,7 @@ impl ConflictKeys {
     fn write_run(&mut self, spill: &SpillConfig) -> Result<()> {
         self.rows.sort_by(|a, b| conflict_order(a, b, self.n_user));
         let path = disk_path(spill, "conflict", self.line);
-        let mut w = RowFileWriter::create(&path, &self.kinds, 8192, 0)?;
+        let mut w = RowFileWriter::create(&path, &self.kinds, 8192, None)?;
         for row in self.rows.drain(..) {
             w.push(&row)?;
         }
@@ -395,7 +395,7 @@ pub fn find_conflicts(lists: Vec<ConflictKeys>, spill: &SpillConfig, show: impl 
             break;
         }
         let path = disk_path(spill, "conflict", line);
-        let mut w = RowFileWriter::create(&path, &kinds, 8192, 0)?;
+        let mut w = RowFileWriter::create(&path, &kinds, 8192, None)?;
         let sources = group.iter().map(|p| RowFileReader::open(p, kinds.clone()).map(|r| MergeSource::File(Box::new(r)))).collect::<Result<Vec<_>>>()?;
         merge_sources(sources, n_user, |row| w.push(&row))?;
         w.finish()?;

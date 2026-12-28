@@ -1239,7 +1239,7 @@ RUN;"
 /// データセットの並び（spec §4.1・リファレンス 9章）: 1スレッドと4スレッドで、
 /// GROUPBY の結果も OUTPUT の行（順番は保証しないので並べ替えて比べる）も同じになる。
 /// LOOKUP・内側 FOREACH のディスクの索引（spec §6 の M-4）: メモリの予算を小さくしてディスクの索引にしても、
-/// 結果・統計（読み込み行数・キーの数・同キー再出現・1キーあたり最大）・パンドラの箱（同じキーの行が複数あったキー）は同じ。
+/// 結果・統計（読み込み行数・キーの数・同キー再出現・1キーあたり最大）・パンドラの箱（同じキーの行が複数あったキー・sort= で順番の決まらないキー）は同じ。
 /// 1つのキーの行が塊（1024 行）をまたぐ場合、キーが複数列の場合、中間ファイルが 64 個より多い場合も確かめる
 #[tokio::test]
 async fn lookup_と内側_foreach_のディスクの索引() {
@@ -1269,7 +1269,7 @@ STREAM sys.for keep=i rows=600;
   LOOKUP t.m keep=(v -> lv2) key=(k -> k 名前 -> s);
   gi = mod(i, 4);
   合計 = 0;
-  FOREACH t.m keep=(v -> gv) key=(gi -> g);
+  FOREACH t.m keep=(v -> gv) key=(gi -> g) sort=(o s);
     n ++;
     合計 = 合計 + gv;
     IF n = 1 THEN 最初 = gv;
@@ -1303,10 +1303,53 @@ RUN;"
     assert_eq!(shown, shown2);
     assert_eq!(stats, stats2);
     assert_eq!(pandora, pandora2);
-    assert!(!pandora.is_empty(), "同じキーの行が複数あるはず");
+    assert!(pandora.iter().any(|l| l.contains("最初に読んだ1件を選びました")) && pandora.iter().any(|l| l.contains("その行どうしの順番は決まっていません")), "{pandora:?}");
     // g = 1, 2 は 2000 行ずつ（塊をまたぐ）。gi = 3 は無い
     assert!(stats.iter().any(|s| s.contains("1キーあたり最大 2000 件")), "{stats:?}");
     assert!(shown.contains("| 1   | 7    |"), "{shown}");
+}
+
+/// 内側 FOREACH の sort=: 小さい順（NULL は最後）に回る。列は keep= に無くてもよく、大文字小文字は区別しない。
+/// 値まで同じ行があれば、パンドラの箱で知らせる（メモリの表でも、ディスクの索引でも同じ）
+#[tokio::test]
+async fn foreach_の_sort_の順に回る() {
+    let tmp = WorkDir::create(None).unwrap();
+    let dir = tmp.path().to_str().unwrap().replace('\\', "/");
+    let ctx = SessionContext::new();
+    write(
+        &ctx,
+        "SELECT column1 AS k, column2 AS \"No\", column3 AS s, column4 AS v FROM (VALUES
+            ('A', 3, 'x', 'a3'), ('B', 2, 'x', 'b2'), ('A', NULL, 'x', 'a-null'), ('A', 1, 'y', 'a1y'),
+            ('B', 1, 'x', 'b1'), ('A', 1, 'x', 'a1x'), ('A', 3, 'x', 'a3-2'), (NULL, 1, 'x', 'n'), ('B', 1, NULL, 'b1-null'))",
+        &format!("{dir}/m.parquet"),
+    )
+    .await;
+    for budget in [usize::MAX, 1] {
+        let go = |body: &str| {
+            let src = format!("LIB_W t '{dir}';\nSTREAM sys.for keep=i rows=1;\n  k1 = 'A'; k2 = 'B'; 並び = '';\n{body}\n  OUTPUT t.o;\nRUN;");
+            async move { run(&parse(&src).unwrap(), &RunOptions { memory_budget: etl_engine::memory::Budget::fixed(budget), ..RunOptions::default() }).await }
+        };
+        for (body, want, tie) in [
+            ("FOREACH t.m keep=v key=(k1 -> k) sort=(no s); 並び = 並び || v || ' '; END;", "a1x a1y a3 a3-2 a-null", Some("1 回。最初: k = 'A', No = 3, s = 'x'")),
+            ("FOREACH t.m keep=v key=(k2 -> k) sort=(No s); 並び = 並び || v || ' '; END;", "b1 b1-null b2", Some("k = 'A'")),
+            ("FOREACH t.m keep=(v s) key=(k2 -> k) sort=(s no); 並び = 並び || v || ' '; END;", "b1 b2 b1-null", Some("k = 'A'")),
+            // key= を省くと、全部の行を並べて回る（値は全部違う）
+            ("FOREACH t.m keep=v sort=v; 並び = 並び || v || ' '; END;", "a-null a1x a1y a3 a3-2 b1 b1-null b2 n", None),
+        ] {
+            let result = go(body).await.unwrap();
+            ctx.deregister_table("o").unwrap();
+            ctx.register_parquet("o", &format!("{dir}/o.parquet"), ParquetReadOptions::default()).await.unwrap();
+            let shown = query_one(&ctx, "SELECT trim(\"並び\") AS x FROM o").await;
+            assert!(shown.contains(&format!("| {want} |")), "{budget} {body}\n{shown}");
+            let lines = result.pandora.lines().join("\n");
+            match tie {
+                Some(t) => assert!(lines.contains("sort= の値まで同じ行が複数あるため、その行どうしの順番は決まっていません") && lines.contains(t), "{budget} {body}\n{lines}"),
+                None => assert!(!lines.contains("sort="), "{lines}"),
+            }
+        }
+        let e = go("FOREACH t.m keep=v key=(k1 -> k) sort=無い; END;").await.err().unwrap().to_string();
+        assert!(e.contains("参照データに列「無い」がありません"), "{e}");
+    }
 }
 
 /// GROUPBY のスピル（spec §6 の M-2）: メモリの予算を小さくして中間ファイルに逃がしても、結果と出力の順番は同じ。

@@ -13,7 +13,7 @@ pub const KEYWORDS: &[&str] = &[
 /// 文のオプションの名前（keep= のように = を付けて書く。LIB の anonymous だけは = を付けない）
 pub const OPTIONS: &[&str] = &[
     // STREAM・LOOKUP・データセット
-    "keep", "drop", "where", "key", "in", "rows", "firstrow", "search", "filename", "rownum", "parallel",
+    "keep", "drop", "where", "key", "sort", "in", "rows", "firstrow", "search", "filename", "rownum", "parallel",
     // RECALL
     "conflict",
     // LIVE

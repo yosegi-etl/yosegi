@@ -2,7 +2,8 @@
 //!
 //! 参照データから key= / keep= / where= の列だけを読み、where= を満たす行で表を作る。
 //! - LOOKUP: キー → 1件。同じキーが再び現れたら、最初に読んだ1件を残し、そうなったキーを数える（リファレンス 2章）。
-//! - 内側 FOREACH: キー → 該当する全レコード（読み込み順。言語としては、順番を約束しない）。
+//! - 内側 FOREACH: キー → 該当する全レコード（sort= があれば、その列の小さい順。NULL は最後で、同じ値なら読み込み順。
+//!   sort= が無ければ読み込み順だが、言語としては順番を約束しない）。sort= の列は、作る途中だけ keep= の値の後ろに付けて持つ。
 //!
 //! 持ち方（spec §6 の M-3）: 1件ごとに Vec を作らず、keep= の値は1本の配列に行の順に並べ（1行 = keep= の列の数）、
 //! 索引には「キー → 行の番号（u32）」だけを持つ。キーが1列なら、キーの値をそのまま索引に入れる。
@@ -177,6 +178,17 @@ impl<T> RowStore<T> {
     /// 値を行の順に取り出す（読み終わった塊から、メモリを返していく）
     pub(crate) fn into_values(self) -> impl Iterator<Item = T> {
         self.chunks.into_iter().flatten()
+    }
+
+    /// 各行の、頭の n 個だけを残したもの（読み終わった塊から、メモリを返していく）
+    fn truncated(self, n: usize) -> Self {
+        let (stride, rows) = (self.stride, self.rows);
+        let mut out = RowStore::new(n);
+        let mut values = self.into_values();
+        for _ in 0..rows {
+            out.push(values.by_ref().take(stride).enumerate().filter(|(i, _)| *i < n).map(|(_, v)| v));
+        }
+        out
     }
 
     /// 最後の塊の余りを返す
@@ -489,7 +501,7 @@ pub async fn build(source: DataFrame, spec: &Lookup, spill: &SpillConfig, thread
     Ok(LookupTable { store: LookupStore::Memory { index, vars }, keys, disk_runs: None, disk_by_count: false, rows_read, bytes_read, memory: bytes, duplicates, ties, tie_example })
 }
 
-/// 内側 FOREACH 用の表（キー → 該当する全レコード。読み込み順）
+/// 内側 FOREACH 用の表（キー → 該当する全レコード。sort= の順。無ければ読み込み順）
 pub struct GroupTable {
     store: GroupStore,
     keys: usize,
@@ -505,6 +517,10 @@ pub struct GroupTable {
     pub memory: usize,
     /// 統計: 1つのキーに該当するレコードの最大件数
     pub max_group: usize,
+    /// sort= の値まで同じ行があり、順番が決まらなかったキーの数（spec §1 のパンドラの箱）
+    pub ties: usize,
+    /// その最初の例（キーの値、続いて sort= の値）
+    pub tie_example: Option<Vec<Value>>,
 }
 
 impl GroupTable {
@@ -517,7 +533,7 @@ impl GroupTable {
         self.keys == 0
     }
 
-    /// キーで引き、該当するレコードの keep= の値を読み込み順に返す（無ければ空。ディスクの索引なら cache に塊を覚える）
+    /// キーで引き、該当するレコードの keep= の値を sort= の順に返す（無ければ空。ディスクの索引なら cache に塊を覚える）
     pub fn get(&self, key: &[Value], cache: &mut ReadCache) -> Result<Vec<Cow<'_, [Value]>>> {
         Ok(match &self.store {
             GroupStore::Memory { index, starts, vars } => {
@@ -592,16 +608,20 @@ impl GroupTable {
 /// 内側 FOREACH の表の置き場所
 enum GroupStore {
     /// キー → グループの番号、グループの番号 → keep= の値の行の始まり（最後に全体の行数を足す。
-    /// グループ i は starts[i]..starts[i+1]）、keep= の値（グループごとに並べ、グループの中は読み込み順）
+    /// グループ i は starts[i]..starts[i+1]）、keep= の値（グループごとに並べ、グループの中は sort= の順）
     Memory { index: KeyIndex, starts: Vec<u32>, vars: RowStore },
     Disk(DiskTable),
 }
 
 /// 参照データから、内側 FOREACH の指定に従ってハッシュテーブルを作る。
-/// キーごとに、読み込み順のまま並べる。
+/// キーごとに sort= の順に並べる（比べ方は GROUPBY の key= と同じ。同じ値なら読み込み順のまま）。
 /// 見積もりが spill.budget を超えたら、ディスクの索引にする（spec §6）
 pub async fn build_group(source: DataFrame, spec: &Lookup, spill: &SpillConfig, threads: usize) -> Result<GroupTable> {
     let again = source.clone();
+    // sort= の列は keep= の列の後ろに付けて読む（並べ終わったら外す）
+    let n_var = spec.var.len();
+    let with_order = Lookup { var: spec.var.iter().chain(&spec.order).cloned().collect(), ..spec.clone() };
+    let spec = &with_order;
     let mut bytes = 0usize;
     let mut index = KeyIndex::new(spec.key.len());
     // 読み込んだ順の行: keep= の値・グループの番号
@@ -632,7 +652,7 @@ pub async fn build_group(source: DataFrame, spec: &Lookup, spill: &SpillConfig, 
         // 予算を超えた: メモリの表を捨て、初めから読み直してディスクの索引にする
         crate::progress::table_restart();
         drop((index, vars, group_of));
-        let mut table = build_disk_group(again, spec, spill, threads).await?;
+        let mut table = build_disk_group(again, spec, n_var, spill, threads).await?;
         table.disk_by_count = by_count;
         table.bytes_read += bytes_read;
         table.memory = bytes;
@@ -658,10 +678,50 @@ pub async fn build_group(source: DataFrame, spec: &Lookup, spill: &SpillConfig, 
     }
     drop(fill);
     drop(group_of);
+    let mut ties = Ties::default();
+    let mut example_group = 0u32;
+    if !spec.order.is_empty() {
+        for g in 0..n_groups {
+            let rows = &mut perm[starts[g] as usize..starts[g + 1] as usize];
+            let order = |r: u32| &vars.row(r as usize)[n_var..];
+            // 安定ソートなので、同じ値なら読み込み順のまま
+            rows.sort_by(|&a, &b| merge_order(order(a), order(b)));
+            let second = rows.windows(2).filter(|w| merge_order(order(w[0]), order(w[1])).is_eq()).map(|w| w[1]).min();
+            if let Some(r) = second {
+                // キーの値は、例が決まってから 1 回だけ探す（key_of は表の全体をたどるため）
+                ties.add(r as i64, || {
+                    example_group = g as u32;
+                    order(r).to_vec()
+                });
+            }
+        }
+    }
+    if let Some((_, example)) = &mut ties.example {
+        example.splice(0..0, index.key_of(example_group).unwrap_or_default());
+    }
     permute_rows(&mut vars, &perm);
+    if !spec.order.is_empty() {
+        vars = vars.truncated(n_var);
+    }
     vars.shrink_to_fit();
     let keys = index.len();
-    Ok(GroupTable { store: GroupStore::Memory { index, starts, vars }, keys, disk_runs: None, disk_by_count: false, rows_read, bytes_read, memory: bytes, max_group })
+    Ok(GroupTable { store: GroupStore::Memory { index, starts, vars }, keys, disk_runs: None, disk_by_count: false, rows_read, bytes_read, memory: bytes, max_group, ties: ties.keys, tie_example: ties.example.map(|(_, v)| v) })
+}
+
+/// sort= の値まで同じ行があったキーの数と、その例（同じ値の2行目を読んだ順がいちばん早いもの。メモリの表でもディスクの索引でも同じになる）
+#[derive(Default)]
+struct Ties {
+    keys: usize,
+    example: Option<(i64, Vec<Value>)>,
+}
+
+impl Ties {
+    fn add(&mut self, seq: i64, example: impl FnOnce() -> Vec<Value>) {
+        self.keys += 1;
+        if self.example.as_ref().is_none_or(|(best, _)| seq < *best) {
+            self.example = Some((seq, example()));
+        }
+    }
 }
 
 /// 行を並べ替える: 並べ替えた後の位置 j の行は、元の perm[j] 番目の行（その場で入れ替える）
@@ -868,10 +928,25 @@ impl ReadCache {
     }
 }
 
-/// 中間ファイルの行の並べ方: キー（頭の n_keys 列）、同じなら読んだ順。
-/// 行は「キー・keep=・読んだ順の番号」の並び
-fn row_cmp(n_keys: usize, a: &[Value], b: &[Value]) -> Ordering {
-    merge_order(&a[..n_keys], &b[..n_keys]).then_with(|| seq_of(a).cmp(&seq_of(b)))
+/// 中間ファイルの行の並べ方: キー（頭の n_keys 列）、内側 FOREACH の sort= の列（order_at から読んだ順の番号の手前まで）、
+/// 同じなら読んだ順。行は「キー・keep=・sort=・読んだ順の番号」の並び（LOOKUP には sort= が無い）
+#[derive(Clone, Copy)]
+struct RowOrder {
+    n_keys: usize,
+    order_at: usize,
+}
+
+impl RowOrder {
+    /// sort= の値
+    fn order_of(self, row: &[Value]) -> &[Value] {
+        &row[self.order_at..row.len() - 1]
+    }
+
+    fn cmp(self, a: &[Value], b: &[Value]) -> Ordering {
+        merge_order(&a[..self.n_keys], &b[..self.n_keys])
+            .then_with(|| merge_order(self.order_of(a), self.order_of(b)))
+            .then_with(|| seq_of(a).cmp(&seq_of(b)))
+    }
 }
 
 /// 行の最後の、読んだ順の番号
@@ -893,15 +968,15 @@ async fn sorted_records(
     kinds: &[Kind],
     mut f: impl FnMut(Vec<Value>) -> Result<()>,
 ) -> Result<(usize, u64, usize)> {
-    let n_keys = spec.key.len();
+    let by = RowOrder { n_keys: spec.key.len(), order_at: spec.key.len() + spec.var.len() - spec.order.len() };
     let mut runs: Vec<PathBuf> = Vec::new();
     let mut chunk: Vec<Vec<Value>> = Vec::new();
     let mut bytes = 0usize;
     let mut seq = 0i64;
     let write_chunk = |chunk: &mut Vec<Vec<Value>>, runs: &mut Vec<PathBuf>| -> Result<()> {
-        chunk.sort_by(|a, b| row_cmp(n_keys, a, b));
+        chunk.sort_by(|a, b| by.cmp(a, b));
         let path = disk_path(spill, what, spec.line);
-        let mut w = RowFileWriter::create(&path, kinds, 8192, 0)?;
+        let mut w = RowFileWriter::create(&path, kinds, 8192, None)?;
         for row in chunk.drain(..) {
             w.push(&row)?;
         }
@@ -932,15 +1007,15 @@ async fn sorted_records(
         let mut next = Vec::new();
         for group in runs.chunks(MAX_MERGE_FILES) {
             let path = disk_path(spill, what, spec.line);
-            let mut w = RowFileWriter::create(&path, kinds, 8192, 0)?;
-            merge_runs(group, kinds, n_keys, |row| w.push(&row))?;
+            let mut w = RowFileWriter::create(&path, kinds, 8192, None)?;
+            merge_runs(group, kinds, by, |row| w.push(&row))?;
             w.finish()?;
             remove_files(group);
             next.push(path);
         }
         runs = next;
     }
-    merge_runs(&runs, kinds, n_keys, &mut f)?;
+    merge_runs(&runs, kinds, by, &mut f)?;
     remove_files(&runs);
     Ok((rows_read, bytes_read, n_runs))
 }
@@ -949,7 +1024,7 @@ async fn sorted_records(
 struct HeapItem {
     row: Vec<Value>,
     source: usize,
-    n_keys: usize,
+    by: RowOrder,
 }
 
 impl PartialEq for HeapItem {
@@ -965,22 +1040,22 @@ impl PartialOrd for HeapItem {
 }
 impl Ord for HeapItem {
     fn cmp(&self, other: &Self) -> Ordering {
-        row_cmp(self.n_keys, &other.row, &self.row)
+        self.by.cmp(&other.row, &self.row)
     }
 }
 
 /// 並べた中間ファイルをマージし、行を順に f に渡す
-fn merge_runs(runs: &[PathBuf], kinds: &[Kind], n_keys: usize, mut f: impl FnMut(Vec<Value>) -> Result<()>) -> Result<()> {
+fn merge_runs(runs: &[PathBuf], kinds: &[Kind], by: RowOrder, mut f: impl FnMut(Vec<Value>) -> Result<()>) -> Result<()> {
     let mut readers = runs.iter().map(|p| RowFileReader::open(p, kinds.to_vec())).collect::<Result<Vec<_>>>()?;
     let mut heap = BinaryHeap::new();
     for (i, r) in readers.iter_mut().enumerate() {
         if let Some(row) = r.next_row()? {
-            heap.push(HeapItem { row, source: i, n_keys });
+            heap.push(HeapItem { row, source: i, by });
         }
     }
     while let Some(item) = heap.pop() {
         if let Some(row) = readers[item.source].next_row()? {
-            heap.push(HeapItem { row, source: item.source, n_keys });
+            heap.push(HeapItem { row, source: item.source, by });
         }
         f(item.row)?;
     }
@@ -1001,7 +1076,7 @@ async fn build_disk_lookup(source: DataFrame, spec: &Lookup, spill: &SpillConfig
     let kinds: Vec<Kind> = key_kinds.iter().chain(&var_kinds).cloned().chain([Kind::Int]).collect();
     let file_kinds: Vec<Kind> = key_kinds.iter().chain(&var_kinds).cloned().collect();
     let path = disk_path(spill, "lookup_index", spec.line);
-    let mut out = RowFileWriter::create(&path, &file_kinds, BLOCK_ROWS, nk)?;
+    let mut out = RowFileWriter::create(&path, &file_kinds, BLOCK_ROWS, Some(nk))?;
     let (mut keys, mut duplicates, mut ties) = (0usize, 0usize, 0usize);
     // 同じキーの行が複数あるキーの例: 2行目を読んだ順がいちばん早いもの（メモリの表と同じ）
     let mut tie_example: Option<(i64, Vec<Value>)> = None;
@@ -1053,16 +1128,21 @@ async fn build_disk_lookup(source: DataFrame, spec: &Lookup, spill: &SpillConfig
     })
 }
 
-/// 内側 FOREACH のディスクの索引を作る。行を（キー, 読んだ順）に並べてそのまま置く
-async fn build_disk_group(source: DataFrame, spec: &Lookup, spill: &SpillConfig, threads: usize) -> Result<GroupTable> {
+/// 内側 FOREACH のディスクの索引を作る。行を（キー, sort=, 読んだ順）に並べてそのまま置く。
+/// spec.var は、keep= の列（n_var 個）の後ろに sort= の列を付けたもの
+async fn build_disk_group(source: DataFrame, spec: &Lookup, n_var: usize, spill: &SpillConfig, threads: usize) -> Result<GroupTable> {
     let (key_kinds, var_kinds) = record_kinds(&source, spec)?;
     let nk = key_kinds.len();
     let kinds: Vec<Kind> = key_kinds.iter().chain(&var_kinds).cloned().chain([Kind::Int]).collect();
-    let file_kinds: Vec<Kind> = key_kinds.iter().chain(&var_kinds).cloned().collect();
+    let file_kinds: Vec<Kind> = key_kinds.iter().chain(&var_kinds[..n_var]).cloned().collect();
     let path = disk_path(spill, "foreach_index", spec.line);
-    let mut out = RowFileWriter::create(&path, &file_kinds, BLOCK_ROWS, nk)?;
+    let mut out = RowFileWriter::create(&path, &file_kinds, BLOCK_ROWS, Some(nk))?;
     let (mut keys, mut max_group, mut in_group) = (0usize, 0usize, 0usize);
     let mut last_key: Option<Vec<Value>> = None;
+    // 前の行の sort= の値と、今のキーで順番の決まらなかった行（読んだ順の番号・例）
+    let mut last_order: Vec<Value> = Vec::new();
+    let mut tie: Option<(i64, Vec<Value>)> = None;
+    let mut ties = Ties::default();
     let mut hashes: Vec<u64> = Vec::new();
     let (rows_read, bytes_read, n_runs) = sorted_records(source, spec, spill, threads, "foreach", &kinds, |row| {
         if last_key.as_deref() != Some(&row[..nk]) {
@@ -1070,15 +1150,29 @@ async fn build_disk_group(source: DataFrame, spec: &Lookup, spill: &SpillConfig,
             hashes.push(Bloom::hash(&row[..nk]));
             in_group = 0;
             last_key = Some(row[..nk].to_vec());
+            if let Some((seq, example)) = tie.take() {
+                ties.add(seq, || example);
+            }
+        }
+        let order = &row[nk + n_var..row.len() - 1];
+        if !order.is_empty() {
+            let seq = seq_of(&row);
+            if in_group > 0 && merge_order(order, &last_order).is_eq() && tie.as_ref().is_none_or(|(best, _)| seq < *best) {
+                tie = Some((seq, row[..nk].iter().chain(order).cloned().collect()));
+            }
+            last_order = order.to_vec();
         }
         in_group += 1;
         max_group = max_group.max(in_group);
-        out.push(&row[..row.len() - 1])
+        out.push(&row[..nk + n_var])
     })
     .await?;
+    if let Some((seq, example)) = tie.take() {
+        ties.add(seq, || example);
+    }
     let firsts = out.finish()?;
     let table = DiskTable { path, kinds: file_kinds, n_keys: nk, firsts, bloom: Bloom::from_hashes(&hashes) };
-    Ok(GroupTable { store: GroupStore::Disk(table), keys, disk_runs: Some(n_runs), disk_by_count: false, rows_read, bytes_read, memory: 0, max_group })
+    Ok(GroupTable { store: GroupStore::Disk(table), keys, disk_runs: Some(n_runs), disk_by_count: false, rows_read, bytes_read, memory: 0, max_group, ties: ties.keys, tie_example: ties.example.map(|(_, v)| v) })
 }
 
 #[cfg(test)]

@@ -45,6 +45,8 @@ pub struct LookupChoice {
     pub keys: Vec<(String, String)>,
     /// keep= の (列, 受け取る変数)
     pub vars: Vec<(String, String)>,
+    /// sort= の列（FOREACH で、行を回す順番）
+    pub order: Option<String>,
     /// rows=（仮想データセットの FOREACH）
     pub rows: Option<String>,
     /// in= の変数。LOOKUP で、見つからないときの処理（IF 変数 = 0 THEN do; ... END;）も入れる
@@ -244,6 +246,9 @@ pub fn lookup_text(src: &str, line: usize, dataset: &str, choice: &LookupChoice)
     }
     text += &list("key", &choice.keys);
     text += &list("keep", &choice.vars);
+    if let (Some(column), true) = (&choice.order, choice.foreach) {
+        text += &format!(" sort={column}");
+    }
     if let Some(rows) = choice.rows.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
         // 式は ( ) で囲む
         let simple = rows.chars().all(|c| !crate::language::is_word_break(c)) || rows.starts_with('(');
@@ -445,8 +450,17 @@ mod tests {
     }
 
     #[test]
+    fn sort_は_foreach_にだけ入る() {
+        for (foreach, want) in [(true, "\n   foreach 売上.履歴 key=id keep=状態 sort=枝番;\n"), (false, "\n   lookup 売上.履歴 key=id keep=状態;")] {
+            let choice = LookupChoice { foreach, keys: pairs(&[("id", "id")]), vars: pairs(&[("状態", "状態")]), order: Some("枝番".into()), ..Default::default() };
+            let out = inserted("STREAM a.b;\n   x = 1;\nRUN;", 3, "売上.履歴", &choice);
+            assert!(out.contains(want), "{out}");
+        }
+    }
+
+    #[test]
     fn text_of_foreach_and_arrows() {
-        let choice = LookupChoice { foreach: true, keys: pairs(&[("基準日", "日付")]), vars: pairs(&[("年月", "月"), ("四半期", "四半期")]), rows: Some("n + 1".into()), flag: Some("a".into()) };
+        let choice = LookupChoice { foreach: true, keys: pairs(&[("基準日", "日付")]), vars: pairs(&[("年月", "月"), ("四半期", "四半期")]), rows: Some("n + 1".into()), order: None, flag: Some("a".into()) };
         let src = "STREAM sys.dfor keep=日付 key=('2026-01-01'd -> 基準日) rows=3;\n   n = 1;\nRUN;";
         let out = inserted(src, 3, "sys.dfor", &choice);
         assert!(out.contains("\n   foreach sys.dfor key=(日付 -> 基準日) keep=(年月 -> 月 四半期) rows=(n + 1);\n      |\n   end;\nRUN;"), "{out}");

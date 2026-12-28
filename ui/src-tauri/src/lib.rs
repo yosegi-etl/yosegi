@@ -1881,6 +1881,7 @@ struct LookupChoice {
     foreach: bool,
     keys: Vec<(String, String)>,
     vars: Vec<(String, String)>,
+    order: Option<String>,
     rows: Option<String>,
     flag: Option<String>,
 }
@@ -1888,8 +1889,8 @@ struct LookupChoice {
 /// ウインドウで選んだ LOOKUP / FOREACH を、line 行目（STREAM の内側）に入れる
 #[tauri::command(async)]
 fn insert_lookup(source: String, line: usize, dataset: String, choice: LookupChoice) -> Option<DropReply> {
-    let LookupChoice { foreach, keys, vars, rows, flag } = choice;
-    insert_reply(insert::lookup_text(&source, line, &dataset, &insert::LookupChoice { foreach, keys, vars, rows, flag })?)
+    let LookupChoice { foreach, keys, vars, order, rows, flag } = choice;
+    insert_reply(insert::lookup_text(&source, line, &dataset, &insert::LookupChoice { foreach, keys, vars, order, rows, flag })?)
 }
 
 /// ウインドウで選んだ列（keep）だけを読む STREAM を、line 行目に入れる。keep が空なら、全部の列

@@ -31,6 +31,8 @@ export interface LookupChoice {
   foreach: boolean;
   keys: [string, string][];
   vars: [string, string][];
+  /** sort= の列（FOREACH で、行を回す順番） */
+  order: string | null;
   rows: string | null;
   /** in= の変数（見つからないときの処理も入れる） */
   flag: string | null;
@@ -88,6 +90,10 @@ export function askLookup(dataset: string, form: LookupForm): Promise<LookupChoi
     update();
   });
 
+  // sort=（FOREACH で、行を回す順番。いつも小さい順）
+  const orderColumn = el("select", {}, el("option", { value: "", textContent: tx("（指定しない）") }), ...form.columns.filter((c) => c.writable).map((c) => el("option", { value: c.name, textContent: c.name })));
+  const orderPart = el("div", {}, el("h3", {}, "sort=", el("span", { className: "hint", textContent: tx("行を回す順番（小さい順・古い順）。順にたどるときに選ぶ") })), orderColumn);
+
   // in= と、見つからないときの処理（LOOKUP だけ）。文の埋め込みは、どんな入力にもベクトルを返すので出さない
   const flag = el("input", { type: "checkbox", checked: !form.always_found });
   const flagPart = el("label", { className: "flag" }, flag, tx(` 見つからないときの処理も入れる（in={0} と IF {1} = 0 THEN do; … END;）`, form.flag, form.flag));
@@ -112,6 +118,7 @@ export function askLookup(dataset: string, form: LookupForm): Promise<LookupChoi
     ...(keyRows.length ? [el("h3", {}, "key=", el("span", { className: "hint", textContent: form.is_virtual ? tx("引数に渡す変数か定数") : tx("列の値が、この変数と同じ行を探す") })), el("div", { className: "list" }, ...keyRows.map((r) => r.row))] : []),
     el("h3", {}, "keep=", el("span", { className: "hint", textContent: tx("受け取る列") }), all),
     el("div", { className: "list" }, ...varRows.map((r) => r.row)),
+    orderPart,
     rowsPart,
     flagPart,
     variables,
@@ -132,6 +139,7 @@ export function askLookup(dataset: string, form: LookupForm): Promise<LookupChoi
   }
 
   function update() {
+    orderPart.hidden = form.is_virtual || !foreachRadio.checked;
     rowsPart.hidden = !form.is_virtual || !foreachRadio.checked;
     flagPart.hidden = foreachRadio.checked || form.always_found;
     problem.textContent = missing();
@@ -152,6 +160,7 @@ export function askLookup(dataset: string, form: LookupForm): Promise<LookupChoi
         foreach: foreachRadio.checked,
         keys: keyRows.filter((r) => r.check.checked).map((r) => [r.column.name, r.value.value.trim()]),
         vars: varRows.filter((r) => r.check.checked).map((r) => [r.column.name, r.name.value.trim() || r.column.name]),
+        order: orderPart.hidden ? null : orderColumn.value || null,
         rows: rowsPart.hidden ? null : rows.value.trim(),
         flag: !flagPart.hidden && flag.checked ? form.flag : null,
       };

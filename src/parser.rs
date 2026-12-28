@@ -1002,6 +1002,8 @@ pub struct Lookup {
     pub var_names: Vec<String>,
     /// where=（参照データの行を絞り込む条件）
     pub where_: Option<Expr>,
+    /// sort=（内側 FOREACH で、行を回す順番の列。小さい順だけ。where= とは一緒に書けない。リファレンス 2.6）
+    pub order: Vec<String>,
     /// rows=（仮想データセットの FOREACH で、where= に合った行をいくつ受け取るか。spec §3A）
     pub rows: Option<Expr>,
     /// firstrow=（仮想データセットで、where= に合った行の何行目から受け取るか。spec §3A）
@@ -1535,14 +1537,13 @@ pub const MAX_CHAIN: usize = 10_000;
 
 /// 名前をいくつでも並べられるオプションか（2つ以上なら ( ) で囲む）
 fn is_list_option(name: &str) -> bool {
-    matches!(name, "key" | "keep" | "drop") || AggFunc::from_name(name).is_some()
+    matches!(name, "key" | "keep" | "drop" | "sort") || AggFunc::from_name(name).is_some()
 }
 
 /// 文のオプションの名前か（行の頭の「名前 =」が、オプションか、次の代入文かを見分けるため）
 fn is_option(name: &str) -> bool {
     use crate::language::{AGGREGATES, OPTIONS};
-    // sort= は書けないが、書いたときに案内を出すため、オプションとして読む
-    OPTIONS.iter().chain(AGGREGATES).chain(&["sort"]).any(|o| name.eq_ignore_ascii_case(o))
+    OPTIONS.iter().chain(AGGREGATES).any(|o| name.eq_ignore_ascii_case(o))
 }
 
 impl Parser {
@@ -3038,15 +3039,27 @@ impl Parser {
             var: Vec::new(),
             var_names: Vec::new(),
             where_: None,
+            order: Vec::new(),
             rows: None,
             firstrow: None,
             approx: None,
             line: lookup_token.line,
         };
 
+        let mut sort_at = None;
         for opt in self.parse_options()? {
             match opt.name.as_str() {
                 "keep" => (lookup.var, lookup.var_names) = keep_list(opt),
+                "sort" if stmt_name == "FOREACH" => {
+                    if let Some(word) = opt.values.iter().find(|v| is_direction(v)) {
+                        return Err(self.error_at(&opt.token, format!("sort= に {word} は書けません。いつも小さい順（古い順）に回します。列の名前だけを書きます（例: sort=更新日 ／ sort=(更新日 枝番)）")));
+                    }
+                    if let Some(twice) = opt.values.iter().enumerate().find(|(i, v)| opt.values[..*i].contains(v)) {
+                        return Err(self.error_at(&opt.token, format!("sort= に「{}」が2回書かれています", twice.1)));
+                    }
+                    sort_at = Some(opt.token.clone());
+                    lookup.order = opt.values;
+                }
                 "where" => lookup.where_ = opt.expr,
                 "in" => lookup.in_flag = Some(self.single_value(opt)?),
                 "key" => lookup.key = key_pairs(opt),
@@ -3064,6 +3077,10 @@ impl Parser {
             }
         }
 
+        // 順にたどりながら、どの行をどう扱うかは、中の IF に書く（条件が、並べる前と後のどちらに効くのか迷わないように。利用者の決定）
+        if let (Some(at), true) = (&sort_at, lookup.where_.is_some()) {
+            return Err(self.error_at(at, "FOREACH に where= と sort= は一緒に書けません。順に回すときは、行を選ぶ条件を FOREACH の中の IF に書きます（先に絞っておくなら、別のステップで OUTPUT したデータセットを回します。リファレンス 2.6）"));
+        }
         // key= が必要かどうかはデータセットの種類で決まる（仮想データセットでは省略できる）ので、コンパイル時に確かめる
         self.check_key_duplicates(&lookup.key, &lookup_token, stmt_name)?;
         self.check_var_duplicates(&lookup.var, &lookup.var_names, &lookup_token, stmt_name)?;
@@ -3664,15 +3681,14 @@ impl Parser {
     }
 
     fn unsupported_option(&self, stmt: &str, opt: &Opt) -> ParseError {
+        if opt.name == "sort" {
+            return self.error_at(&opt.token, NO_SORT);
+        }
         self.error_at(&opt.token, format!("{stmt} のオプション {}= には対応していません", opt.name))
     }
 
     /// オプションの値を読む: 1つならそのまま、2つ以上なら ( ) で囲む
     fn parse_values(&mut self, name: &str, token: &Token) -> Result<Vec<String>, ParseError> {
-        // 並び順は、どの文にも書けない（何を上とするかが、文に表れないため。利用者の決定。リファレンス 3.1）
-        if name == "sort" {
-            return Err(self.error_at(token, NO_SORT));
-        }
         if self.peek().kind == TokenKind::Op('(') {
             let open = self.next();
             let mut values = Vec::new();
@@ -3698,7 +3714,8 @@ impl Parser {
         if values.is_empty() {
             return Err(self.error_at(token, format!("{name}= の値がありません")));
         }
-        if is_list_option(name) && values.len() > 1 {
+        // sort=desc 列 は、向きは書けないと案内する（parse_source_spec）
+        if is_list_option(name) && values.len() > 1 && !(name == "sort" && is_direction(&values[0])) {
             return Err(self.error_at(token, format!("{name}= に2つ以上書くときは ( ) で囲みます（例: {name}=({})）", values.join(" "))));
         }
         Ok(values)
@@ -3773,8 +3790,13 @@ fn key_pairs(opt: Opt) -> Vec<KeyPair> {
     }
 }
 
-/// sort= と書いたときの案内
-const NO_SORT: &str = "sort= は書けません（行の並び順では選べません）。いちばん新しい行を使うなら、先に GROUPBY で key= ごとの max= を求め、その値も LOOKUP の key= に書いて引きます。回しながら選ぶなら、FOREACH の中の IF で、それまでの値と比べます（リファレンス 3章）";
+/// FOREACH のほかの文に sort= と書いたときの案内
+const NO_SORT: &str = "sort= を書けるのは、Parquet などのデータセットを回す FOREACH だけです（回す順番）。1つのキーに何行もあって、どの行を使うかを決めるときは、LOOKUP ではなく FOREACH で回して、中の IF で選びます。いちばん新しい行なら、先に GROUPBY で key= ごとの max= を求め、その値も key= に書いて LOOKUP で引けます（リファレンス 3章）";
+
+/// 並べる向きの語か（sort= には書けない）
+fn is_direction(word: &str) -> bool {
+    word.eq_ignore_ascii_case("desc") || word.eq_ignore_ascii_case("asc")
+}
 
 // ---------------------------------------------------------------------------
 // ユーザ仮想データセット（.vds ファイル。リファレンス 16章）
@@ -4260,6 +4282,7 @@ mod tests {
                         var: vec![s("顧客名"), s("住所")],
                         var_names: vec![s("顧客名"), s("住所")],
                         where_: None,
+                        order: vec![],
                         rows: None,
                         firstrow: None,
                         approx: None,
@@ -4288,15 +4311,34 @@ mod tests {
         assert_eq!(l.key, vec![KeyPair::same("id")]);
     }
 
-    /// 並び順は書けない。どの文でも、値の書き方によらず、代わりの書き方を案内する
+    /// 並び順は FOREACH の回す順番だけ。小さい順だけで、where= とは一緒に書けない
     #[test]
-    fn エラー_sort_は書けない() {
-        for stmt in ["LOOKUP m key=k keep=x sort=desc d;", "LOOKUP m key=k keep=x sort=d;", "LOOKUP m keep=x key=k sort=(desc d e ASC f) in=g;", "FOREACH m key=k keep=x\n sort=desc d e; END;", "OUTPUT o sort=x;"] {
+    fn foreach_の_sort() {
+        let order = |opts: &str| -> Result<Vec<String>, ParseError> {
+            let p = parse(&format!("STREAM 明細;\n   FOREACH m keep=x {opts};\n   END;\nRUN;"))?;
+            let Stmt::ForEach(f) = &p.stream.body[0] else { panic!("FOREACH のはず") };
+            Ok(f.spec.order.clone())
+        };
+        assert_eq!(order("key=k sort=d").unwrap(), [s("d")]);
+        assert_eq!(order("sort=(d e) in=f").unwrap(), [s("d"), s("e")]);
+        assert!(order("key=k").unwrap().is_empty());
+        for (opts, message) in [
+            ("key=k sort=desc d", "sort= に desc は書けません。いつも小さい順（古い順）に回します"),
+            ("key=k sort=(d ASC e)", "sort= に ASC は書けません"),
+            ("key=k sort=d e", "sort= に2つ以上書くときは ( ) で囲みます（例: sort=(d e)）"),
+            ("key=k sort=(d d)", "sort= に「d」が2回書かれています"),
+            ("key=k sort=d where=(x = 1)", "FOREACH に where= と sort= は一緒に書けません"),
+            ("key=k where=(x = 1) sort=d", "FOREACH に where= と sort= は一緒に書けません"),
+        ] {
+            let e = order(opts).unwrap_err();
+            assert!(e.message.contains(message) && e.line == 2, "{opts}: {e}");
+        }
+        for stmt in ["LOOKUP m key=k keep=x sort=desc d;", "LOOKUP m key=k keep=x sort=d;", "LOOKUP m keep=x key=k sort=(d e) in=g;", "OUTPUT o sort=x;"] {
             let e = parse(&format!("STREAM 明細;\n{stmt}\nRUN;")).unwrap_err();
-            assert!(e.message.contains("sort= は書けません") && e.message.contains("GROUPBY で key= ごとの max="), "{stmt}: {e}");
+            assert!(e.message.contains("回す FOREACH だけです") && e.message.contains("LOOKUP ではなく FOREACH で回して"), "{stmt}: {e}");
         }
         let e = parse("STREAM sys.for keep=i rows=3 sort=desc i; RUN;").unwrap_err();
-        assert!(e.message.contains("sort= は書けません"), "{e}");
+        assert!(e.message.contains("回す FOREACH だけです"), "{e}");
         // 変数の名前には使える
         assert!(parse("STREAM 明細;\n   sort = 1;\n   desc = 2;\nRUN;").is_ok());
     }
@@ -5150,7 +5192,7 @@ RUN; /* 最後 */";
     #[test]
     fn エラー_output_の未対応オプション() {
         let e = parse("STREAM 明細; OUTPUT a sort=x; RUN;").unwrap_err();
-        assert!(e.message.contains("sort= は書けません"), "{e}");
+        assert!(e.message.contains("回す FOREACH だけです"), "{e}");
     }
 
     fn assign_expr(src: &str) -> Expr {

@@ -776,6 +776,7 @@ fn compile_virtual_input(program: &Program, ds: VSource, lookup_sources: &[Sourc
         var,
         var_names,
         where_: fe.where_.clone(),
+        order: Vec::new(),
         rows: fe.rows.clone(),
         firstrow: fe.firstrow.clone(),
         approx: None,
@@ -1082,6 +1083,12 @@ fn compile_source(
             return Err(plan_err(format!("{stmt_name} {ds}: keep= に「{v}」が2回書かれています")));
         }
     }
+    for column in &spec.order {
+        let (kind, _) = source_kind(column)?;
+        if let Kind::Vector(_) = kind {
+            return Err(plan_err(format!("{stmt_name} {ds}: sort= にベクトルの列は使えません（「{column}」は{}）", kind.label())));
+        }
+    }
     // where= の確認（実行用のコンパイルはハッシュテーブル作成時に、読み込む列の並びで行う）
     if let Some(w) = &spec.where_ {
         check_where(w, source, &format!("{stmt_name} {ds}"))?;
@@ -1122,6 +1129,9 @@ fn compile_source(
         if let Kind::Vector(_) = kind {
             if near.is_some() {
                 return Err(plan_err(format!("{stmt_name} {ds}: key= に書けるベクトルの列は1つまでです（2つ目は「{}」）", k.column)));
+            }
+            if !spec.order.is_empty() {
+                return Err(plan_err(format!("{stmt_name} {ds}: key= にベクトルの列（「{}」）があるときは、sort= は書けません（近い順に回します）", k.column)));
             }
             // 出自（どのモデルで作ったか）が違えばエラー。分からなければ、統計で知らせる
             let theirs = source.field_with_name(&k.column).ok().and_then(Origin::of_field);
@@ -1268,6 +1278,9 @@ fn compile_virtual(
     stmt_name: &str,
 ) -> Result<SourceSlots> {
     let label = format!("{stmt_name} {}", spec.dataset);
+    if !spec.order.is_empty() {
+        return Err(plan_err(format!("{label}: 仮想データセットには sort= は書けません（行は、作った順に返ります。日付・時刻をさかのぼるときは、sys.desc_dfor のように、名前が desc_ で始まるシステム仮想データセットを使います）")));
+    }
     // 文の書き方を見せて、列や向きを決めてもらう（sys.for の列の名前、key=(値 -> 名前) の名前）
     let key_names = statement_key_names(&spec.key);
     let mut where_columns = Vec::new();
@@ -2164,7 +2177,7 @@ pub fn resolve_columns(program: &Program, input: &SourceSchema, lookup_sources: 
             ),
         ));
     }
-    resolve_spec_names(&cols, &label, &mut fe.var, &mut fe.var_names, &mut fe.key, &mut fe.where_)
+    resolve_spec_names(&cols, &label, &mut fe.var, &mut fe.var_names, &mut fe.key, &mut [], &mut fe.where_)
         .map_err(|m| at(fe.line, m))?;
     if parquet {
         let read: Vec<(String, String)> = if fe.var.is_empty() {
@@ -2235,7 +2248,7 @@ fn resolve_lookup(l: &mut Lookup, stmt_name: &str, sources: &[SourceSchema], n: 
     let columns = source_columns(source);
     let cols: Vec<&str> = columns.iter().map(String::as_str).collect();
     let parquet = matches!(source, SourceSchema::Parquet(_));
-    resolve_spec_names(&cols, &label, &mut l.var, &mut l.var_names, &mut l.key, &mut l.where_)
+    resolve_spec_names(&cols, &label, &mut l.var, &mut l.var_names, &mut l.key, &mut l.order, &mut l.where_)
         .map_err(|m| plan_err(format!("{}行目: {m}", l.line)))?;
     if parquet {
         let read: Vec<(String, String)> = l.var.iter().cloned().zip(l.var_names.iter().cloned()).collect();
@@ -2251,7 +2264,7 @@ fn source_columns(source: &SourceSchema) -> Vec<String> {
     }
 }
 
-/// 1つの文の keep= / key= / where= の列名を直す。エラーは行番号の無いメッセージで返す
+/// 1つの文の keep= / key= / sort= / where= の列名を直す。エラーは行番号の無いメッセージで返す
 #[allow(clippy::too_many_arguments)]
 fn resolve_spec_names(
     cols: &[&str],
@@ -2259,6 +2272,7 @@ fn resolve_spec_names(
     var: &mut [String],
     var_names: &mut [String],
     key: &mut [KeyPair],
+    order: &mut [String],
     where_: &mut Option<Expr>,
 ) -> std::result::Result<(), String> {
     let groups = case_groups(cols);
@@ -2292,6 +2306,11 @@ fn resolve_spec_names(
     for k in key.iter_mut() {
         if let Some(actual) = resolve("key=", &k.column)? {
             k.column = actual;
+        }
+    }
+    for column in order.iter_mut() {
+        if let Some(actual) = resolve("sort=", column)? {
+            *column = actual;
         }
     }
     if let Some(w) = where_ {
@@ -2470,6 +2489,7 @@ mod tests {
         for (src, msg) in [
             ("FOREACH sys.for keep=i; END;", "FOREACH sys.for: 仮想データセットの FOREACH には rows= が必要です"),
             ("LOOKUP sys.for keep=i rows=2;", "LOOKUP sys.for: 仮想データセットの LOOKUP には rows= は書けません（LOOKUP はいつも1行です。何行目かは firstrow= で選びます"),
+            ("FOREACH sys.for keep=i sort=i rows=2; END;", "FOREACH sys.for: 仮想データセットには sort= は書けません"),
             ("FOREACH sys.for keep=i key=(売上 -> i) rows=2; END;", "key= に書けるのは引数だけです（「i」は sys.for の引数ではありません。引数: 。作った行を絞るときは where= に書きます）"),
             ("FOREACH sys.for keep=i rows=id; END;", "FOREACH sys.for の rows= には整数を書きます（文字列になっています）"),
             ("FOREACH sys.for keep=i firstrow=1.5 rows=1; END;", "FOREACH sys.for の firstrow= には整数を書きます（実数になっています）"),
