@@ -153,14 +153,14 @@ pub async fn view_csv(def: &crate::parser::CsvDef, csv: &Path, dataset: &str, co
     view_frame(df, condition, limit, cancel).await
 }
 
-/// DB のライブラリ（ODBC）の表の中身（リファレンス 14章）。返すものは view_parquet と同じ。
+/// DB のライブラリ（ODBC）の表の中身（リファレンス 15章）。返すものは view_parquet と同じ。
 /// 条件が無ければ、先頭の limit 行を受け取った所でやめる。条件があれば、送れる条件は DB に送り、合う行を数えるために最後まで読む
 pub async fn view_db(def: &Path, dataset: &str, condition: Option<&str>, limit: usize, cancel: &AtomicBool) -> Result<View, String> {
     let df = crate::db_in::read(&SessionContext::new(), def, dataset, &Default::default()).await.map_err(message)?;
     view_frame(df, condition, limit, cancel).await
 }
 
-/// HIVE のライブラリのデータセット（HIVE 形式の Parquet のフォルダ）の中身（リファレンス 11章）。返すものは view_parquet と同じ
+/// HIVE のライブラリのデータセット（HIVE 形式の Parquet のフォルダ）の中身（リファレンス 12章）。返すものは view_parquet と同じ
 pub async fn view_hive(dir: &Path, dataset: &str, condition: Option<&str>, limit: usize, cancel: &AtomicBool) -> Result<View, String> {
     let df = crate::hive::read(&SessionContext::new(), dir, dataset).await.map_err(message)?;
     view_frame(df, condition, limit, cancel).await
@@ -180,7 +180,7 @@ pub fn view_output(path: &Path, condition: Option<&str>, limit: usize, cancel: &
     view_version(path, None, condition, limit, cancel)
 }
 
-/// view_output と同じ。version があれば、Parquet のその版の時点の姿を見せる（リファレンス 7章。None なら最新）
+/// view_output と同じ。version があれば、Parquet のその版の時点の姿を見せる（リファレンス 8章。None なら最新）
 pub fn view_version(path: &Path, version: Option<u32>, condition: Option<&str>, limit: usize, cancel: &AtomicBool) -> Result<View, String> {
     if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("csv")) {
         // 更新分（UPDATE 文で繋いだもの）があるファイルは、重ねた最新の姿を見せる（src/update.rs）

@@ -1128,7 +1128,7 @@ fn flow_script(source: String) -> Vec<FlowStep> {
         .collect()
 }
 
-/// datasets のうち、版（UPDATE・DELETE・INSERT。リファレンス 7章）のある Parquet の (名前, 最新の版, 更新分の行の数, 消した行の数, 足した行の数)。
+/// datasets のうち、版（UPDATE・DELETE・INSERT。リファレンス 8章）のある Parquet の (名前, 最新の版, 更新分の行の数, 消した行の数, 足した行の数)。
 /// ファイルの終わりの目録だけを読む（フローの図の、データセットの箱に出す）
 #[tauri::command(async)]
 fn list_updates(source: String, folder: String, datasets: Vec<String>, work: State<'_, WorkState>) -> Vec<(String, u32, u64, u64, u64)> {

@@ -28,7 +28,7 @@ pub const TYPES: &[&str] = &["int", "float", "str", "bool", "date", "datetime", 
 /// GROUPBY の集計（GROUPBY 結果 key=月 sum=数量; のように、オプションの形で書く）
 pub const AGGREGATES: &[&str] = &["sum", "min", "max", "mean"];
 
-/// 式で使える関数の名前（リファレンス 23章の表の順）
+/// 式で使える関数の名前（リファレンス 24章の表の順）
 pub fn functions() -> Vec<&'static str> {
     crate::expr::FUNC_NAMES.split(", ").collect()
 }
@@ -203,7 +203,7 @@ pub fn flow(src: &str) -> Vec<FlowStep> {
 }
 
 /// この PC から読むシステム仮想データセット（sys.env・sys.file・sys.process など）の中身が入りうるステップの番号（1 から）。
-/// 「AI に相談」で、このステップの結果・記録を渡さないために使う（利用者の決定: sys は外す。決まりはリファレンス 15.3 に書く）。
+/// 「AI に相談」で、このステップの結果・記録を渡さないために使う（利用者の決定: sys は外す。決まりはリファレンス 16.3 に書く）。
 /// 計算だけで作るもの（日付・時刻と sys.for。SysDs::calculated）は、この PC の中身が入らないので数えない
 /// （数えると、sys.for で試しのデータを作るスクリプトは、どのステップも相談できなくなる。私の判断）。sys に無い名前は、数える。
 /// データは開かず、スクリプトを読むだけで決める。迷う所は、入りうるほうに倒す:
@@ -1228,7 +1228,7 @@ pub fn libraries<'a>(src: &str, places: impl Into<Places<'a>>) -> Vec<LibraryInf
     out.retain(|l| !l.name.eq_ignore_ascii_case(crate::sys_ds::SYS) && !l.name.eq_ignore_ascii_case(crate::library::WORK) && !l.name.eq_ignore_ascii_case(crate::parser::BIND_LIB));
     let note = places.work.is_none().then(|| "実行すると、work に書いたデータが出ます".to_string());
     out.push(LibraryInfo { name: crate::library::WORK.to_string(), path: String::new(), note, written: String::new(), access: "write" });
-    // バインド変数の置き場（work の下の bind フォルダ）。バインド変数と同じ名前のデータセットが入る（リファレンス 8章）
+    // バインド変数の置き場（work の下の bind フォルダ）。バインド変数と同じ名前のデータセットが入る（リファレンス 9章）
     let has_binds = places.work.is_some_and(|w| w.join(crate::parser::BIND_LIB).is_dir());
     let note = (!has_binds).then(|| "BIND 型 名前 = 初期値; と書くと、同じ名前のデータセットが出ます".to_string());
     out.push(LibraryInfo { name: crate::parser::BIND_LIB.to_string(), path: String::new(), note, written: String::new(), access: "write" });

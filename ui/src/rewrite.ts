@@ -1,5 +1,5 @@
 // 「AI の返事」のウインドウ。返事を貼ると書き換えを拾い、直す前と後を並べて見せ、選んだものだけを当てる。
-// 返事の読み取りと、当たる所を探すのは Rust 側（etl_engine::rewrite。形はリファレンス 20.4）
+// 返事の読み取りと、当たる所を探すのは Rust 側（etl_engine::rewrite。形はリファレンス 21.4）
 import { tx } from "./i18n";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { monaco } from "./editor";

@@ -7,7 +7,7 @@
 //! - ```結果の終わり の枠は、画面の表示の終わりの部分だけ（前の例と同じ表を、くり返し載せないため）。
 //! - 「00_入門_」の章の例には、配っている見本のデータ（samples/data）を `data/` に、空のフォルダを `結果/` に置く。
 //! - ```ファイル パス の枠は、その章のそれ以降の例の作業フォルダに、そのパスで置くファイル（.vds など）。
-//! - ```出力 パス の枠は、例が書き出したファイル（Parquet）の中身。.csv・.jsonl なら、書いた文字のまま（12章）。
+//! - ```出力 パス の枠は、例が書き出したファイル（Parquet）の中身。.csv・.jsonl なら、書いた文字のまま（13章）。
 //! - ```統計 の枠は、[統計] の行（WORK の場所と処理時間の行は比べない。work に書いたファイルの場所は「work\名前.parquet」と書く）。
 //! - parallel= を書いた例は、OUTPUT の行の順番が決まらないので、結果の枠を行の並びを問わずに比べる。
 //! - 例の1行目に /* 起動引数: --vds-row-limit=5 */ と書くと、その起動引数で実行する。
@@ -135,7 +135,7 @@ const SAMPLE_DATA: &[(&str, &str)] = &[
             (1, 'a01', 'A-01'),
             (2, 'a02', 'A-02'))",
     ),
-    // 売上を月ごとのファイルに分けたもの（データセットの並び。リファレンス 9章）
+    // 売上を月ごとのファイルに分けたもの（データセットの並び。リファレンス 10章）
     (
         "月別/m2610.parquet",
         "SELECT column1 AS \"明細ID\", column2 AS \"顧客ID\", CAST(column3 AS DATE) AS \"売上日\", column4 AS \"商品ID\", column5 AS \"数量\" FROM (VALUES
@@ -153,7 +153,7 @@ const SAMPLE_DATA: &[(&str, &str)] = &[
         "SELECT column1 AS \"明細ID\", column2 AS \"顧客ID\", CAST(column3 AS DATE) AS \"売上日\", column4 AS \"商品ID\", column5 AS \"数量\" FROM (VALUES
             (5, 'C002', '2026-12-01', 'P1', 1))",
     ),
-    // 売上を 2 行ずつの Row Group で書いたもの（Row Group 3 個。parallel=rowgroup。リファレンス 21章）
+    // 売上を 2 行ずつの Row Group で書いたもの（Row Group 3 個。parallel=rowgroup。リファレンス 22章）
     (
         "RG/売上.parquet",
         "SELECT column1 AS \"明細ID\", column2 AS \"顧客ID\", CAST(column3 AS DATE) AS \"売上日\", column4 AS \"商品ID\", column5 AS \"数量\" FROM (VALUES
@@ -176,7 +176,7 @@ async fn 配る例のデータを作る() {
 async fn make_sample_data(dir: &Path) {
     let data = dir.join("データ");
     std::fs::create_dir_all(&data).unwrap();
-    // CSV を書く例（12章）の、書き出し先のフォルダ
+    // CSV を書く例（13章）の、書き出し先のフォルダ
     std::fs::create_dir_all(data.join("帳票")).unwrap();
     for (file, sql) in SAMPLE_DATA {
         // RG/ のファイルは 2 行ずつの Row Group で書く
@@ -268,7 +268,7 @@ async fn リファレンスの例() {
             }
         }
         for (file, expected) in &ex.outputs {
-            // CSV（12章）は、文字のまま比べる（BOM は外し、行の終わりは LF にそろえる）
+            // CSV（13章）は、文字のまま比べる（BOM は外し、行の終わりは LF にそろえる）
             let shown = if file.ends_with(".csv") || file.ends_with(".jsonl") {
                 match std::fs::read_to_string(dir.join(file)) {
                     Ok(text) => text.trim_start_matches('\u{feff}').replace("\r\n", "\n"),
@@ -286,12 +286,12 @@ async fn リファレンスの例() {
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
-/// 20章の「AI に渡す Markdown」の例が、アプリの作るものと同じか
+/// 21章の「AI に渡す Markdown」の例が、アプリの作るものと同じか
 #[tokio::test]
 async fn ai_に渡す形の例() {
     let dir = tempfile_dir();
     make_sample_data(&dir).await;
-    let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/リファレンス/20_AIに相談する.md")).unwrap();
+    let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/リファレンス/21_AIに相談する.md")).unwrap();
     let bs = blocks(&text);
     let at = bs.iter().position(|b| b.0 == "markdown").expect("markdown の枠");
     let expected = &bs[at].2;
@@ -303,10 +303,10 @@ async fn ai_に渡す形の例() {
     assert_eq!(shown.trim_end(), expected.trim_end(), "\n--- アプリの出力 ---\n{shown}\n--- ここまで ---");
 }
 
-/// 20章の「書き換え」の例が、同じ章のスクリプトの例に当たるか
+/// 21章の「書き換え」の例が、同じ章のスクリプトの例に当たるか
 #[test]
 fn 書き換えの例() {
-    let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/リファレンス/20_AIに相談する.md")).unwrap();
+    let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/リファレンス/21_AIに相談する.md")).unwrap();
     let bs = blocks(&text);
     let find = |lang: &str| &bs.iter().find(|b| b.0 == lang).unwrap().2;
     let found = etl_engine::rewrite::parse(find("書き換え"));

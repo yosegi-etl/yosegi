@@ -1,4 +1,4 @@
-//! UPDATE 文（Parquet の行の更新。版つき。リファレンス 7章）
+//! UPDATE 文（Parquet の行の更新。版つき。リファレンス 8章）
 use datafusion::dataframe::DataFrameWriteOptions;
 use datafusion::prelude::*;
 use etl_engine::exec::{run, RunOptions};
@@ -336,7 +336,7 @@ async fn 更新のあるファイルの読み飛ばしと並列() {
     assert_eq!((v.matched, v.total), (1, 6));
 }
 
-/// APPEND データセット; … INSERT; … RUN;（行を足すステップ。リファレンス 7.9）
+/// APPEND データセット; … INSERT; … RUN;（行を足すステップ。リファレンス 6章）
 #[tokio::test(flavor = "multi_thread")]
 async fn insert_で行を足す() {
     let tmp = WorkDir::create(None).unwrap();

@@ -1,5 +1,5 @@
 // 「AI に相談」のウインドウ。渡すものを選び、できあがる Markdown を見てから、コピーするか送る。
-// 文面は Rust 側（etl_engine::share）が作る。外に送るのは、キーがあって「Claude に送る」を押したときだけ（形はリファレンス 20章）
+// 文面は Rust 側（etl_engine::share）が作る。外に送るのは、キーがあって「Claude に送る」を押したときだけ（形はリファレンス 21章）
 import { tx } from "./i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { createKeyDialog } from "./keys";

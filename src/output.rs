@@ -589,7 +589,7 @@ impl OutputWriter {
         Ok((WriteSummary { csv: self.csv_note.clone(), appended: self.appended, append_note: self.append_note, inserted, folder, modified, updated, deleted, rows: self.rows, row_groups: self.row_groups, max_parallel: self.max_parallel }, finished))
     }
 
-    /// INSERT 文の書き先にする（足したことを、新しい版として残す。リファレンス 7.9）
+    /// INSERT 文の書き先にする（足したことを、新しい版として残す。リファレンス 6章）
     pub fn set_inserted(&mut self) {
         self.inserted = true;
     }

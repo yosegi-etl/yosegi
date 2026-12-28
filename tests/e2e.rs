@@ -297,7 +297,7 @@ RUN;"
     assert_eq!(out, expected);
 }
 
-/// STREAM の仮想データセット（リファレンス 15章）: key= / where= / rows= の定数で行を作り、1行ずつ処理する。
+/// STREAM の仮想データセット（リファレンス 16章）: key= / where= / rows= の定数で行を作り、1行ずつ処理する。
 /// 中で Parquet の LOOKUP も使える。OUTPUT が無ければ画面表示用の結果を返す。
 #[tokio::test]
 async fn 外周の仮想データセット() {
@@ -384,7 +384,7 @@ RUN;"
     assert!(result.pandora.is_empty());
 }
 
-/// 日付の定数と日付の計算（リファレンス 23章）: where= で日付を絞り込み、日付 ± 整数・日付 - 日付 を出力する
+/// 日付の定数と日付の計算（リファレンス 24章）: where= で日付を絞り込み、日付 ± 整数・日付 - 日付 を出力する
 #[tokio::test]
 async fn 日付の定数と計算() {
     let tmp = WorkDir::create(None).unwrap();
@@ -427,7 +427,7 @@ RUN;"
     assert_eq!(out, expected);
 }
 
-/// 日付の関数（リファレンス 23章）。存在しない日付を ymd で作ると NULL
+/// 日付の関数（リファレンス 24章）。存在しない日付を ymd で作ると NULL
 #[tokio::test]
 async fn 日付の関数() {
     let src = "STREAM sys.for keep=(i -> 番号) rows=3;
@@ -451,7 +451,7 @@ RUN;";
     assert_eq!(shown, expected);
 }
 
-/// sys.dfor（リファレンス 15章）: 基準日の月から1か月ずつ、月初日にそろえた月の行を作る。
+/// sys.dfor（リファレンス 16章）: 基準日の月から1か月ずつ、月初日にそろえた月の行を作る。
 /// where= が無ければ firstrow= の前は直接飛ぶ（作らない）。
 #[tokio::test]
 async fn sys_month() {
@@ -474,7 +474,7 @@ async fn sys_month() {
     );
 }
 
-/// sys.tfor（リファレンス 15章）: 行の細かさは keep= の列で決まり（時・分・秒）、基準日時をその幅の区切りにそろえて進める。
+/// sys.tfor（リファレンス 16章）: 行の細かさは keep= の列で決まり（時・分・秒）、基準日時をその幅の区切りにそろえて進める。
 /// 内側では PDV の日時を key= に渡せる。where= が無ければ firstrow= の前は直接飛ぶ
 #[tokio::test]
 async fn 時_分_秒の組み込み() {
@@ -588,7 +588,7 @@ RUN;"
     assert!(find(&stats0, "LOOKUP t.割").contains("（キャッシュに当たった 0 回、0.0%）"), "{stats0:?}");
 }
 
-/// sys.dfor（リファレンス 15章）: 受付日の曜日を LOOKUP し、受付日の翌日からの営業日（土日以外）を
+/// sys.dfor（リファレンス 16章）: 受付日の曜日を LOOKUP し、受付日の翌日からの営業日（土日以外）を
 /// 内側 FOREACH で3つ数えて3営業日後を求める。次の営業日は LOOKUP の where= で引く。外周では where= で月初の日だけを選ぶ。
 #[tokio::test]
 async fn sys_day() {
@@ -663,7 +663,7 @@ RUN;",
     assert_eq!(shown, expected);
 }
 
-/// 繰り返し（リファレンス 22.10）: 値の範囲・日付の範囲・値の並び、入れ子。
+/// 繰り返し（リファレンス 23.10）: 値の範囲・日付の範囲・値の並び、入れ子。
 /// 開始か終了が NULL なら0回、繰り返しの後は最後の回の値が残る。
 #[tokio::test]
 async fn 繰り返し() {
@@ -721,7 +721,7 @@ RUN;";
     assert!(e.contains("1行目: FOREACH i in: 繰り返しの回数（9 回）が上限（8 回）を超えました"), "{e}");
 }
 
-/// 変数の並びの繰り返し（リファレンス 22.11）: 横に長いデータの NULL を 0 にし、合計と最大を求める。
+/// 変数の並びの繰り返し（リファレンス 23.11）: 横に長いデータの NULL を 0 にし、合計と最大を求める。
 /// v への代入は、その回の変数（売上1〜売上3）そのものを書き換える。
 #[tokio::test]
 async fn 変数の並びの繰り返し() {
@@ -1037,7 +1037,7 @@ RUN;"
     assert_eq!(g2, expected);
 }
 
-/// ユーザ仮想データセット（.vds。リファレンス 16章）。
+/// ユーザ仮想データセット（.vds。リファレンス 17章）。
 /// エンジンは増分 _STEP_ を 0, 1, 2, ... と数えて本体を実行し、OUTPUT; の行のうち where= に合う行を rows= 行渡す。
 #[tokio::test]
 async fn ユーザ仮想データセット() {
@@ -1155,7 +1155,7 @@ RUN;"
     assert!(e.contains("OUTPUT 暦.期間: 同じ名前の定義（.vds・.ysgio）があるので、書き出せません"), "{e}");
 }
 
-/// .vds は1つの増分で0行や複数行を返してもよい（リファレンス 16章）。行は増分の順・同じ増分の中は OUTPUT; の順で、
+/// .vds は1つの増分で0行や複数行を返してもよい（リファレンス 17章）。行は増分の順・同じ増分の中は OUTPUT; の順で、
 /// where= に合う行を数えて rows= に届いたら、それ以上は作らない。
 #[tokio::test]
 async fn ユーザ仮想データセットの複数行() {
@@ -1236,7 +1236,7 @@ RUN;"
     );
 }
 
-/// データセットの並び（spec §4.1・リファレンス 9章）: 1スレッドと4スレッドで、
+/// データセットの並び（spec §4.1・リファレンス 10章）: 1スレッドと4スレッドで、
 /// GROUPBY の結果も OUTPUT の行（順番は保証しないので並べ替えて比べる）も同じになる。
 /// LOOKUP・内側 FOREACH のディスクの索引（spec §6 の M-4）: メモリの予算を小さくしてディスクの索引にしても、
 /// 結果・統計（読み込み行数・キーの数・同キー再出現・1キーあたり最大）・パンドラの箱（同じキーの行が複数あったキー・sortkey= で順番の決まらないキー）は同じ。
@@ -3201,7 +3201,7 @@ async fn live_列名の大文字小文字は区別しない() {
     );
 }
 
-/// CSV を読むライブラリ（CSV。リファレンス 12章）: フォルダの CSV を、データセットとして読む。全部の列を文字列として読む。
+/// CSV を読むライブラリ（CSV。リファレンス 13章）: フォルダの CSV を、データセットとして読む。全部の列を文字列として読む。
 /// STREAM・LOOKUP・データセットの並びで、Parquet と同じように使える。型は、ステップの中で変換する
 #[tokio::test]
 async fn libcsv_で読む() {
@@ -3614,7 +3614,7 @@ async fn 進み具合を数える() {
     assert_eq!(s.aliases, [("@出力".to_string(), vec!["o".to_string()])]);
 }
 
-/// CSV_W ／ CSV_A のライブラリ: 定義ファイル無しで、フォルダの CSV に書く（リファレンス 12章）
+/// CSV_W ／ CSV_A のライブラリ: 定義ファイル無しで、フォルダの CSV に書く（リファレンス 13章）
 #[tokio::test]
 async fn csv_w_で書く() {
     let tmp = WorkDir::create(None).unwrap();
@@ -3714,7 +3714,7 @@ async fn csv_w_で書く() {
     }
 }
 
-/// 行を足すステップ（APPEND データセット; … INSERT; … RUN;）で、今ある Parquet の後ろに足す（リファレンス 4.5・7.9）。中身は、CSV のライブラリ（CSV_W）に書いて確かめる
+/// 行を足すステップ（APPEND データセット; … INSERT; … RUN;）で、今ある Parquet の後ろに足す（リファレンス 4.5・6章）。中身は、CSV のライブラリ（CSV_W）に書いて確かめる
 #[tokio::test]
 async fn 後ろに足す() {
     let tmp = WorkDir::create(None).unwrap();
@@ -4005,7 +4005,7 @@ async fn hive_形式の_parquet() {
     assert_eq!(parts("蓄積"), [("年=2026/月=11".to_string(), 2), ("年=2026/月=12".to_string(), 1)]);
 }
 
-/// 行を足すステップ（APPEND データセット; … INSERT; … RUN;）で、CSV に足す（リファレンス 12.10・7.9）
+/// 行を足すステップ（APPEND データセット; … INSERT; … RUN;）で、CSV に足す（リファレンス 13.10・6章）
 #[tokio::test(flavor = "multi_thread")]
 async fn csv_に行を足す_insert() {
     let tmp = WorkDir::create(None).unwrap();
@@ -4132,7 +4132,7 @@ async fn db_の表に書く() {
     let stats = run_src("APPEND 庫.sales;\n   FOREACH sys.for keep=(i -> n) rows=3;\n      番号 = n;\n      名前 = '名' || str(n);\n      IF n = 2 THEN 名前 = NULL;\n      日 = '2026-12-24'd;\n      INSERT;\n   END;\nRUN;").await.unwrap();
     assert!(stats.iter().any(|s| s.starts_with("INSERT 庫.sales: 3 行を足しました（DB の表 sales に足しました） → DB の表 sales（庫.sales）")), "{stats:?}");
     assert_eq!(cells(all), "1,E5908D31,0,2026-12-24,integer 2,,1,2026-12-24,integer 3,E5908D33,0,2026-12-24,integer");
-    // 行を足すステップ（APPEND 表; … INSERT; … RUN;。リファレンス 14章・7.9）: 列の名前と型は、DB に聞く。
+    // 行を足すステップ（APPEND 表; … INSERT; … RUN;。リファレンス 15章・6章）: 列の名前と型は、DB に聞く。
     // ステップの中で値を入れていない列は、送らない（DB の側の既定の値・自動の番号になる）。列 = null; と書けば、NULL を送る
     query("CREATE TABLE stock (id INTEGER PRIMARY KEY, \"品\" VARCHAR(20), \"状態\" VARCHAR(10) DEFAULT '未', \"数\" INTEGER, \"入荷\" DATE)");
     let stats = run_src("APPEND 庫.stock;\n   品 = 'りんご';\n   数 = 3;\n   INSERT;\n   FOREACH sys.for keep=(i -> n) rows=2;\n      品 = '品' || str(n);\n      数 += n;\n      入荷 = '2026-12-27'd;\n      INSERT;\n   END;\nRUN;").await.unwrap();
@@ -4497,7 +4497,7 @@ async fn ほかの道具が分けて書いたフォルダに足す() {
     assert!(err.contains("列「年」のフォルダの名前の書き方が、そろっていません（「%E5%B9%B4=…」と「年=…」のフォルダがあります"), "{err}");
 }
 
-/// 前方一致（STREAM ライブラリ.名前の頭:）: RUN; のステップでは、今ある、名前の合うデータセット（Parquet のライブラリ・CSV のライブラリ）を、名前の順に読む（リファレンス 9章）
+/// 前方一致（STREAM ライブラリ.名前の頭:）: RUN; のステップでは、今ある、名前の合うデータセット（Parquet のライブラリ・CSV のライブラリ）を、名前の順に読む（リファレンス 10章）
 #[tokio::test]
 async fn 前方一致で読む() {
     let tmp = WorkDir::create(None).unwrap();

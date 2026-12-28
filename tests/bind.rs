@@ -1,4 +1,4 @@
-//! バインド変数（リファレンス 8章）を通しで確かめるテスト。値の元は、work の下の bind フォルダの Parquet（bind.名前）
+//! バインド変数（リファレンス 9章）を通しで確かめるテスト。値の元は、work の下の bind フォルダの Parquet（bind.名前）
 
 use datafusion::prelude::*;
 use etl_engine::exec::{run_script, RunOptions, StepEvent};
@@ -628,7 +628,7 @@ async fn bind_の値を直す_消す_前の版を読む() {
     assert!(err.contains("bind ライブラリはバインド変数の置き場なので、LIB で定義できません"), "{err}");
 }
 
-/// 行を足すステップ（APPEND bind.名前; … INSERT; … RUN;。リファレンス 8.3・7.9）
+/// 行を足すステップ（APPEND bind.名前; … INSERT; … RUN;。リファレンス 9.3・6章）
 #[tokio::test(flavor = "multi_thread")]
 async fn bind_に行を足す_insert() {
     let rows = |t: &str| rows(t).iter().map(|l| l.trim_matches('|').to_string()).collect::<Vec<_>>();

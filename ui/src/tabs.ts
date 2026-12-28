@@ -8,7 +8,7 @@ import { sysIconOf } from "./tree";
 
 interface DataTab {
   dataset: string;
-  /** 版を選んで開いたタブなら、その版（リファレンス 7章） */
+  /** 版を選んで開いたタブなら、その版（リファレンス 8章） */
   version?: number;
   button: HTMLElement;
   pane: HTMLElement;
