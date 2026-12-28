@@ -99,6 +99,15 @@ const SAMPLE_DATA: &[(&str, &str)] = &[
             ('C001', '山田', '新宿区'),
             ('C002', '佐藤', '大阪市'))",
     ),
+    // 削除フラグのある履歴（リファレンス 21章）
+    (
+        "会員.parquet",
+        "SELECT column1 AS \"会員ID\", CAST(column2 AS DATE) AS \"更新日\", column3 AS \"住所\", column4 AS \"削除\" FROM (VALUES
+            ('M01', '2025-04-01', '千代田区', 0),
+            ('M01', '2026-06-01', '港区', 0),
+            ('M02', '2025-05-01', '大阪市', 0),
+            ('M02', '2026-03-01', '大阪市', 1))",
+    ),
     (
         "単価表.parquet",
         "SELECT column1 AS \"商品ID\", CAST(column2 AS DATE) AS \"適用開始\", CAST(column3 AS DATE) AS \"適用終了\", column4 AS \"単価\" FROM (VALUES
