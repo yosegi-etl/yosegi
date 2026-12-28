@@ -17,7 +17,7 @@
 //!    FOREACH データセット名 keep=列 [where=(条件)] [in=フラグ名] [key=列];
 //!       文...
 //!    END;
-//!    FOREACH 変数 in (開始 .. 終了);  FOREACH 変数 in (値, 値, ...);  FOREACH 別名 in (of 変数1-変数N ...);   （繰り返し。リファレンス 5章）
+//!    FOREACH 変数 in (開始 .. 終了);  FOREACH 変数 in (値, 値, ...);  FOREACH 別名 in (of 変数1-変数N ...);   （繰り返し。リファレンス 2.8）
 //!       文...
 //!    END;
 //!    ...（上記の文を0個以上、書いた順に実行）
@@ -506,7 +506,7 @@ pub enum Stmt {
     If(If),
     /// 内側の FOREACH
     ForEach(InnerForEach),
-    /// 繰り返し（FOREACH 変数 in (...)。リファレンス 5章）
+    /// 繰り返し（FOREACH 変数 in (...)。リファレンス 2.7）
     Iterate(Iterate),
     /// GROUPBY（集計）
     GroupBy(GroupBy),
@@ -524,7 +524,7 @@ pub struct InnerForEach {
     pub line: usize,
 }
 
-/// 繰り返し（FOREACH 変数 in (...); 文... END;。リファレンス 5章）
+/// 繰り返し（FOREACH 変数 in (...); 文... END;。リファレンス 2.7）
 #[derive(Debug, Clone, PartialEq)]
 pub struct Iterate {
     /// 繰り返す変数

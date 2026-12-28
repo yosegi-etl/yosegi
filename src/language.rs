@@ -203,7 +203,7 @@ pub fn flow(src: &str) -> Vec<FlowStep> {
 }
 
 /// この PC から読むシステム仮想データセット（sys.env・sys.file・sys.process など）の中身が入りうるステップの番号（1 から）。
-/// 「AI に相談」で、このステップの結果・記録を渡さないために使う（利用者の決定: sys は外す。決まりはリファレンス 15.2 に書く）。
+/// 「AI に相談」で、このステップの結果・記録を渡さないために使う（利用者の決定: sys は外す。決まりはリファレンス 15.3 に書く）。
 /// 計算だけで作るもの（日付・時刻と sys.for。SysDs::calculated）は、この PC の中身が入らないので数えない
 /// （数えると、sys.for で試しのデータを作るスクリプトは、どのステップも相談できなくなる。私の判断）。sys に無い名前は、数える。
 /// データは開かず、スクリプトを読むだけで決める。迷う所は、入りうるほうに倒す:
@@ -920,7 +920,7 @@ fn columns_table(columns: &[(String, String)]) -> String {
 }
 
 /// カーソルがどのオプションの中か（文の頭からカーソルの前までで、最後の「名前 =」）を見て、候補に出す列の型を決める。
-/// sum= / mean= は数値、min= / max= は比較できる型（数値・文字列・日付・日時）。ほかは全部（リファレンス 5.3）
+/// sum= / mean= は数値、min= / max= は比較できる型（数値・文字列・日付・日時）。ほかは全部（リファレンス 5.1）
 fn column_filter(stmt: &[(usize, Lex<'_>)], cursor: usize) -> fn(&str) -> bool {
     let before: Vec<&Lex> = stmt.iter().take_while(|(st, _)| *st < cursor).map(|(_, t)| t).collect();
     let option = before.windows(2).rev().find_map(|w| match (w[0], w[1]) {
@@ -1034,7 +1034,7 @@ pub fn complete<'a>(src: &str, line: usize, col: usize, places: impl Into<Places
             }
         }
     }
-    // 集計のオプション（sum= など）の中なら、使える型の列だけにする（リファレンス 5.3）
+    // 集計のオプション（sum= など）の中なら、使える型の列だけにする（リファレンス 5.1）
     let usable = column_filter(&all_toks[stmt_begin..], word_start);
     let mut seen: Vec<String> = Vec::new();
     let others: Vec<String> = datasets_in(&all_toks, &catalog).iter().map(|d| d.to_string()).filter(|d| !here.contains(d)).collect();

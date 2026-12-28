@@ -46,11 +46,11 @@ const CHAPTERS: &[(&str, &str)] = &[
     ("02_オプションとLOOKUP.md", include_str!("../docs/リファレンス/02_オプションとLOOKUP.md")),
     ("03_複数の行が紐づくとき.md", include_str!("../docs/リファレンス/03_複数の行が紐づくとき.md")),
     ("04_NULLと型と日付.md", include_str!("../docs/リファレンス/04_NULLと型と日付.md")),
-    ("05_繰り返しとGROUP_BY.md", include_str!("../docs/リファレンス/05_繰り返しとGROUP_BY.md")),
+    ("05_集計（GROUPBY）.md", include_str!("../docs/リファレンス/05_集計（GROUPBY）.md")),
     ("06_行をまたぐ値（RECALL）.md", include_str!("../docs/リファレンス/06_行をまたぐ値（RECALL）.md")),
     ("07_行の更新.md", include_str!("../docs/リファレンス/07_行の更新.md")),
     ("08_バインド変数.md", include_str!("../docs/リファレンス/08_バインド変数.md")),
-    ("09_データセットの並びと並列実行.md", include_str!("../docs/リファレンス/09_データセットの並びと並列実行.md")),
+    ("09_データセットの並び.md", include_str!("../docs/リファレンス/09_データセットの並び.md")),
     ("10_S3.md", include_str!("../docs/リファレンス/10_S3.md")),
     ("11_HIVE形式.md", include_str!("../docs/リファレンス/11_HIVE形式.md")),
     ("12_CSV.md", include_str!("../docs/リファレンス/12_CSV.md")),
@@ -62,6 +62,7 @@ const CHAPTERS: &[(&str, &str)] = &[
     ("18_実行時の決まり.md", include_str!("../docs/リファレンス/18_実行時の決まり.md")),
     ("19_動き続ける実行（LIVE）.md", include_str!("../docs/リファレンス/19_動き続ける実行（LIVE）.md")),
     ("20_AIに相談する.md", include_str!("../docs/リファレンス/20_AIに相談する.md")),
+    ("21_速さとメモリ.md", include_str!("../docs/リファレンス/21_速さとメモリ.md")),
 ];
 
 /// リファレンスの番号。中身が少しでも変われば変わる（相談の文にも入れ、古いリファレンスを渡したら AI が気づけるようにする）
@@ -351,6 +352,19 @@ mod tests {
     fn 囲みの印が中にあっても壊れない() {
         assert_eq!(fenced("etl", "/* ``` */\n"), "````etl\n/* ``` */\n````");
         assert_eq!(cell("a|b"), "a\\|b");
+    }
+
+    /// エディタの説明（syntax_docs）が案内する章・節が、リファレンスにあること
+    #[test]
+    fn 説明が案内する節はリファレンスにある() {
+        use crate::syntax_docs::{FUNCTIONS, KEYWORDS, OPTIONS};
+        let heads: Vec<&str> = CHAPTERS.iter().flat_map(|(_, text)| text.lines()).filter(|l| l.starts_with('#')).collect();
+        for (word, _, _, places) in KEYWORDS.iter().chain(OPTIONS).chain(FUNCTIONS) {
+            for place in places.split('・') {
+                let head = if place.contains('.') { format!("## {place} ") } else { format!("# {place}章 ") };
+                assert!(heads.iter().any(|h| h.starts_with(&head)), "{word}: リファレンスに {place} がありません");
+            }
+        }
     }
 
     #[test]

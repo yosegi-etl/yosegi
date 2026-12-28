@@ -79,7 +79,7 @@ fn examples() -> Vec<Example> {
     out
 }
 
-/// 例で使うデータ（ファイル名, 作る SQL）。リファレンスの2章に中身を載せている
+/// 例で使うデータ（ファイル名, 作る SQL）。リファレンスの README に中身を載せている
 const SAMPLE_DATA: &[(&str, &str)] = &[
     (
         "売上.parquet",
@@ -153,7 +153,7 @@ const SAMPLE_DATA: &[(&str, &str)] = &[
         "SELECT column1 AS \"明細ID\", column2 AS \"顧客ID\", CAST(column3 AS DATE) AS \"売上日\", column4 AS \"商品ID\", column5 AS \"数量\" FROM (VALUES
             (5, 'C002', '2026-12-01', 'P1', 1))",
     ),
-    // 売上を 2 行ずつの Row Group で書いたもの（Row Group 3 個。parallel=rowgroup。リファレンス 9章）
+    // 売上を 2 行ずつの Row Group で書いたもの（Row Group 3 個。parallel=rowgroup。リファレンス 21章）
     (
         "RG/売上.parquet",
         "SELECT column1 AS \"明細ID\", column2 AS \"顧客ID\", CAST(column3 AS DATE) AS \"売上日\", column4 AS \"商品ID\", column5 AS \"数量\" FROM (VALUES
