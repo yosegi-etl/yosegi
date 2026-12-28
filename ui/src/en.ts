@@ -57,7 +57,6 @@ export const EN: Record<string, string> = {
   "例: 顧客ID = 'C001' and 金額 > 1000": "e.g. 顧客ID = 'C001' and 金額 > 1000",
   "IF の条件と同じ書き方です。この行を実行する直前の値で確かめ、真のときだけ止まります。空にすると、いつも止まります。": "Same syntax as an IF condition. It is checked with the values just before this line runs, and execution stops only when it is true. Leave empty to always stop.",
   "決定 (Enter)": "OK (Enter)",
-  "やめる": "Cancel",
   "{0}行目で止まる条件": "Condition to stop at line {0}",
   "（前に止まったとき: {0}）": " (last stop: {0})",
   "{0}。{1}の値": "{0}. Value {1}",

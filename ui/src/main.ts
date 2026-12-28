@@ -201,10 +201,11 @@ function askArgs() {
   input.value = settings.args;
   input.placeholder = tx("名前=値（例: 月=2612 区分=月次）");
   const ok = el("button", tx("決める"));
-  const cancel = el("button", tx("やめる"));
+  const cancel = el("button", "×", "close"); // 右上の ×（ほかのウインドウと同じ）
+  cancel.title = tx("閉じる");
   const foot = el("div", "", "foot");
-  foot.append(cancel, ok);
-  dialog.append(el("h2", tx("引数")), el("p", tx("スクリプトに渡す値です。名前=値 を空白で区切って並べます。スクリプトでは sys.args で受け取ります")), input, foot);
+  foot.append(ok);
+  dialog.append(el("h2", tx("引数")), el("p", tx("スクリプトに渡す値です。名前=値 を空白で区切って並べます。スクリプトでは sys.args で受け取ります")), input, foot, cancel);
   const done = () => {
     settings.args = input.value.trim();
     localStorage.setItem("args", settings.args);

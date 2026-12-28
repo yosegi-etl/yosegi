@@ -185,8 +185,8 @@ details[open] > summary::before { transform: rotate(45deg); margin-bottom: 3px; 
 .libdef .file input { flex: 1; }
 .libdef .choices { display: flex; gap: 16px; }
 .libdef .field .hint.bad { color: #b00; }
-.libdef > button.close { position: absolute; top: 6px; right: 8px; width: 28px; height: 28px; border: none; background: none; font-size: 20px; line-height: 1; color: #6b6190; cursor: pointer; border-radius: 4px; }
-.libdef > button.close:hover { background: var(--wis-hover); color: #222; }
+.lookup button.close, dialog.ask-line button.close { position: absolute; top: 6px; right: 8px; width: 28px; height: 28px; border: none; background: none; font-size: 20px; line-height: 1; color: #6b6190; cursor: pointer; border-radius: 4px; }
+.lookup button.close:hover, dialog.ask-line button.close:hover { background: var(--wis-hover); color: #222; }
 .libdef .field[hidden] { display: none; }
 .libdef .sample-head > button { font: inherit; padding: 1px 12px; }
 .libdef.wide { width: 1240px; max-width: 96vw; }

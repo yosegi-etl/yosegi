@@ -102,9 +102,11 @@ export function createBreakpoints(editor: monaco.editor.IStandaloneCodeEditor) {
   const ok = document.createElement("button");
   ok.textContent = tx("決定 (Enter)");
   const cancel = document.createElement("button");
-  cancel.textContent = tx("やめる");
-  foot.append(problem, ok, cancel);
-  dialog.append(title, input, hint, foot);
+  cancel.className = "close"; // 右上の ×（ほかのウインドウと同じ）
+  cancel.textContent = "×";
+  cancel.title = tx("閉じる");
+  foot.append(problem, ok);
+  dialog.append(title, input, hint, foot, cancel);
   document.body.append(dialog);
   let editing = 0; // 条件を書いている行
 

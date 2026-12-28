@@ -160,7 +160,7 @@ export function askLookup(dataset: string, form: LookupForm, preview: Preview<Lo
 
   const problem = el("span", { className: "problem" });
   const ok = el("button", { type: "submit", textContent: tx("挿入") });
-  const cancel = el("button", { type: "button", textContent: tx("やめる") });
+  const cancel = el("button", { type: "button", className: "close", textContent: "×", title: tx("閉じる") });
   /** 今の選び方（足りないものがあれば null） */
   const chosen = (): LookupChoice | null =>
     missing()
@@ -193,7 +193,8 @@ export function askLookup(dataset: string, form: LookupForm, preview: Preview<Lo
     variables,
     ...shown.dataNodes,
     ...shown.codeNodes,
-    el("div", { className: "foot" }, problem, ok, cancel),
+    el("div", { className: "foot" }, problem, ok),
+    cancel,
   );
   const dialog = el("dialog", { className: "lookup" }, body);
 
@@ -227,7 +228,7 @@ export function askLookup(dataset: string, form: LookupForm, preview: Preview<Lo
       choice = chosen();
       if (!choice) e.preventDefault();
     });
-    // Esc・「やめる」・「挿入」のどれでも、閉じたら終わり
+    // Esc・右上の ×・「挿入」のどれでも、閉じたら終わり
     dialog.addEventListener("close", () => {
       dialog.remove();
       resolve(choice);
@@ -243,7 +244,7 @@ export function askStream(dataset: string, preview: Preview<string>): Promise<st
   const where = el("input", { type: "text", className: "where", placeholder: tx("例: 数量 >= 2（書かなければ、全部の行を読みます）"), spellcheck: false });
   const problem = el("span", { className: "problem" });
   const ok = el("button", { type: "submit", textContent: tx("挿入") });
-  const cancel = el("button", { type: "button", textContent: tx("やめる") });
+  const cancel = el("button", { type: "button", className: "close", textContent: "×", title: tx("閉じる") });
   let bad = ""; // 条件の誤り（あれば、挿入できない）
   const shown = previewPart(preview, () => (bad ? null : where.value.trim()));
   const body = el(
@@ -254,7 +255,8 @@ export function askStream(dataset: string, preview: Preview<string>): Promise<st
     el("h3", {}, tx("読み込むデータの範囲を指定"), el("span", { className: "hint", textContent: tx("where= に書く条件。データの見本も、この条件で絞ります") })),
     where,
     ...shown.codeNodes,
-    el("div", { className: "foot" }, problem, ok, cancel),
+    el("div", { className: "foot" }, problem, ok),
+    cancel,
   );
   const dialog = el("dialog", { className: "lookup" }, body);
 

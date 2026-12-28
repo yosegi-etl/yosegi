@@ -52,7 +52,7 @@ export function askNewDef(library: { name: string; path: string }, folder: strin
   const text = el("pre", { className: "preview" });
   const problem = el("span", { className: "problem" });
   const ok = el("button", { type: "button", textContent: tx("作る") });
-  const cancel = el("button", { type: "button", textContent: tx("やめる") });
+  const cancel = el("button", { type: "button", className: "close", textContent: "×", title: tx("閉じる") });
   const lastNumber = el("span", { className: "number" });
   const lastStep = el("section", { className: "step" }, el("h3", {}, lastNumber, tx("確かめて作る"), el("span", { className: "hint", textContent: tx("この内容でファイルを作ります") })), text);
   // 左: 名前と種類。右: 種類ごとの設定を、上から順に（名前と種類を決めるまでは閉じている）
@@ -71,7 +71,8 @@ export function askNewDef(library: { name: string; path: string }, folder: strin
     { className: "lookup vds" },
     el("h2", {}, tx(`新しい定義（.ysgio）を作る — ライブラリ {0}`, library.name)),
     el("div", { className: "panes" }, left, right),
-    el("div", { className: "foot" }, problem, cancel, ok),
+    el("div", { className: "foot" }, problem, ok),
+    cancel,
   );
 
   const form = (): NewDef => ({
