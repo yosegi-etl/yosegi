@@ -901,7 +901,7 @@ pub struct Output {
     pub drop: Vec<String>,
     /// APPEND 文（今あるファイルの後ろに足す。リファレンス 17.9）。OUTPUT 文なら false
     pub append: bool,
-    /// MODIFY 文の key=（DB の表の、この列が合う行を変更する。リファレンス 16.6）。MODIFY 文でなければ空
+    /// MODIFY 文の key=（DB の表の、この列が合う行を変更する。リファレンス 17.7）。MODIFY 文でなければ空
     pub modify_key: Vec<String>,
     /// UPDATE 文（読んでいる STREAM のデータセットの、今の行を更新する。out はそのデータセット。keep の最後は行番号。
     /// 構文解析のときは、keep は行番号だけで、drop が更新しない列。実行のときに、変える列を keep に入れて drop を空にする）
@@ -3170,7 +3170,7 @@ impl Parser {
         Ok(Stmt::Output(Output { out, keep, names, drop, append: false, modify_key: Vec::new(), update: false, delete: false, erase: false, insert: false, partition, line }))
     }
 
-    /// MODIFY データセット key=列 [keep=変数 ｜ drop=変数];（DB の表の、キーが合う行を変更する。リファレンス 16.6）
+    /// MODIFY データセット key=列 [keep=変数 ｜ drop=変数];（DB の表の、キーが合う行を変更する。リファレンス 17.7）
     /// UPDATE [drop=(列 …)];（読んでいる STREAM のデータセットの、今の行を更新する。変えるのは、ステップの中で値を入れた列。
     /// drop= は、更新しない列。どの列かは、実行のときにデータセットの列と見比べて決める（exec::set_update_columns）。リファレンス 17章）
     fn parse_update(&mut self) -> Result<Stmt, ParseError> {
@@ -3233,7 +3233,7 @@ impl Parser {
         Ok(Stmt::Output(Output { out: Some(out), keep: row.clone(), names: row, drop: Vec::new(), append: false, modify_key: Vec::new(), update: true, delete: true, erase: false, insert: false, partition: Vec::new(), line }))
     }
 
-    /// ERASE データセット key=列;（DB の表の、キーが合う行を消す。リファレンス 16.7）
+    /// ERASE データセット key=列;（DB の表の、キーが合う行を消す。リファレンス 17.7）
     fn parse_erase(&mut self) -> Result<Stmt, ParseError> {
         self.check_semi()?;
         let token = self.next(); // ERASE

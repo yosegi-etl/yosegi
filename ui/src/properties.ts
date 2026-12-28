@@ -206,7 +206,7 @@ export async function showProperties(dataset: string, context: { source: string;
     vacuum.title = tx(`最新の姿で書き直して、前の版と消した行を無くします（STREAM {0}; OUTPUT {1}; RUN; と同じ）。読むのが速くなり、ファイルが小さくなります。元に戻せません`, dataset, dataset);
     const result = el("span", "", "none");
     vacuum.addEventListener("click", async () => {
-      const message = tx(`{0} の版をまとめ直します。\n\n最新の姿（版 {1}）で書き直して、前の版と、消した行を無くします。前の版には戻せなくなります。\nライブラリに write の指定が要ります。大きなデータセットでは、時間がかかります。`, dataset, last);
+      const message = tx(`{0} の版をまとめ直します。\n\n最新の姿（版 {1}）で書き直して、前の版と、消した行を無くします。前の版には戻せなくなります。\nライブラリは LIB_W で書いておきます。大きなデータセットでは、時間がかかります。`, dataset, last);
       if (!(await invoke<boolean>("confirm", { message, yes: tx("まとめ直す") }))) return;
       vacuum.disabled = true;
       result.textContent = tx(" まとめ直しています…");

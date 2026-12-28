@@ -369,7 +369,7 @@ export const EN: Record<string, string> = {
   "（元の行）": "(original rows)",
   "版をまとめ直す…": "Compact versions…",
   "最新の姿で書き直して、前の版と消した行を無くします（STREAM {0}; OUTPUT {1}; RUN; と同じ）。読むのが速くなり、ファイルが小さくなります。元に戻せません": "Rewrites the dataset in its latest state and removes earlier versions and deleted rows (same as STREAM {0}; OUTPUT {1}; RUN;). Reading gets faster and the file gets smaller. This cannot be undone",
-  "{0} の版をまとめ直します。\n\n最新の姿（版 {1}）で書き直して、前の版と、消した行を無くします。前の版には戻せなくなります。\nライブラリに write の指定が要ります。大きなデータセットでは、時間がかかります。": "Compact the versions of {0}.\n\nThe dataset is rewritten in its latest state (version {1}), and earlier versions and deleted rows are removed. You will not be able to go back to earlier versions.\nThe library must be writable. This takes time for large datasets.",
+  "{0} の版をまとめ直します。\n\n最新の姿（版 {1}）で書き直して、前の版と、消した行を無くします。前の版には戻せなくなります。\nライブラリは LIB_W で書いておきます。大きなデータセットでは、時間がかかります。": "Compact the versions of {0}.\n\nThe dataset is rewritten in its latest state (version {1}), and earlier versions and deleted rows are removed. You will not be able to go back to earlier versions.\nThe library must be writable. This takes time for large datasets.",
   "まとめ直す": "Compact",
   " まとめ直しています…": " Compacting…",
   " まとめ直せませんでした: ": " Could not compact: ",

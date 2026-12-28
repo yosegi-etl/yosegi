@@ -3636,6 +3636,11 @@ async fn run_step_bound(program: &Program, opts: &RunOptions, work: &WorkDir, bi
         let stats = vec![Stat::new(fe.line, &title, format!("{}: 読むデータセットが 1 つも在りません（名前の合うデータセットが、まだ置かれていません）。このステップは実行しませんでした", title.trim_end_matches(':')))];
         return Ok(RunResult { written: Vec::new(), stats, pandora });
     }
+    // バインド変数に 2 個以上入っているとき（構文の段階では、何個か分からない）: 直す・版を選ぶのは、1 つのデータセットだけ
+    if fe.datasets.len() > 1 && (has_update_stmt(program) || fe.version.is_some()) {
+        let what = if fe.version.is_some() { "version= で版を選べる" } else { "UPDATE・DELETE で直せる" };
+        return Err(plan_err(format!("{}行目: STREAM {}: {what}のは、STREAM で読むデータセットが 1 つのときだけです（バインド変数に {} 個入っています）", fe.line, fe.dataset, fe.datasets.len())));
+    }
     let (out_targets, out_index, group_targets, input_ids, out_appends) = check_outputs(program, &libs, &input_names)?;
     // 入力と同じファイルに書き出すなら、統計に添える（spec §9）
     let replaced = |path: &Path| if input_ids.contains(&path_identity(path)) { "（入力を置き換えました）" } else { "" };

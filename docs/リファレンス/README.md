@@ -23,8 +23,8 @@
 - 13章 [入門: 文の意味を比べる（ベクトル・近さ・top-k）](13_入門_文の意味を比べる.md)
 - 14章 [S3 のデータを読む・書く（つなぎ方・できること）](14_S3.md)
 - 15章 [HIVE 形式の Parquet（Spark などと互換。HIVE / HIVE_W / HIVE_A）](15_HIVE形式.md)
-- 16章 [DB の表を読む・書く（ODBC / ODBC_W / ODBC_A・MODIFY・ERASE）](16_DBの表に書く.md)
-- 17章 [行を更新する・消す・足す（UPDATE・DELETE・INSERT・版）](17_行の更新.md)
+- 16章 [DB の表を読む・書く（ODBC / ODBC_W / ODBC_A）](16_DBの表に書く.md)
+- 17章 [行を足す・変える・消す（INSERT・UPDATE・DELETE・版。DB の表は MODIFY・ERASE）](17_行の更新.md)
 - 18章 [EXCEL の取り込み（EXCEL）](18_EXCELの取り込み.md)
 
 ## 例の読み方

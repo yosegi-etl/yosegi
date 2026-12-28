@@ -150,6 +150,15 @@ async fn update_のエラー() {
     // LIVE; のステップでは、使えない
     let e = step(&dir, "BIND ds 対象 = (売上);\nSTREAM t.@対象;\n  UPDATE;\nLIVE;").await.err().unwrap_or_default();
     assert!(e.contains("LIVE; のステップでは、読んでいるデータセットを直せません"), "{e}");
+    // データセット型のバインド変数に 2 個入っているときは、直すことも、版を選ぶこともできない
+    std::fs::copy(tmp.path().join("売上.parquet"), tmp.path().join("売上2.parquet")).unwrap();
+    for (body, want) in [
+        ("BIND ds 対象 = (売上 売上2);\nSTREAM t.@対象;\n  額 = 0;\n  UPDATE;\nRUN;", "UPDATE・DELETE で直せるのは、STREAM で読むデータセットが 1 つのときだけです（バインド変数に 2 個入っています）"),
+        ("BIND ds 対象 = (売上 売上2);\nSTREAM t.@対象 version=1;\n  OUTPUT work.x;\nRUN;", "version= で版を選べるのは、STREAM で読むデータセットが 1 つのときだけです（バインド変数に 2 個入っています）"),
+    ] {
+        let e = step(&dir, body).await.err().unwrap_or_default();
+        assert!(e.contains(want), "「{want}」が無い: {e}");
+    }
     // どれも、ファイルを変えていない
     assert_eq!(plain(&dir, "売上").await, BASE);
     assert_eq!(etl_engine::update::list_of(&tmp.path().join("売上.parquet")).unwrap(), []);
