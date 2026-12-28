@@ -159,7 +159,7 @@ mod tests {
     const SRC: &str = "LIB 売上 'data';\nSTREAM 売上.売上明細;\n   GROUPBY work.合計 key=顧客ID sum=売上;\nRUN;\nSTREAM work.合計;\n   LOOKUP 売上.顧客マスタ keep=顧客名 key=顧客ID;\nRUN;\n";
 
     /// 2026-12-21 に Opus 5.5 から実際に返ってきた返事（説明は一部だけ）。同じ文を直す、別々の案が2つ入っている
-    const REPLY: &str = "ログだけでは原因を1つに絞れません。\n\n## 確かめ方\n\n```書き換え\n<<<<<<< 前\n   LOOKUP 売上.顧客マスタ keep=顧客名 key=顧客ID;\n=======\n   LOOKUP 売上.顧客マスタ keep=顧客名 key=顧客ID in=見つかった;\n   IF 顧客ID is null THEN 原因 = '売上の顧客IDがNULL';\n   ELSE IF 見つかった = 0 THEN 原因 = 'マスタに一致するIDなし';\n   ELSE IF 顧客名 is null THEN 原因 = '最新行の顧客名がNULL';\n   ELSE IF length(strip(顧客名)) = 0 THEN 原因 = '最新行の顧客名が空白';\n   ID文字数 = length(顧客ID);\n>>>>>>> 後\n```\n\n## 直し方\n\n```書き換え\n<<<<<<< 前\n   LOOKUP 売上.顧客マスタ keep=顧客名 key=顧客ID;\n=======\n   LOOKUP 売上.顧客マスタ keep=顧客名 key=顧客ID where=(顧客名 is not null);\n>>>>>>> 後\n```\n";
+    const REPLY: &str = "ログだけでは原因を1つに絞れません。\n\n## 確かめ方\n\n```書き換え\n<<<<<<< 前\n   LOOKUP 売上.顧客マスタ keep=顧客名 key=顧客ID;\n=======\n   LOOKUP 売上.顧客マスタ keep=顧客名 key=顧客ID in=見つかった;\n   IF 顧客ID is null THEN 原因 = '売上の顧客IDがNULL';\n   ELSE IF 見つかった = 0 THEN 原因 = 'マスタに一致するIDなし';\n   ELSE IF 顧客名 is null THEN 原因 = '最新行の顧客名がNULL';\n   ELSE IF length(TRIM(顧客名)) = 0 THEN 原因 = '最新行の顧客名が空白';\n   ID文字数 = length(顧客ID);\n>>>>>>> 後\n```\n\n## 直し方\n\n```書き換え\n<<<<<<< 前\n   LOOKUP 売上.顧客マスタ keep=顧客名 key=顧客ID;\n=======\n   LOOKUP 売上.顧客マスタ keep=顧客名 key=顧客ID where=(顧客名 is not null);\n>>>>>>> 後\n```\n";
 
     fn r(before: &str, after: &str) -> Rewrite {
         Rewrite { before: before.into(), after: after.into() }

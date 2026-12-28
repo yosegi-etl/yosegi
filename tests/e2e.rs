@@ -3538,7 +3538,7 @@ async fn 出力先がコアの数より多いステップ() {
 async fn sys_env_は環境変数を返す() {
     // テストの中で環境変数を変えると、ほかのテストに響くので、どの PC にもある PATH を見る（Windows では Path とも書く）
     let all = std::env::vars_os().count();
-    let src = "STREAM sys.env;\n   OUTPUT work.全部;\n   IF upcase(name) = 'PATH' and length(value) > 0 THEN OUTPUT work.path;\nRUN;\n";
+    let src = "STREAM sys.env;\n   OUTPUT work.全部;\n   IF UPPER(name) = 'PATH' and length(value) > 0 THEN OUTPUT work.path;\nRUN;\n";
     let script = etl_engine::parser::parse_script(src).unwrap();
     let mut written = Vec::new();
     etl_engine::exec::run_script(&script, &RunOptions::default(), &mut |event| {

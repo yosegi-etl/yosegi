@@ -136,9 +136,9 @@ pub enum Func {
     Int,
     Mod,
     Length,
-    Upcase,
-    Lowcase,
-    Strip,
+    Upper,
+    Lower,
+    Trim,
     Substr,
     Index,
     Replace,
@@ -227,7 +227,7 @@ pub(crate) fn dot(a: &[f32], b: &[f32]) -> f64 {
 }
 
 /// 使える関数の名前（エラーの案内用。リファレンス 9章の表の順）
-pub(crate) const FUNC_NAMES: &str = "coalesce, abs, round, int, mod, length, upcase, lowcase, strip, substr, index, replace, split, capture, match, zfill, text, str, num, date, year, month, day, weekday, qtr, week, ymd, hour, minute, second, datepart, dhms, datetime, add_months, add_dates, intck, today, cosine";
+pub(crate) const FUNC_NAMES: &str = "coalesce, abs, round, int, mod, length, upper, lower, trim, substr, index, replace, split, capture, match, zfill, text, str, num, date, year, month, day, weekday, qtr, week, ymd, hour, minute, second, datepart, dhms, datetime, add_months, add_dates, intck, today, cosine";
 
 impl Func {
     /// 関数名（小文字）から関数を探す
@@ -240,9 +240,9 @@ impl Func {
             "mod" => Func::Mod,
             "cosine" => Func::Cosine,
             "length" => Func::Length,
-            "upcase" => Func::Upcase,
-            "lowcase" => Func::Lowcase,
-            "strip" => Func::Strip,
+            "upper" => Func::Upper,
+            "lower" => Func::Lower,
+            "trim" => Func::Trim,
             "substr" => Func::Substr,
             "index" => Func::Index,
             "replace" => Func::Replace,
@@ -296,9 +296,9 @@ impl Func {
             Func::Mod => "mod(数値, 割る数)",
             Func::Cosine => "cosine(ベクトル, ベクトル)",
             Func::Length => "length(文字列)",
-            Func::Upcase => "upcase(文字列)",
-            Func::Lowcase => "lowcase(文字列)",
-            Func::Strip => "strip(文字列)",
+            Func::Upper => "upper(文字列)",
+            Func::Lower => "lower(文字列)",
+            Func::Trim => "trim(文字列)",
             Func::Substr => "substr(文字列, 開始, 長さ) / substr(文字列, 開始)",
             Func::Index => "index(文字列, 探す文字列)",
             Func::Replace => "replace(文字列, 元, 新)",
@@ -368,7 +368,7 @@ impl Func {
                 all(&Kind::Str, "文字列")?;
                 Ok(Kind::Int)
             }
-            Func::Upcase | Func::Lowcase | Func::Strip | Func::Replace => {
+            Func::Upper | Func::Lower | Func::Trim | Func::Replace => {
                 all(&Kind::Str, "文字列")?;
                 Ok(Kind::Str)
             }
@@ -545,10 +545,10 @@ impl Func {
                 (a, b) => Value::Float(as_f64(a) % as_f64(b)),
             },
             Func::Length => Value::Int(text(args[0]).chars().count() as i64),
-            Func::Upcase => change_case(text(args[0]), true),
-            Func::Lowcase => change_case(text(args[0]), false),
+            Func::Upper => change_case(text(args[0]), true),
+            Func::Lower => change_case(text(args[0]), false),
             // 全角の空白も除く
-            Func::Strip => string(text(args[0]).trim()),
+            Func::Trim => string(text(args[0]).trim()),
             Func::Split => {
                 // 区切りで分けた n 番目（1 から）。区切りが空・n が 1 より小さいときは範囲外。n 番目が無ければ NULL
                 let (s, sep, n) = (text(args[0]), text(args[1]), int(args[2]));
@@ -1772,7 +1772,7 @@ mod tests {
     #[test]
     fn エラー_関数() {
         for (src, msg) in [
-            ("nendo(dt)", "関数「nendo」はありません（使える関数: coalesce, abs, round, int, mod, length, upcase, lowcase, strip, substr, index, replace, split, capture, match, zfill, text, str, num, date, year, month, day, weekday, qtr, week, ymd, hour, minute, second, datepart, dhms, datetime, add_months, add_dates, intck, today, cosine）"),
+            ("nendo(dt)", "関数「nendo」はありません（使える関数: coalesce, abs, round, int, mod, length, upper, lower, trim, substr, index, replace, split, capture, match, zfill, text, str, num, date, year, month, day, weekday, qtr, week, ymd, hour, minute, second, datepart, dhms, datetime, add_months, add_dates, intck, today, cosine）"),
             ("year(dt, 1)", "関数 year の引数の数が違います（1 個必要です。year(日付・日時)）"),
             ("ymd(2026, 1)", "関数 ymd の引数の数が違います（3 個必要です。ymd(年, 月, 日)）"),
             ("year()", "関数 year の引数の数が違います"),
@@ -1978,9 +1978,9 @@ mod tests {
     fn 文字列の関数() {
         assert_eq!(eval("length('日本語abc')"), (Value::Int(6), Kind::Int));
         assert_eq!(eval("length('')"), (Value::Int(0), Kind::Int));
-        assert_eq!(eval("upcase('abcＡｂ')"), (s("ABCＡＢ"), Kind::Str));
-        assert_eq!(eval("lowcase('ABC')"), (s("abc"), Kind::Str));
-        assert_eq!(eval("strip('　 東京 　')"), (s("東京"), Kind::Str)); // 全角の空白も除く
+        assert_eq!(eval("upper('abcＡｂ')"), (s("ABCＡＢ"), Kind::Str));
+        assert_eq!(eval("lower('ABC')"), (s("abc"), Kind::Str));
+        assert_eq!(eval("trim('　 東京 　')"), (s("東京"), Kind::Str)); // 全角の空白も除く
         assert_eq!(eval("substr('東京都港区', 3)"), (s("都港区"), Kind::Str));
         assert_eq!(eval("substr('東京都港区', 1, 2)"), (s("東京"), Kind::Str));
         assert_eq!(eval("substr('東京', 2, 10)"), (s("京"), Kind::Str));
@@ -2034,9 +2034,9 @@ mod tests {
         // 7 文字（21 バイト）と 8 文字（24 バイト）の日本語
         assert_eq!(eval("'あいうえおかき' || ''"), (s("あいうえおかき"), Kind::Str));
         assert_eq!(eval("'あいうえお' || 'かきく'"), (s("あいうえおかきく"), Kind::Str));
-        assert_eq!(eval(&format!("upcase('{a22}x')")), (s(&format!("{}X", "A".repeat(22))), Kind::Str));
-        assert_eq!(eval("upcase('顧客_abc')"), (s("顧客_ABC"), Kind::Str));
-        assert_eq!(eval("lowcase('ÄÖÜ_ABC')"), (s("äöü_abc"), Kind::Str));
+        assert_eq!(eval(&format!("upper('{a22}x')")), (s(&format!("{}X", "A".repeat(22))), Kind::Str));
+        assert_eq!(eval("upper('顧客_abc')"), (s("顧客_ABC"), Kind::Str));
+        assert_eq!(eval("lower('ÄÖÜ_ABC')"), (s("äöü_abc"), Kind::Str));
         assert_eq!(eval("substr('あいうえおかきくけこさしすせそ', 14)"), (s("せそ"), Kind::Str));
         assert_eq!(eval("substr('あいうえおかきくけこさしすせそ', 2, 0)"), (s(""), Kind::Str));
         assert_eq!(eval("substr('abc', 3, 1)"), (s("c"), Kind::Str));

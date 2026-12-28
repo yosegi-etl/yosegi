@@ -47,7 +47,7 @@ RUN;
 <<<<<<< 前
    LOOKUP 売上.顧客 keep=顧客名 key=顧客ID;
 =======
-   照合ID = upcase(strip(顧客ID));
+   照合ID = UPPER(TRIM(顧客ID));
    LOOKUP 売上.顧客 keep=顧客名 key=(照合ID -> 顧客ID) in=あり;
    IF あり = 0 THEN 顧客名 = '（不明）';
 >>>>>>> 後
