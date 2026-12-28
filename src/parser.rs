@@ -17,7 +17,7 @@
 //!    FOREACH データセット名 keep=列 [where=(条件)] [in=フラグ名] [key=列];
 //!       文...
 //!    END;
-//!    FOREACH 変数 in (開始 .. 終了);  FOREACH 変数 in (値, 値, ...);  FOREACH 別名 in (of 変数1-変数N ...);   （繰り返し。リファレンス 23.11）
+//!    FOREACH 変数 in (開始 .. 終了);  FOREACH 変数 in (値, 値, ...);  FOREACH 別名 in (of 変数1-変数N ...);   （繰り返し。リファレンス 23.4）
 //!       文...
 //!    END;
 //!    ...（上記の文を0個以上、書いた順に実行）
@@ -506,7 +506,7 @@ pub enum Stmt {
     If(If),
     /// 内側の FOREACH
     ForEach(InnerForEach),
-    /// 繰り返し（FOREACH 変数 in (...)。リファレンス 23.10）
+    /// 繰り返し（FOREACH 変数 in (...)。リファレンス 23.3）
     Iterate(Iterate),
     /// GROUPBY（集計）
     GroupBy(GroupBy),
@@ -524,7 +524,7 @@ pub struct InnerForEach {
     pub line: usize,
 }
 
-/// 繰り返し（FOREACH 変数 in (...); 文... END;。リファレンス 23.10）
+/// 繰り返し（FOREACH 変数 in (...); 文... END;。リファレンス 23.3）
 #[derive(Debug, Clone, PartialEq)]
 pub struct Iterate {
     /// 繰り返す変数
@@ -4090,7 +4090,7 @@ pub struct CsvDef {
     pub columns: Vec<CsvColumn>,
     /// rownum=（行番号を入れる列の名前。STREAM に rownum= を書いたステップが、読むときに入れる）
     pub rownum: Option<String>,
-    /// filter=（データセットにするファイルの名前の形。「名前の形.拡張子」。無ければ *.csv。リファレンス 13.1）
+    /// filter=（データセットにするファイルの名前の形。「名前の形.拡張子」。無ければ *.csv。リファレンス 13.3）
     pub filter: Option<String>,
     /// EXCEL のライブラリなら、読むシート（かテーブル）。CSV の場所は、Excel のファイル（src/excel.rs）
     pub excel: Option<crate::excel::Source>,

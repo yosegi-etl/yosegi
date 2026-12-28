@@ -1,4 +1,4 @@
-//! CSV の書き出し（CSV_W ／ CSV_A のライブラリのデータセットを出力先にした OUTPUT・APPEND・GROUPBY。リファレンス 13.8）。
+//! CSV の書き出し（CSV_W ／ CSV_A のライブラリのデータセットを出力先にした OUTPUT・APPEND・GROUPBY。リファレンス 13.5）。
 //!
 //! - 出力先の名前から、書き出す CSV の場所（フォルダ/名前.csv）を決めて、書き方を覚える（[`target_for_lib`]）。
 //! - 書き出し役（src/output.rs の OutputWriter）は、場所から書き方を引く（[`target`]）

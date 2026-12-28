@@ -1548,7 +1548,7 @@ fn run_stmts(
                 }
             }
             PStmt::Iterate { slot, source, body, line, var } => {
-                // 値の並びは繰り返しの開始時に1回だけ計算する（リファレンス 23.10）
+                // 値の並びは繰り返しの開始時に1回だけ計算する（リファレンス 23.3）
                 match source {
                     PIter::Range(from, to) => {
                         let (from, to) = (from.eval(pdv)?, to.eval(pdv)?);
@@ -4381,7 +4381,7 @@ pub(crate) fn note_csv(libs: &Libraries, program: &Program, pandora: &mut Pandor
     }
     for (dataset, len, file_len) in std::mem::take(&mut *libs.pending_notes.lock().expect("足している途中の記録")) {
         let (line, label) = stmt_of(&dataset);
-        let what = "足している途中の印（.rollback）があるファイルなので、足す前の部分だけを読みました（ほかの実行が足している最中か、足している途中で止まったままです。リファレンス 20.4）";
+        let what = "足している途中の印（.rollback）があるファイルなので、足す前の部分だけを読みました（ほかの実行が足している最中か、足している途中で止まったままです。リファレンス 20.3）";
         pandora.add_count(line, &label, what, 1, format!("{dataset}: 先頭から {len} バイトまで（ファイルは {file_len} バイト）"));
     }
     if check_changes {

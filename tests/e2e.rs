@@ -663,7 +663,7 @@ RUN;",
     assert_eq!(shown, expected);
 }
 
-/// 繰り返し（リファレンス 23.10）: 値の範囲・日付の範囲・値の並び、入れ子。
+/// 繰り返し（リファレンス 23.3）: 値の範囲・日付の範囲・値の並び、入れ子。
 /// 開始か終了が NULL なら0回、繰り返しの後は最後の回の値が残る。
 #[tokio::test]
 async fn 繰り返し() {
@@ -721,7 +721,7 @@ RUN;";
     assert!(e.contains("1行目: FOREACH i in: 繰り返しの回数（9 回）が上限（8 回）を超えました"), "{e}");
 }
 
-/// 変数の並びの繰り返し（リファレンス 23.11）: 横に長いデータの NULL を 0 にし、合計と最大を求める。
+/// 変数の並びの繰り返し（リファレンス 23.4）: 横に長いデータの NULL を 0 にし、合計と最大を求める。
 /// v への代入は、その回の変数（売上1〜売上3）そのものを書き換える。
 #[tokio::test]
 async fn 変数の並びの繰り返し() {
@@ -4005,7 +4005,7 @@ async fn hive_形式の_parquet() {
     assert_eq!(parts("蓄積"), [("年=2026/月=11".to_string(), 2), ("年=2026/月=12".to_string(), 1)]);
 }
 
-/// 行を足すステップ（APPEND データセット; … INSERT; … RUN;）で、CSV に足す（リファレンス 13.10・6章）
+/// 行を足すステップ（APPEND データセット; … INSERT; … RUN;）で、CSV に足す（リファレンス 13.6・6章）
 #[tokio::test(flavor = "multi_thread")]
 async fn csv_に行を足す_insert() {
     let tmp = WorkDir::create(None).unwrap();

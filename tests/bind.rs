@@ -628,7 +628,7 @@ async fn bind_の値を直す_消す_前の版を読む() {
     assert!(err.contains("bind ライブラリはバインド変数の置き場なので、LIB で定義できません"), "{err}");
 }
 
-/// 行を足すステップ（APPEND bind.名前; … INSERT; … RUN;。リファレンス 9.3・6章）
+/// 行を足すステップ（APPEND bind.名前; … INSERT; … RUN;。リファレンス 9.2・6章）
 #[tokio::test(flavor = "multi_thread")]
 async fn bind_に行を足す_insert() {
     let rows = |t: &str| rows(t).iter().map(|l| l.trim_matches('|').to_string()).collect::<Vec<_>>();

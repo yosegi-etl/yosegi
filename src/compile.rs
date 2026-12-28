@@ -45,7 +45,7 @@ pub struct Var {
     pub origin: Option<Origin>,
 }
 
-/// コンパイル済みの繰り返す値の並び（リファレンス 23.10）
+/// コンパイル済みの繰り返す値の並び（リファレンス 23.3）
 #[derive(Debug, Clone, PartialEq)]
 pub enum PIter {
     /// 開始 .. 終了（両端を含む。整数か日付）
@@ -120,7 +120,7 @@ pub enum PStmt {
         body: Vec<PStmt>,
         line: usize,
     },
-    /// 繰り返し（FOREACH 変数 in (...)。リファレンス 23.10）。値を1つずつ slot に入れて body を繰り返す
+    /// 繰り返し（FOREACH 変数 in (...)。リファレンス 23.3）。値を1つずつ slot に入れて body を繰り返す
     Iterate {
         slot: usize,
         source: PIter,
@@ -339,7 +339,7 @@ pub enum SourceSchema<'a> {
 struct Vars {
     vars: Vec<Var>,
     index: HashMap<String, usize>,
-    /// 変数の並びの繰り返し（FOREACH v in (of ...)）の別名 → その回の変数のスロット（リファレンス 23.11）
+    /// 変数の並びの繰り返し（FOREACH v in (of ...)）の別名 → その回の変数のスロット（リファレンス 23.4）
     aliases: HashMap<String, usize>,
     /// 変数の並びの繰り返しで本体を写すとき、2回目以降に作り直さずに使う in= の変数の名前
     reuse_flags: HashSet<String>,
@@ -1654,7 +1654,7 @@ impl Compiler<'_> {
         Ok(Some(PStmt::Recall { index, key_slots, var_slots, flag_slot, line: r.line }))
     }
 
-    /// 変数の並びの繰り返し（FOREACH v in (of ...)。リファレンス 23.11）をコンパイルする。
+    /// 変数の並びの繰り返し（FOREACH v in (of ...)。リファレンス 23.4）をコンパイルする。
     /// 本体を変数ごとに1回ずつコンパイルして並べる（v はその回の変数の別名）。実行時の仕組みは要らない。
     /// 本体の参照データ・OUTPUT・GROUPBY は、どの回も同じ番号を使う（walk_stmts では本体を1回だけ数える）。
     fn compile_var_iterate(&mut self, alias: &str, names: &[String], body: &[Stmt], line: usize) -> Result<Vec<PStmt>> {
@@ -1727,7 +1727,7 @@ impl Compiler<'_> {
         Ok(stmts)
     }
 
-    /// 繰り返しの値の並びをコンパイルし、繰り返す変数を決める（リファレンス 23.10）。
+    /// 繰り返しの値の並びをコンパイルし、繰り返す変数を決める（リファレンス 23.3）。
     /// 変数が無ければ作り、あれば型が合うことを確かめる。値の式は変数を作る前の PDV で考える。
     fn compile_iter_source(&mut self, it: &Iterate) -> Result<(usize, PIter)> {
         let vars = &self.vars;
