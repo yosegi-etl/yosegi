@@ -464,6 +464,7 @@ input::placeholder { color: #bbb; }
 .tab[hidden] { display: none; }
 #pane-records > .note { padding: 6px; }
 .record-body { flex: 1; min-height: 0; overflow: auto; }
+#pane-records .result-title b { margin-right: 12px; }
 .record-body td.text { white-space: pre; }
 /* 前の行から変わった値 */
 .record-body td.changed { background: #fff2a8; }
