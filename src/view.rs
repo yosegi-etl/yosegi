@@ -160,7 +160,7 @@ pub async fn view_db(def: &Path, dataset: &str, condition: Option<&str>, limit: 
     view_frame(df, condition, limit, cancel).await
 }
 
-/// HIVE のライブラリのデータセット（分けて書いた Parquet のフォルダ）の中身（リファレンス 15章）。返すものは view_parquet と同じ
+/// HIVE のライブラリのデータセット（HIVE 形式の Parquet のフォルダ）の中身（リファレンス 15章）。返すものは view_parquet と同じ
 pub async fn view_hive(dir: &Path, dataset: &str, condition: Option<&str>, limit: usize, cancel: &AtomicBool) -> Result<View, String> {
     let df = crate::hive::read(&SessionContext::new(), dir, dataset).await.map_err(message)?;
     view_frame(df, condition, limit, cancel).await

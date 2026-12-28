@@ -355,7 +355,7 @@ async fn s3_の_hive() {
     take_log();
     // 足す: 今あるキーの分け方で、新しいオブジェクトを上げるだけ。次のステップで読める
     let stats = run_src("_A", &format!("{ADD}\n{}", check("遠く.売上 where=(年 = '2027')"))).await.unwrap();
-    assert!(stats.iter().any(|s| s.starts_with("INSERT 遠く.売上: 1 行を足しました（分けて書いた Parquet。フォルダ 1 個にファイルを足しました）") && s.ends_with("→ s3://b/置き場/売上")), "{stats:?}");
+    assert!(stats.iter().any(|s| s.starts_with("INSERT 遠く.売上: 1 行を足しました（HIVE 形式の Parquet。フォルダ 1 個にファイルを足しました）") && s.ends_with("→ s3://b/置き場/売上")), "{stats:?}");
     assert_eq!(read("確認.csv"), "番号,年,地域 1,2027,東京 3,2027,osaka 5,2027,東京 7,2027,東京");
     let after = keys();
     assert!(before.iter().all(|k| after.contains(k)), "{after:?}");
@@ -377,7 +377,7 @@ async fn s3_の_hive() {
     // 置き換える: 新しいものを上げてから、前の part-….parquet を消す（_SUCCESS は残す）
     take_log();
     let stats = run_src("_W", &format!("{}\n{}", step(2, "OUTPUT 遠く.売上;"), check("遠く.売上"))).await.unwrap();
-    assert!(stats.iter().any(|s| s.starts_with("OUTPUT 遠く.売上: 2 行書き込み（分けて書いた Parquet。フォルダ 2 個") && s.ends_with("→ s3://b/置き場/売上")), "{stats:?}");
+    assert!(stats.iter().any(|s| s.starts_with("OUTPUT 遠く.売上: 2 行書き込み（HIVE 形式の Parquet。フォルダ 2 個") && s.ends_with("→ s3://b/置き場/売上")), "{stats:?}");
     assert_eq!(read("確認.csv"), "番号,年,地域 1,2027,東京 2,2026,東京");
     let left: Vec<String> = keys().into_iter().filter(|k| k.starts_with("置き場/売上/")).collect();
     assert_eq!(left.len(), 3, "{left:?}");
@@ -392,7 +392,7 @@ async fn s3_の_hive() {
     // PDV は、ファイルの列（番号）の後ろに、分ける列（年 地域）。分ける列は、文字列（フォルダの名前に書く文字そのもの）
     // 手元の HIVE: 今あるフォルダと、新しいフォルダに足す。分ける列が NULL の行は、NULL のフォルダに入る
     let stats = run_src("", &format!("APPEND 手元の庫.売上;\n   番号 = 10;\n   年 = '2027';\n   地域 = '福岡';\n   INSERT;\n   番号 = 11;\n   地域 = null;\n   INSERT;\nRUN;\n{}", check("手元の庫.売上 where=(番号 >= 10)"))).await.unwrap();
-    assert!(stats.iter().any(|s| s.starts_with("INSERT 手元の庫.売上: 2 行を足しました（分けて書いた Parquet。フォルダ 2 個にファイルを足しました）")), "{stats:?}");
+    assert!(stats.iter().any(|s| s.starts_with("INSERT 手元の庫.売上: 2 行を足しました（HIVE 形式の Parquet。フォルダ 2 個にファイルを足しました）")), "{stats:?}");
     assert!(!stats.iter().any(|s| s.contains("版")), "{stats:?}");
     assert_eq!(read("確認.csv"), "番号,年,地域 10,2027,福岡 11,2027,");
     let local = files_under(&format!("{dir}/手元の置き場"));
@@ -404,7 +404,7 @@ async fn s3_の_hive() {
     // S3 の HIVE: 新しいオブジェクトを上げるだけ
     let before = keys();
     let stats = run_src("_A", &format!("APPEND 遠く.売上;\n   FOREACH sys.for keep=(i -> n) rows=2;\n      番号 = n + 20;\n      年 = '2026';\n      地域 = '東京';\n      INSERT;\n   END;\nRUN;\n{}", check("遠く.売上"))).await.unwrap();
-    assert!(stats.iter().any(|s| s.starts_with("INSERT 遠く.売上: 2 行を足しました（分けて書いた Parquet。フォルダ 1 個にファイルを足しました）") && s.ends_with("→ s3://b/置き場/売上")), "{stats:?}");
+    assert!(stats.iter().any(|s| s.starts_with("INSERT 遠く.売上: 2 行を足しました（HIVE 形式の Parquet。フォルダ 1 個にファイルを足しました）") && s.ends_with("→ s3://b/置き場/売上")), "{stats:?}");
     assert_eq!(read("確認.csv"), "番号,年,地域 1,2027,東京 2,2026,東京 21,2026,東京 22,2026,東京");
     let after = keys();
     assert!(before.iter().all(|k| after.contains(k)), "{after:?}");

@@ -1580,7 +1580,7 @@ fn library_sample(statement: String, folder: String, dataset: String) -> Result<
         Member::Db { def } => def,
         // Parquet のライブラリ（LIB）のデータセット
         Member::Parquet(path) => return etl_engine::view::view_version(&path, None, None, SAMPLE_ROWS, &cancel).and_then(to_table),
-        // HIVE のライブラリのデータセット（分けて書いた Parquet のフォルダ）
+        // HIVE のライブラリのデータセット（HIVE 形式の Parquet のフォルダ）
         Member::Hive(dir) => {
             return std::thread::spawn(move || {
                 let cancel = AtomicBool::new(false);

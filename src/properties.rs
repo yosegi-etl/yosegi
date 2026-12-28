@@ -128,11 +128,11 @@ pub fn of(catalog: &Catalog, dataset: &str) -> Result<Properties, String> {
             let layout = crate::hive::scan(&dir, dataset).map_err(|e| e.message().to_string())?;
             let by = layout.partitions.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>().join(" ");
             let notes = vec![if by.is_empty() { format!("Parquet のファイル {} 個", layout.files) } else { format!("Parquet のファイル {} 個（フォルダを分けている列: {by}）", layout.files) }];
-            Properties { kind: "分けて書いた Parquet（HIVE）".into(), path: Some(text(&dir)), file_bytes: Some(layout.bytes), columns: columns(), notes, ..Properties::default() }
+            Properties { kind: "HIVE 形式の Parquet".into(), path: Some(text(&dir)), file_bytes: Some(layout.bytes), columns: columns(), notes, ..Properties::default() }
         }
         Member::HiveS3 { url } => {
             let notes = vec!["S3 のフォルダは、通信が要るので、行数や統計は出していません".to_string()];
-            Properties { kind: "分けて書いた Parquet（HIVE。S3）".into(), path: Some(url), columns: columns(), notes, ..Properties::default() }
+            Properties { kind: "HIVE 形式の Parquet（S3）".into(), path: Some(url), columns: columns(), notes, ..Properties::default() }
         }
         Member::S3 { url, size } => {
             let notes = vec!["S3 のファイルは、通信が要るので、行数や統計は出していません".to_string()];

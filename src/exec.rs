@@ -629,7 +629,7 @@ async fn read_dataset_with(ctx: &SessionContext, libs: &Libraries, name: &str, w
         }
         return crate::csv::read(ctx, &def, &csv, name, &libs.csv_notes).await;
     }
-    // HIVE のライブラリのデータセット（分けて書いた Parquet のフォルダ。リファレンス 15章）
+    // HIVE のライブラリのデータセット（HIVE 形式の Parquet のフォルダ。リファレンス 15章）
     if let Some(dir) = libs.hive_member(name)? {
         return crate::hive::read(ctx, &dir, name).await;
     }

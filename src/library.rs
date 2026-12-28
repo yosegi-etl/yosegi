@@ -199,7 +199,7 @@ pub struct Libraries {
     csv_encoding: HashMap<String, crate::parser::CsvOutEncoding>,
     /// DB のライブラリ（ODBC ／ ODBC_A ／ ODBC_W）の、つなぎ方（キーは小文字にそろえたライブラリ名）
     odbc: HashMap<String, crate::parser::OdbcLib>,
-    /// 分けて書いた Parquet を読むライブラリ（HIVE。小文字にそろえたライブラリ名）
+    /// HIVE 形式の Parquet を読むライブラリ（HIVE。小文字にそろえたライブラリ名）
     hive: std::collections::HashSet<String>,
     /// CSV の読めなかった値の記録（1回の実行の分。spec §3B）
     pub csv_notes: std::sync::Arc<crate::csv::CsvNotes>,
@@ -534,7 +534,7 @@ impl Libraries {
         self.csv.contains_key(&lib.to_lowercase())
     }
 
-    /// 分けて書いた Parquet を読むライブラリ（HIVE）か
+    /// HIVE 形式の Parquet を読むライブラリ（HIVE）か
     pub fn is_hive(&self, lib: &str) -> bool {
         self.hive.contains(&lib.to_lowercase())
     }
@@ -648,7 +648,7 @@ impl Libraries {
         crate::db_out::target_for_modify(&table, key, erase)?.ok_or_else(|| plan_err(ONLY.to_string()))
     }
 
-    /// 書き出し先のファイル。ふつうは Parquet（resolve と同じ）。CSV のライブラリ（CSV_W ／ CSV_A）なら、フォルダの CSV。同じ名前の定義（.ysgio）が、分けて書く Parquet の定義なら、
+    /// 書き出し先のファイル。ふつうは Parquet（resolve と同じ）。CSV のライブラリ（CSV_W ／ CSV_A）なら、フォルダの CSV。同じ名前の定義（.ysgio）が、HIVE 形式の Parquet の定義なら、
     /// その定義で決まる CSV（src/csv_out.rs。定義を読み直して覚える）
     pub fn output_path(&self, dataset: &str, append: bool, partition: &[String]) -> Result<PathBuf> {
         if let Some(table) = self.db_member(dataset)? {

@@ -3736,9 +3736,9 @@ async fn 後ろに足す() {
     assert_eq!(read("ログ.csv"), "i\r\n2\r\n");
 }
 
-/// 分けて書く Parquet（HIVE_W・HIVE_A のライブラリ）: 分ける列の値ごとのフォルダに書く。INSERT は足し、OUTPUT は置き換える
+/// HIVE 形式の Parquet（HIVE_W・HIVE_A のライブラリ）: 分ける列の値ごとのフォルダに書く。INSERT は足し、OUTPUT は置き換える
 #[tokio::test]
-async fn 分けて書く_parquet() {
+async fn hive_形式の_parquet() {
     let tmp = WorkDir::create(None).unwrap();
     let dir = tmp.path().to_str().unwrap().replace('\\', "/");
     std::fs::create_dir(format!("{dir}/置き場")).unwrap();
@@ -3803,7 +3803,7 @@ async fn 分けて書く_parquet() {
     assert!(err.contains("6行目: データセット「蓄.蓄積」のフォルダが、まだありません。初めて書くときは、フォルダを分ける列を partition= に書きます（例: OUTPUT 蓄.蓄積 partition=(年 月);"), "{err}");
     // OUTPUT: 値ごとのフォルダに書く。分ける列は、ファイルの中には入れない
     let stats = run_src(&step(5, "OUTPUT 蓄.蓄積 partition=(年 月);")).await.unwrap();
-    assert!(stats.iter().any(|s| s.starts_with("OUTPUT 蓄.蓄積") && s.contains(": 5 行書き込み（分けて書いた Parquet。フォルダ 2 個）")), "{stats:?}");
+    assert!(stats.iter().any(|s| s.starts_with("OUTPUT 蓄.蓄積") && s.contains(": 5 行書き込み（HIVE 形式の Parquet。フォルダ 2 個）")), "{stats:?}");
     assert_eq!(parts("蓄積"), [("年=2026/月=11".to_string(), 1), ("年=2026/月=12".to_string(), 1)]);
     assert_eq!(read_all("蓄積").await, "1,n1,2026,11 2,n2,2026,12 3,n3,2026,11 4,n4,2026,12 5,n5,2026,11");
     // 次からは、今あるフォルダの分け方で書く（partition= は要らない。書くなら、同じ分け方）
@@ -3811,7 +3811,7 @@ async fn 分けて書く_parquet() {
     assert!(err.contains("partition=(月) が、今あるフォルダの分け方と違います（今あるフォルダは、年 月 で分けてあります。partition= を消せば、今ある分け方で書きます）"), "{err}");
     // 行を足すステップ（APPEND … INSERT）: 新しいファイルを足すだけ。分ける列は、文字列で入れる
     let stats = run_src("APPEND 蓄.蓄積;\n   番号 = 1;\n   年 = '2026';\n   月 = '11';\n   名前 = 'n1';\n   INSERT;\nRUN;").await.unwrap();
-    assert!(stats.iter().any(|s| s.starts_with("INSERT 蓄.蓄積: 1 行を足しました（分けて書いた Parquet。フォルダ 1 個にファイルを足しました）")), "{stats:?}");
+    assert!(stats.iter().any(|s| s.starts_with("INSERT 蓄.蓄積: 1 行を足しました（HIVE 形式の Parquet。フォルダ 1 個にファイルを足しました）")), "{stats:?}");
     assert_eq!(parts("蓄積"), [("年=2026/月=11".to_string(), 2), ("年=2026/月=12".to_string(), 1)]);
     assert_eq!(read_all("蓄積").await, "1,n1,2026,11 1,n1,2026,11 2,n2,2026,12 3,n3,2026,11 4,n4,2026,12 5,n5,2026,11");
     // OUTPUT: 前からあったファイルを置き換える（ほかのファイルは消さない）
@@ -4386,7 +4386,7 @@ async fn ほかの道具が分けて書いたフォルダに足す() {
     assert_eq!(rows_of("読んだ").await, "1,n1,2026,11 2,n2,2026,12 3,n3,2026,11 4,n4,2026,12");
     // 足す（HIVE_A）: 今あるフォルダの分け方で、今ある月と、新しい年月に足す。分ける列は、文字列で入れる
     let stats = run_src("APPEND 足.売上;\n   FOREACH sys.for keep=(i -> n) rows=2;\n      番号 = n + 4;\n      名前 = 'n' || str(番号);\n      年 = str(2026 + 番号 - 5);\n      月 = str(12 - 11 * (番号 - 5));\n      INSERT;\n   END;\nRUN;").await.unwrap();
-    assert!(stats.iter().any(|s| s.contains("2 行を足しました（分けて書いた Parquet。フォルダ 2 個にファイルを足しました）")), "{stats:?}");
+    assert!(stats.iter().any(|s| s.contains("2 行を足しました（HIVE 形式の Parquet。フォルダ 2 個にファイルを足しました）")), "{stats:?}");
     // 前からあったものは、そのまま（増えたのは、新しいファイル 2 個だけ）
     let after = files();
     assert!(before.iter().all(|f| after.contains(f)), "{after:?}");

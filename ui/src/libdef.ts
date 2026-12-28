@@ -628,7 +628,7 @@ export function askParquetLibrary(folder: string, used: string[], edit?: Editing
   return askFolderLibrary(false, folder, used, edit);
 }
 
-/** HIVE のライブラリ（HIVE ／ HIVE_A ／ HIVE_W。分けて書いた Parquet のフォルダが、データセット）の設定のウインドウ。構成は Parquet と同じ */
+/** HIVE のライブラリ（HIVE ／ HIVE_A ／ HIVE_W。HIVE 形式の Parquet のフォルダが、データセット）の設定のウインドウ。構成は Parquet と同じ */
 export function askHiveLibrary(folder: string, used: string[], edit?: Editing): Promise<string | null> {
   return askFolderLibrary(true, folder, used, edit);
 }

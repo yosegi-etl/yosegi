@@ -148,7 +148,7 @@ pub struct OutputWriter {
     /// CSV に書いているとき（出力先が CSV のライブラリのデータセット。finish() 後は None）。このとき writer と factory は None
     csv: Option<crate::csv_out::CsvOut>,
     csv_note: Option<String>,
-    /// フォルダに分けて書いているとき（出力先が、分けて書く Parquet の定義。finish() 後は None）
+    /// フォルダに分けて書いているとき（出力先が、HIVE 形式の Parquet の定義。finish() 後は None）
     parts: Option<Box<crate::partition_out::PartitionOut>>,
     /// DB の表に書いているとき（出力先が、DB のライブラリの表。finish() 後は None）
     db: Option<Box<crate::db_out::DbOut>>,
@@ -531,9 +531,9 @@ impl OutputWriter {
             let append = parts.append();
             let (children, remove, folders) = parts.finish()?;
             self.csv_note = Some(match (append, remove.len()) {
-                (true, _) => format!("分けて書いた Parquet。フォルダ {folders} 個にファイルを足しました"),
-                (false, 0) => format!("分けて書いた Parquet。フォルダ {folders} 個"),
-                (false, n) => format!("分けて書いた Parquet。フォルダ {folders} 個。前からあったファイル {n} 個を置き換えました"),
+                (true, _) => format!("HIVE 形式の Parquet。フォルダ {folders} 個にファイルを足しました"),
+                (false, 0) => format!("HIVE 形式の Parquet。フォルダ {folders} 個"),
+                (false, n) => format!("HIVE 形式の Parquet。フォルダ {folders} 個。前からあったファイル {n} 個を置き換えました"),
             });
             finished = Some(Finished { tmp_path: self.tmp_path.clone(), path: self.path.clone(), done: false, append: None, more: Vec::new(), undo: None, children, remove, folder: true, db: None, update: None });
         }
