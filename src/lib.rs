@@ -41,6 +41,7 @@ pub mod remote;
 pub mod report;
 pub mod sys_ds;
 pub mod syntax_docs;
+pub mod text_format;
 pub mod rewrite;
 pub mod rowfile;
 pub mod share;

@@ -34,6 +34,8 @@ pub enum CExpr {
     Binary(BinOp, Box<CExpr>, Box<CExpr>),
     /// 関数の呼び出し（リファレンス 9章）
     Call(Func, Vec<CExpr>),
+    /// text(値, 書式)。書式はコンパイル時に読み取っておく（定数）
+    Text(Box<CExpr>, std::sync::Arc<crate::text_format::Format>),
     /// x is null（true なら x is not null）
     IsNull(Box<CExpr>, bool),
     /// x in (値, …)（true なら x not in (値, …)）。値は NULL でない定数
@@ -101,7 +103,7 @@ impl CExpr {
         match self {
             CExpr::Const(_) => {}
             CExpr::Slot(s) => out.push(*s),
-            CExpr::Neg(e) | CExpr::Not(e) | CExpr::IsNull(e, _) | CExpr::In(e, _, _) => e.slots(out),
+            CExpr::Neg(e) | CExpr::Not(e) | CExpr::IsNull(e, _) | CExpr::In(e, _, _) | CExpr::Text(e, _) => e.slots(out),
             CExpr::Binary(_, l, r) => {
                 l.slots(out);
                 r.slots(out);
@@ -115,7 +117,7 @@ impl CExpr {
         match self {
             CExpr::Const(_) => {}
             CExpr::Slot(s) => *s = f(*s),
-            CExpr::Neg(e) | CExpr::Not(e) | CExpr::IsNull(e, _) | CExpr::In(e, _, _) => e.renumber(f),
+            CExpr::Neg(e) | CExpr::Not(e) | CExpr::IsNull(e, _) | CExpr::In(e, _, _) | CExpr::Text(e, _) => e.renumber(f),
             CExpr::Binary(_, l, r) => {
                 l.renumber(f);
                 r.renumber(f);
@@ -139,7 +141,7 @@ pub enum Func {
     Strip,
     Substr,
     Index,
-    Tranwrd,
+    Replace,
     Split,
     /// capture(文字列, 正規表現, 何番目): 正規表現に合った所の、何番目かの ( ) の中身
     Capture,
@@ -225,7 +227,7 @@ pub(crate) fn dot(a: &[f32], b: &[f32]) -> f64 {
 }
 
 /// 使える関数の名前（エラーの案内用。リファレンス 9章の表の順）
-pub(crate) const FUNC_NAMES: &str = "coalesce, abs, round, int, mod, length, upcase, lowcase, strip, substr, index, tranwrd, split, capture, match, zfill, str, num, date, year, month, day, weekday, qtr, week, ymd, hour, minute, second, datepart, dhms, datetime, add_months, add_dates, intck, today, cosine";
+pub(crate) const FUNC_NAMES: &str = "coalesce, abs, round, int, mod, length, upcase, lowcase, strip, substr, index, replace, split, capture, match, zfill, text, str, num, date, year, month, day, weekday, qtr, week, ymd, hour, minute, second, datepart, dhms, datetime, add_months, add_dates, intck, today, cosine";
 
 impl Func {
     /// 関数名（小文字）から関数を探す
@@ -243,7 +245,7 @@ impl Func {
             "strip" => Func::Strip,
             "substr" => Func::Substr,
             "index" => Func::Index,
-            "tranwrd" => Func::Tranwrd,
+            "replace" => Func::Replace,
             "split" => Func::Split,
             "capture" => Func::Capture,
             "match" => Func::Match,
@@ -277,7 +279,7 @@ impl Func {
             Func::Round => (1, Some(2)),
             Func::Substr => (2, Some(3)),
             Func::Mod | Func::Index | Func::Zfill | Func::Cosine | Func::Match | Func::AddMonths | Func::AddDates => (2, Some(2)),
-            Func::Ymd | Func::Tranwrd | Func::Split | Func::Capture => (3, Some(3)),
+            Func::Ymd | Func::Replace | Func::Split | Func::Capture => (3, Some(3)),
             Func::Dhms => (4, Some(4)),
             Func::Intck(..) => (0, None), // compile_date_func で確かめる
             _ => (1, Some(1)),
@@ -299,7 +301,7 @@ impl Func {
             Func::Strip => "strip(文字列)",
             Func::Substr => "substr(文字列, 開始, 長さ) / substr(文字列, 開始)",
             Func::Index => "index(文字列, 探す文字列)",
-            Func::Tranwrd => "tranwrd(文字列, 元, 新)",
+            Func::Replace => "replace(文字列, 元, 新)",
             Func::Split => "split(文字列, 区切り, 何番目)",
             Func::Capture => "capture(文字列, 正規表現, 何番目)",
             Func::Match => "match(文字列, 正規表現)",
@@ -366,7 +368,7 @@ impl Func {
                 all(&Kind::Str, "文字列")?;
                 Ok(Kind::Int)
             }
-            Func::Upcase | Func::Lowcase | Func::Strip | Func::Tranwrd => {
+            Func::Upcase | Func::Lowcase | Func::Strip | Func::Replace => {
                 all(&Kind::Str, "文字列")?;
                 Ok(Kind::Str)
             }
@@ -623,7 +625,7 @@ impl Func {
                     _ => Value::Int(0),
                 }
             }
-            Func::Tranwrd => {
+            Func::Replace => {
                 let (s, from, to) = (text(args[0]), text(args[1]), text(args[2]));
                 if from.is_empty() { string(s) } else { string(&s.replace(from, to)) }
             }
@@ -931,6 +933,47 @@ fn compile_date_func(name: &str, args: &[Expr], lookup: &dyn Fn(&str) -> Option<
     Ok((CExpr::Call(Func::Intck(unit, continuous), compiled), Kind::Int))
 }
 
+/// text(値, 書式) をコンパイルする（リファレンス 9章）。書式は文字列の定数で書き、ここで読み取る（使えない書式を実行前にエラーにするため）
+fn compile_text(args: &[Expr], lookup: &dyn Fn(&str) -> Option<(usize, Kind)>) -> Result<(CExpr, Kind)> {
+    use crate::text_format::{parse, Target};
+    const USAGE: &str = "text(値, 書式)。例: text(売上日, 'yyyy/mm/dd')、text(金額, '#,##0')";
+    let [value, format] = args else {
+        return Err(plan_err(format!("関数 text の引数の数が違います（2 個必要です。{USAGE}）")));
+    };
+    let Expr::Str(format) = format else {
+        return Err(plan_err(format!("関数 text の書式は、'yyyy/mm/dd' のように文字列の定数で書きます（{USAGE}）")));
+    };
+    let (c, kind) = compile_expr(value, lookup)?;
+    let target = match kind {
+        Kind::Int | Kind::Float => Target::Number,
+        Kind::Date => Target::Date,
+        Kind::Timestamp => Target::DateTime,
+        Kind::Str => {
+            return Err(plan_err("関数 text の 1 番目の引数は、数値・日付・日時です（文字列が渡されています。先に num( )・date( ) などで直します）".into()));
+        }
+        _ => return Err(plan_err(format!("関数 text の 1 番目の引数は、数値・日付・日時です（{}が渡されています。{USAGE}）", kind.label()))),
+    };
+    let parsed = parse(format, target).map_err(|why| plan_err(format!("関数 text の書式「{format}」: {why}")))?;
+    Ok((CExpr::Text(Box::new(c), std::sync::Arc::new(parsed)), Kind::Str))
+}
+
+/// text(値, 書式) を計算する。NULL なら NULL
+fn eval_text(v: &Value, format: &crate::text_format::Format) -> Value {
+    use crate::text_format::{date_text, Format};
+    let mut s = String::new();
+    match (v, format) {
+        (Value::Int(i), Format::Number(f)) => f.int(*i, &mut s),
+        (Value::Float(x), Format::Number(f)) => f.float(*x, &mut s),
+        (Value::Date(d), Format::Date(p)) => date_text(p, *d, (0, 0, 0), &mut s),
+        (Value::Timestamp(t), Format::Date(p)) => match date::datetime_date(*t) {
+            Some(d) => date_text(p, d, date::datetime_hms(*t), &mut s),
+            None => return Value::Null,
+        },
+        _ => return Value::Null,
+    }
+    Value::Str(SmallStr::from(s.as_str()))
+}
+
 /// 式をコンパイルし、(コンパイル済みの式, 結果の型) を返す。
 /// lookup は変数名から (スロット, 型) を返す関数。
 pub fn compile_expr(
@@ -985,6 +1028,7 @@ pub fn compile_expr(
             }
             (CExpr::In(Box::new(c), InValues::new(consts, tables), *not), Kind::Bool)
         }
+        Expr::Call(name, args) if name == "text" => compile_text(args, lookup)?,
         Expr::Call(name, args) if matches!(name.as_str(), "intck" | "today") => {
             compile_date_func(name, args, lookup)?
         }
@@ -1335,6 +1379,7 @@ impl CExpr {
                 Value::Null
             }
             CExpr::Call(func, args) => return eval_call(*func, args, pdv),
+            CExpr::Text(inner, format) => return Ok(eval_text(operand(inner, pdv, &mut Value::Null)?, format)),
             CExpr::IsNull(inner, not) => Value::Bool(operand(inner, pdv, &mut Value::Null)?.is_null() != *not),
             CExpr::In(inner, values, not) => return eval_in(inner, values, *not, pdv),
             // 文字列をつなぐ。NULL は空の文字列とみなす（SAS に近い。spec §3.2 の NULL の例外）
@@ -1644,6 +1689,8 @@ mod tests {
         assert_eq!(eval("week('2027-01-04'd)"), (Value::Int(1), Kind::Int));
         assert_eq!(eval("ADD_MONTHS('2026-01-31'd, 1)"), (day(2026, 2, 28), Kind::Date));
         assert_eq!(eval("add_months('2024-02-29'd, -12)"), (day(2023, 2, 28), Kind::Date));
+        assert_eq!(eval("TEXT(1234567, '#,##0')"), (Value::Str("1,234,567".into()), Kind::Str));
+        assert_eq!(eval("TEXT(dt, 'yyyy') || '年度'").1, Kind::Str);
         assert_eq!(eval("ADD_DATES('2026-12-31'd, 1)"), (day(2027, 1, 1), Kind::Date));
         assert_eq!(eval("ymd(2026, 2, 28) + 1"), (day(2026, 3, 1), Kind::Date));
         // 関数名の大文字小文字は区別しない。式を引数にできる
@@ -1725,7 +1772,7 @@ mod tests {
     #[test]
     fn エラー_関数() {
         for (src, msg) in [
-            ("nendo(dt)", "関数「nendo」はありません（使える関数: coalesce, abs, round, int, mod, length, upcase, lowcase, strip, substr, index, tranwrd, split, capture, match, zfill, str, num, date, year, month, day, weekday, qtr, week, ymd, hour, minute, second, datepart, dhms, datetime, add_months, add_dates, intck, today, cosine）"),
+            ("nendo(dt)", "関数「nendo」はありません（使える関数: coalesce, abs, round, int, mod, length, upcase, lowcase, strip, substr, index, replace, split, capture, match, zfill, text, str, num, date, year, month, day, weekday, qtr, week, ymd, hour, minute, second, datepart, dhms, datetime, add_months, add_dates, intck, today, cosine）"),
             ("year(dt, 1)", "関数 year の引数の数が違います（1 個必要です。year(日付・日時)）"),
             ("ymd(2026, 1)", "関数 ymd の引数の数が違います（3 個必要です。ymd(年, 月, 日)）"),
             ("year()", "関数 year の引数の数が違います"),
@@ -1942,7 +1989,7 @@ mod tests {
         assert_eq!(eval("index('東京都港区', '港')"), (Value::Int(4), Kind::Int));
         assert_eq!(eval("index('東京', '大阪')"), (Value::Int(0), Kind::Int));
         assert_eq!(eval("index('東京', '')"), (Value::Int(0), Kind::Int));
-        assert_eq!(eval("tranwrd('株式会社A・株式会社B', '株式会社', '(株)')"), (s("(株)A・(株)B"), Kind::Str));
+        assert_eq!(eval("replace('株式会社A・株式会社B', '株式会社', '(株)')"), (s("(株)A・(株)B"), Kind::Str));
         assert_eq!(eval("split('2026/12/31', '/', 2)"), (s("12"), Kind::Str));
         assert_eq!(eval("int(split('22:05', ':', 2))"), (Value::Int(5), Kind::Int));
         assert_eq!(eval("split('2026/12', '/', 3)").0, Value::Null);
