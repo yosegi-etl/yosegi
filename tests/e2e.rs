@@ -3931,7 +3931,7 @@ async fn 分けて書く_parquet() {
     assert_eq!(parts("蓄積"), [("年=2026/月=11".to_string(), 2), ("年=2026/月=12".to_string(), 1)]);
 }
 
-/// 行を足すステップ（APPEND データセット; … INSERT; … RUN;）で、CSV に足す（リファレンス 14.3・17.9）
+/// 行を足すステップ（APPEND データセット; … INSERT; … RUN;）で、CSV に足す（リファレンス 10.10・17.9）
 #[tokio::test(flavor = "multi_thread")]
 async fn csv_に行を足す_insert() {
     let tmp = WorkDir::create(None).unwrap();

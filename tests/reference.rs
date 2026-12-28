@@ -5,7 +5,7 @@
 //! - 例はそれぞれ作業フォルダの中で「例.ysg」として実行する（エラーの表示のファイル名は 例.ysg になる）。
 //!   作業フォルダには、例で使うデータ（`データ/` の Parquet。下の SAMPLE_DATA）を置く。
 //! - ```ファイル パス の枠は、その章のそれ以降の例の作業フォルダに、そのパスで置くファイル（.vds など）。
-//! - ```出力 パス の枠は、例が書き出したファイル（Parquet）の中身。.csv・.jsonl なら、書いた文字のまま（14章）。
+//! - ```出力 パス の枠は、例が書き出したファイル（Parquet）の中身。.csv・.jsonl なら、書いた文字のまま（10章）。
 //! - ```統計 の枠は、[統計] の行（WORK の場所と処理時間の行は比べない。work に書いたファイルの場所は「work\名前.parquet」と書く）。
 //! - parallel= を書いた例は、OUTPUT の行の順番が決まらないので、結果の枠を行の並びを問わずに比べる。
 //! - 例の1行目に /* 起動引数: --vds-row-limit=5 */ と書くと、その起動引数で実行する。
@@ -141,7 +141,7 @@ const SAMPLE_DATA: &[(&str, &str)] = &[
 async fn make_sample_data(dir: &Path) {
     let data = dir.join("データ");
     std::fs::create_dir_all(&data).unwrap();
-    // CSV を書く例（14章）の、書き出し先のフォルダ
+    // CSV を書く例（10章）の、書き出し先のフォルダ
     std::fs::create_dir_all(data.join("帳票")).unwrap();
     for (file, sql) in SAMPLE_DATA {
         // RG/ のファイルは 2 行ずつの Row Group で書く
@@ -225,7 +225,7 @@ async fn リファレンスの例() {
             }
         }
         for (file, expected) in &ex.outputs {
-            // CSV（14章）は、文字のまま比べる（BOM は外し、行の終わりは LF にそろえる）
+            // CSV（10章）は、文字のまま比べる（BOM は外し、行の終わりは LF にそろえる）
             let shown = if file.ends_with(".csv") || file.ends_with(".jsonl") {
                 match std::fs::read_to_string(dir.join(file)) {
                     Ok(text) => text.trim_start_matches('\u{feff}').replace("\r\n", "\n"),

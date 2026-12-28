@@ -3312,7 +3312,7 @@ fn append_seed(program: &Program, work: &WorkDir) -> (String, PathBuf) {
     (format!("{}.{member}", crate::library::WORK), work.path().join(format!("{member}.parquet")))
 }
 
-/// 行を足すステップ（APPEND データセット; で始めたステップ。リファレンス 14章）を、ふつうのステップの形にする:
+/// 行を足すステップ（APPEND データセット; で始めたステップ。リファレンス 17.9）を、ふつうのステップの形にする:
 /// - 入力は、足す先と同じ列の、どの列も NULL の 1 行（work に置く。ステップは 1 回だけ回る）
 /// - INSERT; は、足す先の列の全部を、足す先に足す文。足した後、足す先の列を NULL に戻す（次の空の行に移る）
 async fn seed_append_step(program: &Program, libs: &Libraries, work: &WorkDir) -> Result<Program> {

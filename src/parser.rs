@@ -421,7 +421,7 @@ pub struct Stream {
     /// 文の行番号（エラー表示用）
     pub line: usize,
     /// APPEND データセット; で始めたステップ（行を足すステップ。PDV は、足す先と同じ列の、空の 1 行から始まり、1 回だけ回る。
-    /// dataset・datasets は、足す先。リファレンス 14章）
+    /// dataset・datasets は、足す先。リファレンス 17.9）
     pub append: bool,
     /// 閉じる RUN; / LIVE; の行番号（デバッガが、1行の処理の終わりとして示す）
     pub end_line: usize,
@@ -899,7 +899,7 @@ pub struct Output {
     pub names: Vec<String>,
     /// drop=（出力しない変数）。空なら指定なし
     pub drop: Vec<String>,
-    /// APPEND 文（今あるファイルの後ろに足す。リファレンス 14章）。OUTPUT 文なら false
+    /// APPEND 文（今あるファイルの後ろに足す。リファレンス 17.9）。OUTPUT 文なら false
     pub append: bool,
     /// MODIFY 文の key=（DB の表の、この列が合う行を変更する。リファレンス 16.6）。MODIFY 文でなければ空
     pub modify_key: Vec<String>,
@@ -911,7 +911,7 @@ pub struct Output {
     /// ERASE 文（DB の表の、modify_key の列が合う行を消す。keep は modify_key と同じ）
     pub erase: bool,
     /// INSERT 文（APPEND データセット; で始めたステップの、今の行を、そのデータセットの最後に足す。out はそのデータセット。append も true。
-    /// 書く列は、足す先の列の全部（コンパイルのときに決める）。リファレンス 14章）
+    /// 書く列は、足す先の列の全部（コンパイルのときに決める）。リファレンス 17.9）
     pub insert: bool,
     /// partition=（HIVE のライブラリに、初めて書くときの、フォルダを分ける列。リファレンス 15章）。空なら指定なし
     pub partition: Vec<String>,
@@ -2322,7 +2322,7 @@ impl Parser {
         self.is_keyword("APPEND") && matches!(self.peek_at(1).kind, TokenKind::Word(_) | TokenKind::Str(_) | TokenKind::Semi)
     }
 
-    /// APPEND データセット; 文… INSERT; … RUN;（行を足すステップ。リファレンス 14章）。
+    /// APPEND データセット; 文… INSERT; … RUN;（行を足すステップ。リファレンス 17.9）。
     /// PDV は、足す先と同じ列の、空の 1 行から始まる。ステップは 1 回だけ回り、INSERT; を通るたびに、今の行を最後に足す
     fn parse_append_step(&mut self) -> Result<Stream, ParseError> {
         const EXAMPLE: &str = "例: APPEND 蓄.明細; 数量 = 1; INSERT; RUN;";
