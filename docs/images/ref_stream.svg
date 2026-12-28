@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 300" width="900" height="300" role="img" aria-label="入力のデータを 1 行ずつ読み、ステップの中の文を上から順に動かして、出力に 1 行ずつ書く" font-family="'Yu Gothic UI','Hiragino Sans','Noto Sans JP','Noto Sans CJK JP',Meiryo,sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5f8fa3"/></marker><marker id="o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#d08a2c"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#aab3b7"/></marker><marker id="n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4f8a5b"/></marker></defs>
+<rect x="1" y="1" width="898" height="298" rx="14" fill="#fbfaf7" stroke="#d9dcd6"/>
+<text x="110" y="40" font-size="18" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">入力</text>
+<text x="450" y="40" font-size="18" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">処理（ステップ）</text>
+<text x="770" y="40" font-size="18" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">出力</text>
+<text x="30" y="80" font-size="15" fill="#2f4a55" font-weight="700" text-anchor="start" xml:space="preserve">例.売上</text>
+<rect x="30" y="88" width="160" height="130" rx="6" fill="#ffffff" stroke="#5f8fa3" stroke-width="1.5"/>
+<path d="M30 114H190" stroke="#5f8fa3" stroke-width="1.5"/>
+<path d="M31 114V95a6 6 0 0 1 6-6H183a6 6 0 0 1 6 6V114z" fill="#eef4f6"/>
+<text x="40" y="106" font-size="13" fill="#5b6e76" font-weight="700" text-anchor="start" xml:space="preserve">明細ID</text>
+<text x="120" y="106" font-size="13" fill="#5b6e76" font-weight="700" text-anchor="start" xml:space="preserve">数量</text>
+<text x="40" y="132" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">1</text>
+<text x="120" y="132" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">2</text>
+<rect x="32" y="142" width="156" height="22" rx="4" fill="#fdf1dc" stroke="#d08a2c" stroke-width="1.5"/>
+<text x="40" y="158" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">2</text>
+<text x="120" y="158" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">1</text>
+<path d="M36 166H184" stroke="#d9dcd6"/>
+<text x="40" y="184" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">3</text>
+<text x="120" y="184" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">5</text>
+<path d="M36 192H184" stroke="#d9dcd6"/>
+<text x="40" y="210" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">…</text>
+<text x="120" y="210" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">…</text>
+<text x="110" y="236" font-size="13" fill="#d08a2c" font-weight="700" text-anchor="middle" xml:space="preserve">今読んでいる 1 行</text>
+<rect x="290" y="66" width="320" height="150" rx="10" fill="#ffffff" stroke="#5f8fa3" stroke-width="1.5"/>
+<text x="312" y="98" font-size="15" fill="#2f4a55" font-weight="400" text-anchor="start" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">STREAM 例.売上;</text>
+<text x="312" y="122" font-size="15" fill="#2f4a55" font-weight="400" text-anchor="start" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">   点数 = 数量 * 10;</text>
+<text x="312" y="146" font-size="15" fill="#2f4a55" font-weight="400" text-anchor="start" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">   OUTPUT work.結果;</text>
+<text x="312" y="170" font-size="15" fill="#2f4a55" font-weight="400" text-anchor="start" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">RUN;</text>
+<path d="M590 112 L590 156" fill="none" stroke="#d08a2c" stroke-width="2" marker-end="url(#o)" stroke-linejoin="round"/>
+<text x="584" y="188" font-size="12" fill="#d08a2c" font-weight="700" text-anchor="end" xml:space="preserve">上から</text>
+<text x="584" y="203" font-size="12" fill="#d08a2c" font-weight="700" text-anchor="end" xml:space="preserve">順に動く</text>
+<path d="M192 153.0 L288 153.0" fill="none" stroke="#d08a2c" stroke-width="2" marker-end="url(#o)" stroke-linejoin="round"/>
+<text x="690" y="80" font-size="15" fill="#2f4a55" font-weight="700" text-anchor="start" xml:space="preserve">work.結果</text>
+<rect x="690" y="88" width="182" height="130" rx="6" fill="#ffffff" stroke="#5f8fa3" stroke-width="1.5"/>
+<path d="M690 114H872" stroke="#5f8fa3" stroke-width="1.5"/>
+<path d="M691 114V95a6 6 0 0 1 6-6H865a6 6 0 0 1 6 6V114z" fill="#eef4f6"/>
+<text x="700" y="106" font-size="13" fill="#5b6e76" font-weight="700" text-anchor="start" xml:space="preserve">明細ID</text>
+<text x="770" y="106" font-size="13" fill="#5b6e76" font-weight="700" text-anchor="start" xml:space="preserve">数量</text>
+<text x="826" y="106" font-size="13" fill="#5b6e76" font-weight="700" text-anchor="start" xml:space="preserve">点数</text>
+<text x="700" y="132" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">1</text>
+<text x="770" y="132" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">2</text>
+<text x="826" y="132" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">20</text>
+<rect x="692" y="142" width="178" height="22" rx="4" fill="#fdf1dc" stroke="#d08a2c" stroke-width="1.5"/>
+<text x="700" y="158" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">2</text>
+<text x="770" y="158" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">1</text>
+<text x="826" y="158" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">10</text>
+<path d="M696 166H866" stroke="#d9dcd6"/>
+<text x="700" y="184" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve"></text>
+<text x="770" y="184" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve"></text>
+<text x="826" y="184" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve"></text>
+<path d="M696 192H866" stroke="#d9dcd6"/>
+<text x="700" y="210" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve"></text>
+<text x="770" y="210" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve"></text>
+<text x="826" y="210" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve"></text>
+<path d="M612 153.0 L688 153.0" fill="none" stroke="#d08a2c" stroke-width="2" marker-end="url(#o)" stroke-linejoin="round"/>
+<path d="M560 216 C560 262 340 262 340 222" fill="none" stroke="#5f8fa3" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<text x="450" y="276" font-size="14" fill="#5f8fa3" font-weight="700" text-anchor="middle" xml:space="preserve">1 行読むたびに、繰り返す</text>
+</svg>

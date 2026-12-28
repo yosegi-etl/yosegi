@@ -63,7 +63,7 @@ const CHAPTERS: &[(&str, &str)] = &[
     ("20_実行時の決まり.md", include_str!("../docs/リファレンス/20_実行時の決まり.md")),
     ("21_動き続ける実行（LIVE）.md", include_str!("../docs/リファレンス/21_動き続ける実行（LIVE）.md")),
     ("22_AIに相談する.md", include_str!("../docs/リファレンス/22_AIに相談する.md")),
-    ("23_条件と繰り返し.md", include_str!("../docs/リファレンス/23_条件と繰り返し.md")),
+    ("23_繰り返しと書き方の決まり.md", include_str!("../docs/リファレンス/23_繰り返しと書き方の決まり.md")),
     ("09_変数の型と計算.md", include_str!("../docs/リファレンス/09_変数の型と計算.md")),
 ];
 

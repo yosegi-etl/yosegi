@@ -17,7 +17,7 @@
 //!    FOREACH データセット名 keep=列 [where=(条件)] [in=フラグ名] [key=列];
 //!       文...
 //!    END;
-//!    FOREACH 変数 in (開始 .. 終了);  FOREACH 変数 in (値, 値, ...);  FOREACH 別名 in (of 変数1-変数N ...);   （繰り返し。リファレンス 23.3）
+//!    FOREACH 変数 in (開始 .. 終了);  FOREACH 変数 in (値, 値, ...);  FOREACH 別名 in (of 変数1-変数N ...);   （繰り返し。リファレンス 23.2）
 //!       文...
 //!    END;
 //!    ...（上記の文を0個以上、書いた順に実行）
@@ -33,7 +33,7 @@
 //!     + - * /、単項マイナス、( )、比較 = ^= < <= > >=、x is [not] null、論理 and / or / not、null（代入の右辺だけ）
 //! 優先順位（低い順）: or → and → not → 比較 → + - → * / → 単項マイナス
 //!
-//! オプション（keep= / where= / in= / key= など）はすべて文のオプションで、順不同（リファレンス 23.6）。
+//! オプション（keep= / where= / in= / key= など）はすべて文のオプションで、順不同（リファレンス 23.5）。
 //! key= は Parquet の参照データでは必須、仮想データセットでは省略できる（コンパイル時に確かめる）。
 //! key= は「key=列」のほか、「key=(変数 -> 列  列 ...)」で参照データの列と名前の違う PDV の変数を対応づけられる。
 //!
@@ -510,7 +510,7 @@ pub enum Stmt {
     If(If),
     /// 内側の FOREACH
     ForEach(InnerForEach),
-    /// 繰り返し（FOREACH 変数 in (...)。リファレンス 23.2）
+    /// 繰り返し（FOREACH 変数 in (...)。リファレンス 23.1）
     Iterate(Iterate),
     /// GROUPBY（集計）
     GroupBy(GroupBy),
@@ -528,7 +528,7 @@ pub struct InnerForEach {
     pub line: usize,
 }
 
-/// 繰り返し（FOREACH 変数 in (...); 文... END;。リファレンス 23.2）
+/// 繰り返し（FOREACH 変数 in (...); 文... END;。リファレンス 23.1）
 #[derive(Debug, Clone, PartialEq)]
 pub struct Iterate {
     /// 繰り返す変数
@@ -3416,7 +3416,7 @@ impl Parser {
         Ok(Recall { key, var, in_flag, conflict, line: token.line })
     }
 
-    /// データセット名を読む。keep= / where= を含むすべてのオプションは文のオプションとして書く（リファレンス 23.6）ので、
+    /// データセット名を読む。keep= / where= を含むすべてのオプションは文のオプションとして書く（リファレンス 23.5）ので、
     /// データセット名の直後の ( ) はエラーにする。
     fn parse_dataset(&mut self) -> Result<String, ParseError> {
         let at = self.peek().clone();
@@ -5433,7 +5433,7 @@ RUN;";
 
     #[test]
     fn エラー_データセット名の後の_かっこ() {
-        // 以前のデータセットオプションの書き方は使えない（リファレンス 23.6）
+        // 以前のデータセットオプションの書き方は使えない（リファレンス 23.5）
         for src in [
             "STREAM 明細(keep=a); RUN;",
             "STREAM 明細; LOOKUP m(keep=v) key=k; RUN;",

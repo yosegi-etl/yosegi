@@ -1533,7 +1533,7 @@ fn run_stmts(
                 }
             }
             PStmt::Iterate { slot, source, body, line, var } => {
-                // 値の並びは繰り返しの開始時に1回だけ計算する（リファレンス 23.2）
+                // 値の並びは繰り返しの開始時に1回だけ計算する（リファレンス 23.1）
                 match source {
                     PIter::Range(from, to) => {
                         let (from, to) = (from.eval(pdv)?, to.eval(pdv)?);

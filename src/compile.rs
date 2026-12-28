@@ -45,7 +45,7 @@ pub struct Var {
     pub origin: Option<Origin>,
 }
 
-/// コンパイル済みの繰り返す値の並び（リファレンス 23.2）
+/// コンパイル済みの繰り返す値の並び（リファレンス 23.1）
 #[derive(Debug, Clone, PartialEq)]
 pub enum PIter {
     /// 開始 .. 終了（両端を含む。整数か日付）
@@ -120,7 +120,7 @@ pub enum PStmt {
         body: Vec<PStmt>,
         line: usize,
     },
-    /// 繰り返し（FOREACH 変数 in (...)。リファレンス 23.2）。値を1つずつ slot に入れて body を繰り返す
+    /// 繰り返し（FOREACH 変数 in (...)。リファレンス 23.1）。値を1つずつ slot に入れて body を繰り返す
     Iterate {
         slot: usize,
         source: PIter,
@@ -339,7 +339,7 @@ pub enum SourceSchema<'a> {
 struct Vars {
     vars: Vec<Var>,
     index: HashMap<String, usize>,
-    /// 変数の並びの繰り返し（FOREACH v in (of ...)）の別名 → その回の変数のスロット（リファレンス 23.3）
+    /// 変数の並びの繰り返し（FOREACH v in (of ...)）の別名 → その回の変数のスロット（リファレンス 23.2）
     aliases: HashMap<String, usize>,
     /// 変数の並びの繰り返しで本体を写すとき、2回目以降に作り直さずに使う in= の変数の名前
     reuse_flags: HashSet<String>,
@@ -520,7 +520,7 @@ pub fn compile(program: &Program, input: SourceSchema, lookup_sources: &[SourceS
     };
     let n_pdv = read_columns.len();
 
-    // 2. where= の型を確認し、DataFusion に渡す部分とエンジン内で評価する残りに分ける（リファレンス 1.3）
+    // 2. where= の型を確認し、DataFusion に渡す部分とエンジン内で評価する残りに分ける（リファレンス 1.4）
     let label = format!("STREAM {ds}");
     let split = match &fe.where_ {
         None => SplitWhere::default(),
@@ -550,7 +550,7 @@ pub fn compile(program: &Program, input: SourceSchema, lookup_sources: &[SourceS
     };
     let pushed_where = split.pushed;
 
-    // 5. PDV に入れる列を変数にする（keep=(列 -> 変数) なら付け替えた名前。リファレンス 1.3）
+    // 5. PDV に入れる列を変数にする（keep=(列 -> 変数) なら付け替えた名前。リファレンス 1.4）
     let mut vars = Vars { vars: Vec::new(), index: HashMap::new(), aliases: HashMap::new(), reuse_flags: HashSet::new(), made: HashMap::new(), notes: Vec::new() };
     let input_slots = read_columns[..n_pdv]
         .iter()
@@ -833,7 +833,7 @@ fn compile_virtual_input(program: &Program, ds: VSource, lookup_sources: &[Sourc
     })
 }
 
-/// where= をコンパイルする（リファレンス 1.3）。
+/// where= をコンパイルする（リファレンス 1.4）。
 /// 使えるのはそのデータセットの列だけで、変数の番号は columns の並び（読み込んだ1行の並び）。
 /// label はエラー表示用（「FOREACH 明細」「LOOKUP 顧客マスタ」など）。
 pub fn compile_where(w: &Expr, columns: &[String], kinds: &[Kind], label: &str) -> Result<CExpr> {
@@ -1676,7 +1676,7 @@ impl Compiler<'_> {
         Ok(Some(PStmt::Recall { index, key_slots, var_slots, flag_slot, line: r.line }))
     }
 
-    /// 変数の並びの繰り返し（FOREACH v in (of ...)。リファレンス 23.3）をコンパイルする。
+    /// 変数の並びの繰り返し（FOREACH v in (of ...)。リファレンス 23.2）をコンパイルする。
     /// 本体を変数ごとに1回ずつコンパイルして並べる（v はその回の変数の別名）。実行時の仕組みは要らない。
     /// 本体の参照データ・OUTPUT・GROUPBY は、どの回も同じ番号を使う（walk_stmts では本体を1回だけ数える）。
     fn compile_var_iterate(&mut self, alias: &str, names: &[String], body: &[Stmt], line: usize) -> Result<Vec<PStmt>> {
@@ -1749,7 +1749,7 @@ impl Compiler<'_> {
         Ok(stmts)
     }
 
-    /// 繰り返しの値の並びをコンパイルし、繰り返す変数を決める（リファレンス 23.2）。
+    /// 繰り返しの値の並びをコンパイルし、繰り返す変数を決める（リファレンス 23.1）。
     /// 変数が無ければ作り、あれば型が合うことを確かめる。値の式は変数を作る前の PDV で考える。
     fn compile_iter_source(&mut self, it: &Iterate) -> Result<(usize, PIter)> {
         let vars = &self.vars;
