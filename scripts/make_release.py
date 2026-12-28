@@ -55,7 +55,7 @@ def make_samples():
             for f in sorted(files):
                 path = os.path.join(folder, f)
                 z.write(path, os.path.relpath(path, ROOT))
-        z.writestr("samples/データ/帳票/", "")  # CSV を書く例（13章）の書き出し先。空のフォルダは git に入らない
+        z.writestr("samples/データ/帳票/", "")  # CSV を書く例（14章）の書き出し先。空のフォルダは git に入らない
 
 
 def show(names):

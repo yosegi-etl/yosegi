@@ -301,7 +301,7 @@ fn parquet(path: &Path) -> Result<Properties, String> {
         })
         .collect();
     let mut notes = Vec::new();
-    // ベクトルの列の出自（どのモデルで作ったか。リファレンス 18.3）
+    // ベクトルの列の出自（どのモデルで作ったか。リファレンス 19.3）
     for f in schema.fields().iter().filter(|f| matches!(Kind::of(f.data_type()), Kind::Vector(_))) {
         notes.push(match crate::value::Origin::of_field(f) {
             Some(o) => format!("列「{}」のベクトルの出自: {}（sha256:{}）", f.name(), if o.model.is_empty() { "名前なし" } else { &o.model }, o.sha256),

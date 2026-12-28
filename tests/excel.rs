@@ -1,4 +1,4 @@
-//! EXCEL のライブラリ（リファレンス 14章）を通しで確かめるテスト。Excel のファイルは、その場で作る
+//! EXCEL のライブラリ（リファレンス 15章）を通しで確かめるテスト。Excel のファイルは、その場で作る
 
 use datafusion::prelude::*;
 use etl_engine::exec::{run_script, RunOptions, StepEvent};

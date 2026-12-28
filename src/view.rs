@@ -153,14 +153,14 @@ pub async fn view_csv(def: &crate::parser::CsvDef, csv: &Path, dataset: &str, co
     view_frame(df, condition, limit, cancel).await
 }
 
-/// DB のライブラリ（ODBC）の表の中身（リファレンス 15章）。返すものは view_parquet と同じ。
+/// DB のライブラリ（ODBC）の表の中身（リファレンス 16章）。返すものは view_parquet と同じ。
 /// 条件が無ければ、先頭の limit 行を受け取った所でやめる。条件があれば、送れる条件は DB に送り、合う行を数えるために最後まで読む
 pub async fn view_db(def: &Path, dataset: &str, condition: Option<&str>, limit: usize, cancel: &AtomicBool) -> Result<View, String> {
     let df = crate::db_in::read(&SessionContext::new(), def, dataset, &Default::default()).await.map_err(message)?;
     view_frame(df, condition, limit, cancel).await
 }
 
-/// HIVE のライブラリのデータセット（HIVE 形式の Parquet のフォルダ）の中身（リファレンス 12章）。返すものは view_parquet と同じ
+/// HIVE のライブラリのデータセット（HIVE 形式の Parquet のフォルダ）の中身（リファレンス 13章）。返すものは view_parquet と同じ
 pub async fn view_hive(dir: &Path, dataset: &str, condition: Option<&str>, limit: usize, cancel: &AtomicBool) -> Result<View, String> {
     let df = crate::hive::read(&SessionContext::new(), dir, dataset).await.map_err(message)?;
     view_frame(df, condition, limit, cancel).await

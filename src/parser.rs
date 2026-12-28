@@ -17,7 +17,7 @@
 //!    FOREACH データセット名 keep=列 [where=(条件)] [in=フラグ名] [key=列];
 //!       文...
 //!    END;
-//!    FOREACH 変数 in (開始 .. 終了);  FOREACH 変数 in (値, 値, ...);  FOREACH 別名 in (of 変数1-変数N ...);   （繰り返し。リファレンス 23.4）
+//!    FOREACH 変数 in (開始 .. 終了);  FOREACH 変数 in (値, 値, ...);  FOREACH 別名 in (of 変数1-変数N ...);   （繰り返し。リファレンス 24.4）
 //!       文...
 //!    END;
 //!    ...（上記の文を0個以上、書いた順に実行）
@@ -33,7 +33,7 @@
 //!     + - * /、単項マイナス、( )、比較 = ^= < <= > >=、x is [not] null、論理 and / or / not、null（代入の右辺だけ）
 //! 優先順位（低い順）: or → and → not → 比較 → + - → * / → 単項マイナス
 //!
-//! オプション（keep= / where= / in= / key= など）はすべて文のオプションで、順不同（リファレンス 23.7）。
+//! オプション（keep= / where= / in= / key= など）はすべて文のオプションで、順不同（リファレンス 24.7）。
 //! key= は Parquet の参照データでは必須、仮想データセットでは省略できる（コンパイル時に確かめる）。
 //! key= は「key=列」のほか、「key=(変数 -> 列  列 ...)」で参照データの列と名前の違う PDV の変数を対応づけられる。
 //!
@@ -342,7 +342,7 @@ pub struct Script {
     pub steps: Vec<Program>,
 }
 
-/// ライブラリに書いてよいこと（LIB_W ／ LIB_A。ただの LIB は読むだけ。リファレンス 10章）
+/// ライブラリに書いてよいこと（LIB_W ／ LIB_A。ただの LIB は読むだけ。リファレンス 11章）
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Access {
     /// 読むだけ
@@ -378,7 +378,7 @@ pub struct Libname {
     pub hive: bool,
 }
 
-/// DB のライブラリ（ODBC）のつなぎ方（リファレンス 15章）
+/// DB のライブラリ（ODBC）のつなぎ方（リファレンス 16章）
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct OdbcLib {
     /// ODBC の接続の文字列（'DSN=名前' など）
@@ -398,7 +398,7 @@ pub struct Stream {
     pub datasets: Vec<DatasetItem>,
     /// filename=（読んでいるデータセットの名前を入れる変数。spec §4.1）
     pub filename: Option<String>,
-    /// rownum=（読んでいる行が、そのデータセットの何行目かを入れる変数。Excel は Excel の行番号。リファレンス 10.4）
+    /// rownum=（読んでいる行が、そのデータセットの何行目かを入れる変数。Excel は Excel の行番号。リファレンス 11.4）
     pub rownum: Option<String>,
     /// parallel=file / parallel=rowgroup（並列に処理する。spec §4）
     pub parallel: bool,
@@ -510,7 +510,7 @@ pub enum Stmt {
     If(If),
     /// 内側の FOREACH
     ForEach(InnerForEach),
-    /// 繰り返し（FOREACH 変数 in (...)。リファレンス 23.3）
+    /// 繰り返し（FOREACH 変数 in (...)。リファレンス 24.3）
     Iterate(Iterate),
     /// GROUPBY（集計）
     GroupBy(GroupBy),
@@ -528,7 +528,7 @@ pub struct InnerForEach {
     pub line: usize,
 }
 
-/// 繰り返し（FOREACH 変数 in (...); 文... END;。リファレンス 23.3）
+/// 繰り返し（FOREACH 変数 in (...); 文... END;。リファレンス 24.3）
 #[derive(Debug, Clone, PartialEq)]
 pub struct Iterate {
     /// 繰り返す変数
@@ -575,7 +575,7 @@ pub fn replace_today_expr(e: &mut Expr, today: i32) -> bool {
     }
 }
 
-/// スクリプトの中の today() を、日付の定数に置き換える（実行を始めたときの日付で固定する。リファレンス 24章）。
+/// スクリプトの中の today() を、日付の定数に置き換える（実行を始めたときの日付で固定する。リファレンス 9章）。
 /// 置き換えたものがあれば true
 pub fn replace_today(program: &mut Program, today: i32) -> bool {
     use replace_today_expr as expr;
@@ -732,7 +732,7 @@ pub enum Expr {
     BindSet(std::sync::Arc<crate::bind_set::BindSet>),
     /// まだ値が入っていないバインド変数（置き換えた後の形。型の付いた NULL）
     BindNull(CsvType),
-    /// 関数の呼び出し（関数名は小文字にそろえる。リファレンス 24章）
+    /// 関数の呼び出し（関数名は小文字にそろえる。リファレンス 9章）
     Call(String, Vec<Expr>),
     /// 単項マイナス
     Neg(Box<Expr>),
@@ -896,7 +896,7 @@ pub struct If {
 /// OUTPUT 文
 #[derive(Debug, Clone, PartialEq)]
 pub struct Output {
-    /// 出力先。None は .vds の本体の `OUTPUT;`（1行を返す。リファレンス 17章）。スクリプトでは必ず Some
+    /// 出力先。None は .vds の本体の `OUTPUT;`（1行を返す。リファレンス 18章）。スクリプトでは必ず Some
     pub out: Option<String>,
     /// keep=（出力する変数。この順に並べる）。空なら指定なし
     pub keep: Vec<String>,
@@ -918,7 +918,7 @@ pub struct Output {
     /// INSERT 文（APPEND データセット; で始めたステップの、今の行を、そのデータセットの最後に足す。out はそのデータセット。append も true。
     /// 書く列は、足す先の列の全部（コンパイルのときに決める）。リファレンス 6章）
     pub insert: bool,
-    /// partition=（HIVE のライブラリに、初めて書くときの、フォルダを分ける列。リファレンス 12章）。空なら指定なし
+    /// partition=（HIVE のライブラリに、初めて書くときの、フォルダを分ける列。リファレンス 13章）。空なら指定なし
     pub partition: Vec<String>,
     /// 文の行番号（エラー表示用）
     pub line: usize,
@@ -1015,7 +1015,7 @@ pub struct Lookup {
     pub rows: Option<Expr>,
     /// firstrow=（仮想データセットで、where= に合った行の何行目から受け取るか。spec §3A）
     pub firstrow: Option<Expr>,
-    /// search=（key= にベクトルの列があるときの探し方。approx なら Some(true)、exact なら Some(false)。リファレンス 18.5）
+    /// search=（key= にベクトルの列があるときの探し方。approx なら Some(true)、exact なら Some(false)。リファレンス 19.5）
     pub approx: Option<bool>,
     /// 文の行番号（エラー表示用）
     pub line: usize,
@@ -1255,7 +1255,7 @@ fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
                     }
                 }
             }
-            // 閉じ引用符の直後に dt / DT があれば日時の定数、d / D があれば日付の定数（リファレンス 24章）。
+            // 閉じ引用符の直後に dt / DT があれば日時の定数、d / D があれば日付の定数（リファレンス 9章）。
             // その後に単語が続く場合は対象外
             let boundary = |c: Option<&char>| c.is_none_or(|&c| c.is_whitespace() || c == ';' || c == '=' || is_op_char(c) || c == ',');
             let mut ahead = chars.clone();
@@ -1924,7 +1924,7 @@ impl Parser {
     }
 
     /// CSV 名前 'フォルダ' [delimiter=… header=no start=n quote=… null=…];
-    /// フォルダの CSV（名前.csv）を、データセットとして読むライブラリ。全部の列を文字列として読む（リファレンス 13章）
+    /// フォルダの CSV（名前.csv）を、データセットとして読むライブラリ。全部の列を文字列として読む（リファレンス 14章）
     ///
     /// CSV_W ｜ CSV_A 名前 'フォルダ' [encoding=… delimiter=… header=no quote=… null=…];
     /// 書ける CSV のライブラリ。値は、文字にしたものをそのまま書く。読むときは、どの列も文字列（parser=text に固定）
@@ -1984,7 +1984,7 @@ impl Parser {
     }
 
     /// EXCEL 名前 'ファイル.xlsx' [parser=auto start=行番号 null=…];
-    /// Excel のファイル 1 つがライブラリで、中のシートとテーブルがデータセット（読むだけ。リファレンス 14章）
+    /// Excel のファイル 1 つがライブラリで、中のシートとテーブルがデータセット（読むだけ。リファレンス 15章）
     fn parse_libexcel(&mut self, name: String, path: String, place: &Token) -> Result<Libname, ParseError> {
         if !crate::excel::is_excel_path(&path) {
             return Err(self.error_at(place, format!("EXCEL の場所には、Excel のファイル（.xlsx）を書きます（例: EXCEL {name} 'データ/売上.xlsx';。「{path}」があります）")));
@@ -2027,7 +2027,7 @@ impl Parser {
     }
 
     /// ODBC ｜ ODBC_A ｜ ODBC_W 名前 '接続の文字列' [schema=スキーマ]; ／ … 名前 env='環境変数の名前' [schema=スキーマ];
-    /// DB の表が、そのままデータセットになる（リファレンス 15章）。列と型は、DB に聞く
+    /// DB の表が、そのままデータセットになる（リファレンス 16章）。列と型は、DB に聞く
     fn parse_libodbc(&mut self, name: String, access: Access) -> Result<Libname, ParseError> {
         let mut lib = OdbcLib::default();
         let t = self.next();
@@ -2077,7 +2077,7 @@ impl Parser {
     }
 
     /// LIB ｜ LIB_W ｜ LIB_A 名前 '場所' [S3 のオプション];
-    /// 書いてよいこと（LIB_W: OUTPUT と APPEND ／ LIB_A: APPEND だけ）は、文の名前で決まる。LIB は読むだけ（リファレンス 10章）
+    /// 書いてよいこと（LIB_W: OUTPUT と APPEND ／ LIB_A: APPEND だけ）は、文の名前で決まる。LIB は読むだけ（リファレンス 11章）
     fn parse_libname(&mut self) -> Result<Libname, ParseError> {
         self.check_semi()?;
         let head = self.next(); // LIB ／ LIB_W ／ LIB_A ／ CSV
@@ -2127,7 +2127,7 @@ impl Parser {
             self.expect_semi()?;
             return Ok(Libname { name, path, access, hive: true, ..Default::default() });
         }
-        // S3 のオプション: anonymous / region=リージョン（リファレンス 11章）
+        // S3 のオプション: anonymous / region=リージョン（リファレンス 12章）
         let (mut anonymous, mut region, mut endpoint) = (false, None, None);
         let is_s3 = path.to_ascii_lowercase().starts_with("s3://");
         while let TokenKind::Word(w) = &self.peek().kind {
@@ -2274,7 +2274,7 @@ impl Parser {
                     [name] => filename = Some(name.clone()),
                     _ => return Err(self.error_at(&token, "filename= には変数名を1つ書きます（例: filename=元ファイル）")),
                 },
-                // rownum=変数名（そのデータセットの何行目かを入れる。リファレンス 10.4）
+                // rownum=変数名（そのデータセットの何行目かを入れる。リファレンス 11.4）
                 "rownum" => match opt.values.as_slice() {
                     [name] => rownum = Some(name.clone()),
                     _ => return Err(self.error_at(&token, "rownum= には変数名を1つ書きます（例: rownum=行）")),
@@ -3122,7 +3122,7 @@ impl Parser {
         self.check_semi()?;
         let output_token = self.next(); // OUTPUT / APPEND
         let line = output_token.line;
-        // .vds の本体では OUTPUT;（1行を返す）だけを書ける（リファレンス 17章）
+        // .vds の本体では OUTPUT;（1行を返す）だけを書ける（リファレンス 18章）
         if self.vds {
             if self.peek().kind == TokenKind::Semi {
                 self.next();
@@ -3416,7 +3416,7 @@ impl Parser {
         Ok(Recall { key, var, in_flag, conflict, line: token.line })
     }
 
-    /// データセット名を読む。keep= / where= を含むすべてのオプションは文のオプションとして書く（リファレンス 23.7）ので、
+    /// データセット名を読む。keep= / where= を含むすべてのオプションは文のオプションとして書く（リファレンス 24.7）ので、
     /// データセット名の直後の ( ) はエラーにする。
     fn parse_dataset(&mut self) -> Result<String, ParseError> {
         let at = self.peek().clone();
@@ -3810,7 +3810,7 @@ fn is_direction(word: &str) -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// ユーザ仮想データセット（.vds ファイル。リファレンス 17章）
+// ユーザ仮想データセット（.vds ファイル。リファレンス 18章）
 // ---------------------------------------------------------------------------
 
 /// .vds の定義1つ（DATASET ... END;）
@@ -4072,7 +4072,7 @@ pub struct CsvColumn {
     pub line: usize,
 }
 
-/// CSV の列の決め方（CSV の parser=。リファレンス 13章）
+/// CSV の列の決め方（CSV の parser=。リファレンス 14章）
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum CsvParser {
     /// 列に分けて、型を先頭の行から推測する（parser=auto）
@@ -4084,7 +4084,7 @@ pub enum CsvParser {
     Whole,
 }
 
-/// CSV の読み方（CSV のオプション。リファレンス 13章）
+/// CSV の読み方（CSV のオプション。リファレンス 14章）
 #[derive(Debug, Clone, PartialEq)]
 pub struct CsvDef {
     /// parser=（列の決め方）
@@ -4101,7 +4101,7 @@ pub struct CsvDef {
     pub columns: Vec<CsvColumn>,
     /// rownum=（行番号を入れる列の名前。STREAM に rownum= を書いたステップが、読むときに入れる）
     pub rownum: Option<String>,
-    /// filter=（データセットにするファイルの名前の形。「名前の形.拡張子」。無ければ *.csv。リファレンス 13.3）
+    /// filter=（データセットにするファイルの名前の形。「名前の形.拡張子」。無ければ *.csv。リファレンス 14.3）
     pub filter: Option<String>,
     /// EXCEL のライブラリなら、読むシート（かテーブル）。CSV の場所は、Excel のファイル（src/excel.rs）
     pub excel: Option<crate::excel::Source>,
@@ -4217,7 +4217,7 @@ pub enum CsvOutEncoding {
 
 pub use crate::vds_toml::{is_embed_def, parse_embed_def};
 
-/// DB の表（ODBC のライブラリのデータセット。リファレンス 15章）
+/// DB の表（ODBC のライブラリのデータセット。リファレンス 16章）
 #[derive(Debug, Clone, PartialEq)]
 pub struct DbTableDef {
     /// データセットの名前（ライブラリ名.表。エラーと統計の表示用）
@@ -4232,7 +4232,7 @@ pub struct DbTableDef {
     pub columns: Vec<CsvColumn>,
 }
 
-/// 埋め込みの定義（.ysgio の type = "embedding"。文字列をベクトルにするモデルを指す。リファレンス 18章）
+/// 埋め込みの定義（.ysgio の type = "embedding"。文字列をベクトルにするモデルを指す。リファレンス 19章）
 #[derive(Debug, Clone, PartialEq)]
 pub struct EmbedDef {
     /// model=（モデルの名前。例: minishlab/potion-multilingual-128M。無ければ初めて使うときに取得する）
@@ -5433,7 +5433,7 @@ RUN;";
 
     #[test]
     fn エラー_データセット名の後の_かっこ() {
-        // 以前のデータセットオプションの書き方は使えない（リファレンス 23.7）
+        // 以前のデータセットオプションの書き方は使えない（リファレンス 24.7）
         for src in [
             "STREAM 明細(keep=a); RUN;",
             "STREAM 明細; LOOKUP m(keep=v) key=k; RUN;",

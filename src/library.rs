@@ -1,4 +1,4 @@
-//! ライブラリ（LIB）とデータセット名の解決（リファレンス 10章）。
+//! ライブラリ（LIB）とデータセット名の解決（リファレンス 11章）。
 //!
 //! - `ライブラリ名.データセット名` → `ライブラリのフォルダ/データセット名.parquet`（読み込みでは `.vds` も探す）
 //! - ライブラリ名を省略した1レベル名は `work` ライブラリ
@@ -501,7 +501,7 @@ impl Libraries {
 
     /// 全部のライブラリの、読めるデータセット（Parquet と、CSV のライブラリの CSV）: (ライブラリ名, データセット名, 更新日時, 大きさ)。
     /// ライブラリは LIB に書いた順（最後が work）、その中は名前の順。更新日時は、この PC の時刻のマイクロ秒（S3 は分からないので None）。
-    /// sys.ds が返す行（リファレンス 16.3）
+    /// sys.ds が返す行（リファレンス 17.3）
     pub fn datasets(&self) -> Result<Vec<(String, String, Option<i64>, Option<u64>)>> {
         let mut out = Vec::new();
         for lib in &self.names {
@@ -588,7 +588,7 @@ impl Libraries {
         crate::db_in::register(&key, odbc, member, dataset).map(Some)
     }
 
-    /// CSV のライブラリのデータセットなら (CSV の読み方, CSV ファイル)。リファレンス 13章。
+    /// CSV のライブラリのデータセットなら (CSV の読み方, CSV ファイル)。リファレンス 14章。
     /// フォルダに「名前.csv」が無ければエラー
     pub fn csv_member(&self, dataset: &str) -> Result<Option<(crate::parser::CsvDef, PathBuf)>> {
         let Some((lib, member)) = dataset.split_once('.') else { return Ok(None) };
@@ -826,7 +826,7 @@ impl Libraries {
         })
     }
 
-    /// 読み込むデータセットの実体を求める（Parquet か、ユーザ仮想データセット .vds。リファレンス 10章）。
+    /// 読み込むデータセットの実体を求める（Parquet か、ユーザ仮想データセット .vds。リファレンス 11章）。
     /// 同じフォルダに同じ名前の .parquet と .vds があればエラー
     pub fn resolve_input(&self, dataset: &str) -> Result<Member> {
         if let Some((s3, member)) = self.remote(dataset) {
@@ -874,17 +874,17 @@ impl Libraries {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Member {
     Parquet(PathBuf),
-    /// ユーザ仮想データセット（リファレンス 17章）
+    /// ユーザ仮想データセット（リファレンス 18章）
     Vds(PathBuf),
     /// S3 の Parquet（url は s3://バケット/フォルダ/名前.parquet。一覧に無ければ size は None）
     S3 { url: String, size: Option<u64> },
     /// S3 にある、HIVE のライブラリのデータセット（url は s3://バケット/フォルダ/名前/）
     HiveS3 { url: String },
-    /// CSV のライブラリの CSV（リファレンス 13章）。def は読み方
+    /// CSV のライブラリの CSV（リファレンス 14章）。def は読み方
     Csv { def: crate::parser::CsvDef, csv: PathBuf },
-    /// DB のライブラリ（ODBC）の表（リファレンス 15章）。def は、表の印（src/db_in.rs が覚えている。ファイルではない）
+    /// DB のライブラリ（ODBC）の表（リファレンス 16章）。def は、表の印（src/db_in.rs が覚えている。ファイルではない）
     Db { def: PathBuf },
-    /// HIVE のライブラリのデータセット（フォルダ。中は 列=値 のフォルダに分けた Parquet。リファレンス 12章）
+    /// HIVE のライブラリのデータセット（フォルダ。中は 列=値 のフォルダに分けた Parquet。リファレンス 13章）
     Hive(PathBuf),
 }
 

@@ -45,7 +45,7 @@ pub struct Var {
     pub origin: Option<Origin>,
 }
 
-/// コンパイル済みの繰り返す値の並び（リファレンス 23.3）
+/// コンパイル済みの繰り返す値の並び（リファレンス 24.3）
 #[derive(Debug, Clone, PartialEq)]
 pub enum PIter {
     /// 開始 .. 終了（両端を含む。整数か日付）
@@ -67,7 +67,7 @@ pub enum PStmt {
         vcall: Option<Box<VCall>>,
         /// keep= が外周の入力の列を上書きするなら、その情報（統計・パンドラの箱で知らせる）
         overwrite: Option<Box<Overwrite>>,
-        /// key= にベクトルがあるなら、その情報（いちばん近い1行を選ぶ。リファレンス 18.5）
+        /// key= にベクトルがあるなら、その情報（いちばん近い1行を選ぶ。リファレンス 19.5）
         near: Option<Box<Near>>,
         line: usize,
     },
@@ -115,12 +115,12 @@ pub enum PStmt {
         vcall: Option<Box<VCall>>,
         /// keep= が外周の入力の列を上書きするなら、その情報（統計・パンドラの箱で知らせる）
         overwrite: Option<Box<Overwrite>>,
-        /// key= にベクトルがあるなら、その情報（近い順に回す。リファレンス 18.5）
+        /// key= にベクトルがあるなら、その情報（近い順に回す。リファレンス 19.5）
         near: Option<Box<Near>>,
         body: Vec<PStmt>,
         line: usize,
     },
-    /// 繰り返し（FOREACH 変数 in (...)。リファレンス 23.3）。値を1つずつ slot に入れて body を繰り返す
+    /// 繰り返し（FOREACH 変数 in (...)。リファレンス 24.3）。値を1つずつ slot に入れて body を繰り返す
     Iterate {
         slot: usize,
         source: PIter,
@@ -163,7 +163,7 @@ impl PStmt {
     }
 }
 
-/// LOOKUP / 内側 FOREACH の key= にベクトルの列を書いたときの情報（リファレンス 18.5）。
+/// LOOKUP / 内側 FOREACH の key= にベクトルの列を書いたときの情報（リファレンス 19.5）。
 /// key_slots には等しさの鍵だけが入り、ベクトルの鍵はここに入る
 #[derive(Debug, Clone, PartialEq)]
 pub struct Near {
@@ -339,7 +339,7 @@ pub enum SourceSchema<'a> {
 struct Vars {
     vars: Vec<Var>,
     index: HashMap<String, usize>,
-    /// 変数の並びの繰り返し（FOREACH v in (of ...)）の別名 → その回の変数のスロット（リファレンス 23.4）
+    /// 変数の並びの繰り返し（FOREACH v in (of ...)）の別名 → その回の変数のスロット（リファレンス 24.4）
     aliases: HashMap<String, usize>,
     /// 変数の並びの繰り返しで本体を写すとき、2回目以降に作り直さずに使う in= の変数の名前
     reuse_flags: HashSet<String>,
@@ -768,7 +768,7 @@ fn add_parallel_id(vars: &mut Vars, fe: &crate::parser::Stream) -> Result<Option
     Ok(Some(vars.add(var)))
 }
 
-/// STREAM が仮想データセットのときのコンパイル（リファレンス 16章）。
+/// STREAM が仮想データセットのときのコンパイル（リファレンス 17章）。
 /// - keep= の列が PDV の最初の変数になる（keep= が無ければ全列）
 /// - key= / where= / rows= / firstrow= には定数だけを書ける（PDV の変数はまだ無いので、変数を書くと「無い変数」のエラーになる）
 /// - 引数・where= ・rows= ・firstrow= の扱いは、LOOKUP / 内側 FOREACH と同じ（compile_virtual）
@@ -1147,7 +1147,7 @@ fn compile_source(
                 kind.label()
             )));
         }
-        // ベクトルの鍵: 等しい行ではなく、近い行を近い順に返す（リファレンス 18.5）
+        // ベクトルの鍵: 等しい行ではなく、近い行を近い順に返す（リファレンス 19.5）
         if let Kind::Vector(_) = kind {
             if near.is_some() {
                 return Err(plan_err(format!("{stmt_name} {ds}: key= に書けるベクトルの列は1つまでです（2つ目は「{}」）", k.column)));
@@ -1332,7 +1332,7 @@ fn compile_virtual(
         _ => {}
     }
 
-    // 引数は、関数呼び出しと同じく名前でも位置でも渡せる（リファレンス 16章）。
+    // 引数は、関数呼び出しと同じく名前でも位置でも渡せる（リファレンス 17章）。
     // key= の「列」だけの書き方（key=受付日）で、名前がデータセットのどの列とも一致しないものは、
     // 名前で渡されなかった引数に、宣言の順で渡す（key=受付日 → key=(受付日 -> 基準日)）
     let mut free: Vec<&str> = columns[..n_args]
@@ -1676,7 +1676,7 @@ impl Compiler<'_> {
         Ok(Some(PStmt::Recall { index, key_slots, var_slots, flag_slot, line: r.line }))
     }
 
-    /// 変数の並びの繰り返し（FOREACH v in (of ...)。リファレンス 23.4）をコンパイルする。
+    /// 変数の並びの繰り返し（FOREACH v in (of ...)。リファレンス 24.4）をコンパイルする。
     /// 本体を変数ごとに1回ずつコンパイルして並べる（v はその回の変数の別名）。実行時の仕組みは要らない。
     /// 本体の参照データ・OUTPUT・GROUPBY は、どの回も同じ番号を使う（walk_stmts では本体を1回だけ数える）。
     fn compile_var_iterate(&mut self, alias: &str, names: &[String], body: &[Stmt], line: usize) -> Result<Vec<PStmt>> {
@@ -1749,7 +1749,7 @@ impl Compiler<'_> {
         Ok(stmts)
     }
 
-    /// 繰り返しの値の並びをコンパイルし、繰り返す変数を決める（リファレンス 23.3）。
+    /// 繰り返しの値の並びをコンパイルし、繰り返す変数を決める（リファレンス 24.3）。
     /// 変数が無ければ作り、あれば型が合うことを確かめる。値の式は変数を作る前の PDV で考える。
     fn compile_iter_source(&mut self, it: &Iterate) -> Result<(usize, PIter)> {
         let vars = &self.vars;
@@ -1997,7 +1997,7 @@ fn compile_add_assign(vars: &mut Vars, target: &str, expr: &Expr, op: &str, line
 }
 
 // ---------------------------------------------------------------------------
-// ユーザ仮想データセット（.vds）の本体（リファレンス 17章）
+// ユーザ仮想データセット（.vds）の本体（リファレンス 18章）
 // ---------------------------------------------------------------------------
 
 /// 結果の列1つ（key= の引数・keep= の列）

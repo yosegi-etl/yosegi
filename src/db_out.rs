@@ -1,4 +1,4 @@
-//! DB の表への書き出し（ODBC のライブラリの表を出力先にした OUTPUT・APPEND・MODIFY・ERASE。リファレンス 15章）。読む側は src/db_in.rs。
+//! DB の表への書き出し（ODBC のライブラリの表を出力先にした OUTPUT・APPEND・MODIFY・ERASE。リファレンス 16章）。読む側は src/db_in.rs。
 //!
 //! ODBC（どの DB にも同じ形でつなぐ仕組み）でつなぎ、行をバインド配列にして、まとめて INSERT する。
 //! - APPEND: INSERT するだけ

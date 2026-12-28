@@ -12,7 +12,7 @@
 //!    - GROUPBY はワーカーごとに途中まで集計し、最後に合わせる
 //! 3. 外に何も残さないステップ（OUTPUT が無い・出力先がすべて _NULL_）は実行しない（統計で知らせる）
 //!
-//! データセット名は LIB で定義したライブラリから解決する（リファレンス 10章、src/library.rs）。
+//! データセット名は LIB で定義したライブラリから解決する（リファレンス 11章、src/library.rs）。
 //! work ライブラリは実行ごとに作成し、実行終了時（エラー終了を含む）に削除する。
 
 use std::borrow::Cow;
@@ -79,7 +79,7 @@ pub struct RunOptions {
     pub today: Option<i32>,
     /// バインド変数の版の全部（最後が、ステップを始めるときの姿。デバッガが見せる）
     pub bind_versions: Arc<Vec<crate::sys_ds::BindVersion>>,
-    /// 起動時に渡した 名前=値（sys.args が1行ずつ返す。リファレンス 16章）
+    /// 起動時に渡した 名前=値（sys.args が1行ずつ返す。リファレンス 17章）
     pub args: Vec<(String, String)>,
     /// LIVE; を止める合図（true にすると、読みかけの分を捨てて終わる。spec §3.10）。main は Ctrl+C で立てる。
     /// None なら止める手段が無い（LIVE; のテストでは必ず渡す）
@@ -214,7 +214,7 @@ fn n_rows(near: &crate::compile::Near) -> Option<usize> {
 /// バインド変数の置き場（スクリプトの実行の間、ステップをまたいで値を持つ）。
 /// 値の元は、work の下の bind フォルダの Parquet（バインド変数 1 つが、同じ名前の Parquet 1 つ。列は value、データセット型は dataset）。
 /// 宣言のときに、初期値の行で作る（版 1）。ステップを始めるときに読んで、@名前 を解決する。
-/// 値を変えるのは、bind.名前 への、ふつうの APPEND・UPDATE・DELETE（リファレンス 9章）
+/// 値を変えるのは、bind.名前 への、ふつうの APPEND・UPDATE・DELETE（リファレンス 10章）
 #[derive(Default)]
 pub struct BindStore {
     vars: Vec<BindVar>,
@@ -577,7 +577,7 @@ async fn read_dataset(ctx: &SessionContext, libs: &Libraries, name: &str) -> Res
 
 /// with_rows: 行番号の列を付けて読む（UPDATE 文があるステップの入力。手元の Parquet だけ）
 async fn read_dataset_with(ctx: &SessionContext, libs: &Libraries, name: &str, with_rows: bool) -> Result<DataFrame> {
-    // S3 のデータセット（リファレンス 11章）: 実行の初めに取った一覧で、あるかどうかを調べる
+    // S3 のデータセット（リファレンス 12章）: 実行の初めに取った一覧で、あるかどうかを調べる
     if let Some((s3, member)) = libs.remote(name) {
         let url = s3.url(member);
         if s3.size_of(member).is_none() {
@@ -585,7 +585,7 @@ async fn read_dataset_with(ctx: &SessionContext, libs: &Libraries, name: &str, w
         }
         return ctx.read_parquet(url, ParquetReadOptions::default()).await;
     }
-    // S3 にある、HIVE のライブラリのデータセット（リファレンス 12章）: フォルダの下の一覧を取って、分け方を調べる
+    // S3 にある、HIVE のライブラリのデータセット（リファレンス 13章）: フォルダの下の一覧を取って、分け方を調べる
     if let Some((s3, member)) = libs.hive_remote(name) {
         let url = s3.folder_url(member);
         let keys = s3.folder_keys(member);
@@ -595,7 +595,7 @@ async fn read_dataset_with(ctx: &SessionContext, libs: &Libraries, name: &str, w
         let layout = crate::hive::scan_keys(&keys, name)?;
         return crate::hive::read_layout(ctx, url, &layout, name).await;
     }
-    // CSV のライブラリの CSV（リファレンス 13章）
+    // CSV のライブラリの CSV（リファレンス 14章）
     if let Some((mut def, csv)) = libs.csv_member(name)? {
         // STREAM に rownum= があるステップの入力には、行番号の列を付ける
         if let Some((row, names)) = &*libs.rownum.lock().expect("rownum= の覚え") {
@@ -605,11 +605,11 @@ async fn read_dataset_with(ctx: &SessionContext, libs: &Libraries, name: &str, w
         }
         return crate::csv::read(ctx, &def, &csv, name, &libs.csv_notes).await;
     }
-    // HIVE のライブラリのデータセット（HIVE 形式の Parquet のフォルダ。リファレンス 12章）
+    // HIVE のライブラリのデータセット（HIVE 形式の Parquet のフォルダ。リファレンス 13章）
     if let Some(dir) = libs.hive_member(name)? {
         return crate::hive::read(ctx, &dir, name).await;
     }
-    // DB のライブラリ（ODBC）の表（リファレンス 15章）
+    // DB のライブラリ（ODBC）の表（リファレンス 16章）
     if let crate::library::Member::Db { def } = libs.resolve_input(name)? {
         return crate::db_in::read(ctx, &def, name, &libs.csv_notes).await;
     }
@@ -1139,7 +1139,7 @@ struct OutputSink<'a> {
 enum Table {
     Lookup(LookupTable),
     Group(GroupTable),
-    /// key= にベクトルの列がある LOOKUP / 内側 FOREACH（近い順に返す。リファレンス 18.5）
+    /// key= にベクトルの列がある LOOKUP / 内側 FOREACH（近い順に返す。リファレンス 19.5）
     Near(NearTable),
     /// 仮想データセット（その場で行を作るのでテーブルは無い）
     Virtual,
@@ -1212,7 +1212,7 @@ async fn open_source(ctx: &SessionContext, libs: &Libraries, name: &str, opts: &
                     let embed = crate::embed::open(name, &path, &def, &log).await?;
                     return Ok(Source::Virtual(VSource::Embed(Arc::new(embed))));
                 }
-                // ユーザ仮想データセット（リファレンス 17章）: 定義を読んでコンパイルする
+                // ユーザ仮想データセット（リファレンス 18章）: 定義を読んでコンパイルする
                 let (_, plan) = crate::vds::load(&path)?;
                 let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 return Ok(Source::Virtual(VSource::User(Arc::new(UserVds { name: name.to_string(), file, plan }))));
@@ -1348,7 +1348,7 @@ enum Outputs<'a> {
     Collect { slots: &'a [usize], rows: &'a mut Vec<Vec<Value>> },
 }
 
-/// ユーザ仮想データセット（.vds）の本体を、増分（_STEP_）1つについて実行し、OUTPUT; の行を rows に集める（リファレンス 17章）。
+/// ユーザ仮想データセット（.vds）の本体を、増分（_STEP_）1つについて実行し、OUTPUT; の行を rows に集める（リファレンス 18章）。
 /// 本体の PDV は呼ばれるごとに NULL に戻し、引数と _STEP_ の値を入れる。
 /// 本体の中の仮想データセットの統計は捨て、パンドラの箱は呼び出し側と共有する。
 /// エラーには定義ファイルの名前と、その時の引数・増分の値を付ける。
@@ -1431,7 +1431,7 @@ fn run_stmts(
         }
         match stmt {
             PStmt::Lookup { index, key_slots, var_slots, flag_slot, vcall, overwrite, near, .. } => {
-                // 仮想データセットはその場で行を作り、where= に合う先頭の1件を取る（リファレンス 16章）
+                // 仮想データセットはその場で行を作り、where= に合う先頭の1件を取る（リファレンス 17章）
                 let generated: Option<Vec<Value>>;
                 let found: Option<std::borrow::Cow<[Value]>>;
                 let hit = match (vcall, near) {
@@ -1440,7 +1440,7 @@ fn run_stmts(
                         take_notes(&mut vds.pandora, vc.line, &vc.label);
                         generated.as_deref()
                     }
-                    // ベクトルの鍵: 等しさの鍵で絞った中の、いちばん近い1行（リファレンス 18.5）
+                    // ベクトルの鍵: 等しさの鍵で絞った中の、いちばん近い1行（リファレンス 19.5）
                     (None, Some(n)) => {
                         let Table::Near(table) = &tables[*index] else {
                             unreachable!("ベクトルの鍵の LOOKUP には、近い順に返すテーブルがある")
@@ -1506,7 +1506,7 @@ fn run_stmts(
                         return Ok(());
                     }
                 }
-                // .vds の本体の OUTPUT;: 結果の列の値を1行として集める（リファレンス 17章）
+                // .vds の本体の OUTPUT;: 結果の列の値を1行として集める（リファレンス 18章）
                 Outputs::Collect { slots, rows } => rows.push(slots.iter().map(|&s| pdv[s].clone()).collect()),
             },
             PStmt::Assign { slot, expr, to_float, line } => {
@@ -1533,7 +1533,7 @@ fn run_stmts(
                 }
             }
             PStmt::Iterate { slot, source, body, line, var } => {
-                // 値の並びは繰り返しの開始時に1回だけ計算する（リファレンス 23.3）
+                // 値の並びは繰り返しの開始時に1回だけ計算する（リファレンス 24.3）
                 match source {
                     PIter::Range(from, to) => {
                         let (from, to) = (from.eval(pdv)?, to.eval(pdv)?);
@@ -1609,7 +1609,7 @@ fn run_stmts(
                         }
                         rows.finish(&mut vds.stats[*index]);
                     }
-                    // ベクトルの鍵: 等しさの鍵で絞った中を、近い順に rows= 行まで回す（リファレンス 18.5）
+                    // ベクトルの鍵: 等しさの鍵で絞った中を、近い順に rows= 行まで回す（リファレンス 19.5）
                     (None, Some(n)) => {
                         let Table::Near(table) = &tables[*index] else {
                             unreachable!("ベクトルの鍵の FOREACH には、近い順に返すテーブルがある")
@@ -3565,7 +3565,7 @@ async fn run_step_bound(program: &Program, opts: &RunOptions, work: &WorkDir, bi
         return Ok(RunResult { written: Vec::new(), stats, pandora: Pandora::default() });
     }
     let program = &bound;
-    // today() は実行を始めたときの日付で固定する（全行で同じ値。リファレンス 24章）
+    // today() は実行を始めたときの日付で固定する（全行で同じ値。リファレンス 9章）
     let today = opts.today.unwrap_or_else(local_today);
     let mut owned = program.clone();
     let uses_today = replace_today(&mut owned, today);
@@ -3753,7 +3753,7 @@ async fn run_step_bound(program: &Program, opts: &RunOptions, work: &WorkDir, bi
         return Ok(RunResult { written: Vec::new(), stats, pandora });
     }
 
-    // 外周の入力: Parquet はファイルごとのパーティション、仮想データセットは最初に作った行（リファレンス 16章）
+    // 外周の入力: Parquet はファイルごとのパーティション、仮想データセットは最初に作った行（リファレンス 17章）
     let mut input_vstats = VStats::default();
     let read_started = Instant::now();
     let mut parts: Vec<Part> = Vec::new();
@@ -4372,7 +4372,7 @@ pub(crate) fn note_csv(libs: &Libraries, program: &Program, pandora: &mut Pandor
     }
     for (dataset, len, file_len) in std::mem::take(&mut *libs.pending_notes.lock().expect("足している途中の記録")) {
         let (line, label) = stmt_of(&dataset);
-        let what = "足している途中の印（.rollback）があるファイルなので、足す前の部分だけを読みました（ほかの実行が足している最中か、足している途中で止まったままです。リファレンス 20.3）";
+        let what = "足している途中の印（.rollback）があるファイルなので、足す前の部分だけを読みました（ほかの実行が足している最中か、足している途中で止まったままです。リファレンス 21.3）";
         pandora.add_count(line, &label, what, 1, format!("{dataset}: 先頭から {len} バイトまで（ファイルは {file_len} バイト）"));
     }
     if check_changes {

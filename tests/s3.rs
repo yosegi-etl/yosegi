@@ -395,7 +395,7 @@ async fn s3_の_hive() {
     assert!(!log[first_delete..].iter().any(|l| l.starts_with("PUT") || l.starts_with("POST")), "{log:?}");
     assert_eq!(log.iter().filter(|l| *l == "DELETE object").count(), 6, "{log:?}");
 
-    // ---- 行を足すステップ（APPEND データセット; … INSERT; … RUN;。リファレンス 12章・6章）----
+    // ---- 行を足すステップ（APPEND データセット; … INSERT; … RUN;。リファレンス 13章・6章）----
     // PDV は、ファイルの列（番号）の後ろに、分ける列（年 地域）。分ける列は、文字列（フォルダの名前に書く文字そのもの）
     // 手元の HIVE: 今あるフォルダと、新しいフォルダに足す。分ける列が NULL の行は、NULL のフォルダに入る
     let stats = run_src("", &format!("APPEND 手元の庫.売上;\n   番号 = 10;\n   年 = '2027';\n   地域 = '福岡';\n   INSERT;\n   番号 = 11;\n   地域 = null;\n   INSERT;\nRUN;\n{}", check("手元の庫.売上 where=(番号 >= 10)"))).await.unwrap();

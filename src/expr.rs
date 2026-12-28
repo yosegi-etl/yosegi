@@ -3,7 +3,7 @@
 //! 型のルール:
 //! - 整数 (+ - *) 整数 → 整数、整数と実数が混ざると実数、/ は常に実数
 //! - 四則演算・単項マイナスは整数・実数のみ（文字列などはコンパイル時にエラー）
-//! - 日付は 日付 ± 整数 → 日付、日付 - 日付 → 整数（日数）だけ（リファレンス 24章）
+//! - 日付は 日付 ± 整数 → 日付、日付 - 日付 → 整数（日数）だけ（リファレンス 9章）
 //! - 日時は 日時 ± 数値（秒） → 日時、日時 - 日時 → 実数（秒）だけ（spec §3.9）
 //!
 //! 計算のルール（NULL は SQL 方式。spec §3.2）:
@@ -32,7 +32,7 @@ pub enum CExpr {
     Neg(Box<CExpr>),
     Not(Box<CExpr>),
     Binary(BinOp, Box<CExpr>, Box<CExpr>),
-    /// 関数の呼び出し（リファレンス 24章）
+    /// 関数の呼び出し（リファレンス 9章）
     Call(Func, Vec<CExpr>),
     /// x is null（true なら x is not null）
     IsNull(Box<CExpr>, bool),
@@ -125,7 +125,7 @@ impl CExpr {
     }
 }
 
-/// 組み込みの関数（リファレンス 24章）
+/// 組み込みの関数（リファレンス 9章）
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Func {
     Coalesce,
@@ -222,7 +222,7 @@ pub(crate) fn dot(a: &[f32], b: &[f32]) -> f64 {
     d.iter().map(|x| *x as f64).sum::<f64>() + ra.iter().zip(rb).map(|(x, y)| (*x * *y) as f64).sum::<f64>()
 }
 
-/// 使える関数の名前（エラーの案内用。リファレンス 24章の表の順）
+/// 使える関数の名前（エラーの案内用。リファレンス 9章の表の順）
 pub(crate) const FUNC_NAMES: &str = "coalesce, abs, round, int, mod, length, upcase, lowcase, strip, substr, index, tranwrd, split, capture, match, zfill, str, num, date, year, month, day, weekday, qtr, week, ymd, hour, minute, second, datepart, dhms, datetime, intnx, intck, today, cosine";
 
 impl Func {
@@ -685,7 +685,7 @@ impl Func {
                 (Value::Date(a), Value::Date(b)) => Value::Int(date::intck(unit, *a, *b, continuous)),
                 _ => unreachable!("コンパイル時に日付であることを確認済み"),
             },
-            // 存在しない日付は NULL にして、パンドラの箱に入れる（リファレンス 24章）
+            // 存在しない日付は NULL にして、パンドラの箱に入れる（リファレンス 9章）
             Func::Ymd => {
                 let (y, m, d) = (int(args[0]), int(args[1]), int(args[2]));
                 match date::from_ymd(y, m, d) {
@@ -873,7 +873,7 @@ pub fn truthy(v: &Value) -> bool {
     }
 }
 
-/// intnx / intck / today をコンパイルする（リファレンス 24章）。
+/// intnx / intck / today をコンパイルする（リファレンス 9章）。
 /// 単位・位置・数え方は文字列の定数で書き、ここで決める（打ち間違いを実行前にエラーにするため）。
 /// today() はスクリプトでは実行の前に日付の定数に置き換えてあるので、ここに来るのは仮想データセットの定義の中
 fn compile_date_func(name: &str, args: &[Expr], lookup: &dyn Fn(&str) -> Option<(usize, Kind)>) -> Result<(CExpr, Kind)> {
@@ -1135,7 +1135,7 @@ pub fn compile_expr(
                 };
                 return Ok((CExpr::Binary(*op, Box::new(lc), Box::new(rc)), kind));
             }
-            // 日付の計算（リファレンス 24章）: 日付 ± 整数 → 日付、日付 - 日付 → 整数（日数）
+            // 日付の計算（リファレンス 9章）: 日付 ± 整数 → 日付、日付 - 日付 → 整数（日数）
             if lk == Kind::Date || rk == Kind::Date {
                 let kind = match (op, &lk, &rk) {
                     (BinOp::Add, Kind::Date, Kind::Int) | (BinOp::Add, Kind::Int, Kind::Date) => Kind::Date,
@@ -1482,7 +1482,7 @@ fn eval_arith(op: BinOp, l: &CExpr, r: &CExpr, pdv: &[Value]) -> Result<Value> {
         return Ok(Value::Null);
     }
     Ok(        match (op, a, b) {
-        // 日付の計算。扱える範囲（Date32）を超える日付は NULL（リファレンス 24章）
+        // 日付の計算。扱える範囲（Date32）を超える日付は NULL（リファレンス 9章）
         (BinOp::Add, Value::Date(d), Value::Int(n)) | (BinOp::Add, Value::Int(n), Value::Date(d)) => {
             date_plus(*d, *n)
         }
