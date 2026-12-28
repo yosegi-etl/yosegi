@@ -374,19 +374,26 @@ async fn s3_の_hive() {
     run_src("_W", &format!("{}\n{}", step(2, "OUTPUT 遠く.新規 partition=(地域);"), check("遠く.新規"))).await.unwrap();
     assert_eq!(read("確認.csv"), "番号,年,地域 1,2027,東京 2,2026,東京");
     assert_eq!(keys().iter().filter(|k| k.starts_with("置き場/新規/地域=東京/part-")).count(), 1, "{:?}", keys());
-    // 置き換える: 新しいものを上げてから、前の part-….parquet を消す（_SUCCESS は残す）
+    // 置き換える: 新しいものを上げてから、前の .parquet を全部消す（DuckDB の data_0.parquet も。_SUCCESS とメモは残す）
+    {
+        let mut s = shared.lock().unwrap();
+        let data = s.objects[added[0]].clone();
+        s.objects.insert("置き場/売上/年=2027/地域=東京/data_0.parquet".into(), data);
+        s.objects.insert("置き場/売上/年=2027/地域=東京/メモ.txt".into(), b"memo".to_vec());
+    }
     take_log();
     let stats = run_src("_W", &format!("{}\n{}", step(2, "OUTPUT 遠く.売上;"), check("遠く.売上"))).await.unwrap();
     assert!(stats.iter().any(|s| s.starts_with("OUTPUT 遠く.売上: 2 行書き込み（HIVE 形式の Parquet。フォルダ 2 個") && s.ends_with("→ s3://b/置き場/売上")), "{stats:?}");
     assert_eq!(read("確認.csv"), "番号,年,地域 1,2027,東京 2,2026,東京");
     let left: Vec<String> = keys().into_iter().filter(|k| k.starts_with("置き場/売上/")).collect();
-    assert_eq!(left.len(), 3, "{left:?}");
+    assert_eq!(left.len(), 4, "{left:?}");
+    assert!(left.contains(&"置き場/売上/年=2027/地域=東京/メモ.txt".to_string()), "{left:?}");
     assert!(left.contains(&"置き場/売上/_SUCCESS".to_string()), "{left:?}");
     // 上げ終えてから消している
     let log = take_log();
     let first_delete = log.iter().position(|l| l == "DELETE object").unwrap();
     assert!(!log[first_delete..].iter().any(|l| l.starts_with("PUT") || l.starts_with("POST")), "{log:?}");
-    assert_eq!(log.iter().filter(|l| *l == "DELETE object").count(), 5, "{log:?}");
+    assert_eq!(log.iter().filter(|l| *l == "DELETE object").count(), 6, "{log:?}");
 
     // ---- 行を足すステップ（APPEND データセット; … INSERT; … RUN;。リファレンス 15章・17.9）----
     // PDV は、ファイルの列（番号）の後ろに、分ける列（年 地域）。分ける列は、文字列（フォルダの名前に書く文字そのもの）

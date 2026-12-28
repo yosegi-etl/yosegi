@@ -767,7 +767,7 @@ impl Libraries {
             // HIVE のライブラリのデータセット: 手元のフォルダに書いたファイルを、同じ形で上げる
             if let Some(replace) = s.hive {
                 let s3 = &self.remotes[&s.lib];
-                // OUTPUT で置き換えるもの: 前からあった、列=値 のフォルダの中の part-….parquet（と、横の .crc）
+                // OUTPUT で置き換えるもの: 前からあった、列=値 のフォルダの中の、データとして読む .parquet（と、横の .crc）
                 let before = s3.folder_keys(&s.member);
                 let old: Vec<&String> = before
                     .iter()
@@ -775,7 +775,7 @@ impl Libraries {
                     .filter(|k| {
                         let (dirs, file) = k.rsplit_once('/').unwrap_or(("", k.as_str()));
                         let part = file.strip_prefix('.').and_then(|f| f.strip_suffix(".crc")).unwrap_or(file);
-                        replace && !dirs.is_empty() && dirs.split('/').all(|d| d.contains('=')) && part.starts_with("part-") && part.to_ascii_lowercase().ends_with(".parquet")
+                        replace && !dirs.is_empty() && dirs.split('/').all(|d| d.contains('=') && !crate::hive::hidden(d)) && crate::hive::is_data_file(part)
                     })
                     .collect();
                 let mut files = Vec::new();

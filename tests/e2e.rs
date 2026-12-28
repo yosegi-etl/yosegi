@@ -4397,13 +4397,16 @@ async fn ほかの道具が分けて書いたフォルダに足す() {
     assert_eq!(read_all().await, "1,n1,2026,11 2,n2,2026,12 3,n3,2026,11 4,n4,2026,12 5,n5,2026,12 6,n6,2027,1");
     run_src("STREAM 蓄.売上 where=(年 = '2026' and 月 = '12');\n   OUTPUT 置.読んだ keep=(番号 名前 年 月);\nRUN;").await.unwrap();
     assert_eq!(rows_of("読んだ").await, "2,n2,2026,12 4,n4,2026,12 5,n5,2026,12");
-    // 置き換える（HIVE_W の OUTPUT）: ほかの道具が書いた part-….parquet も置き換える。_SUCCESS は残す
+    // 置き換える（HIVE_W の OUTPUT）: ほかの道具が書いた .parquet は、名前がどうでも置き換える（DuckDB は data_0.parquet。
+    // 前は part-….parquet だけを消していて、前の行が残った）。_SUCCESS と、.parquet でないファイルは残す
+    std::fs::copy(format!("{dir}/売上/{}", added[0]), format!("{dir}/売上/年=2026/月=12/data_0.parquet")).unwrap();
+    std::fs::write(format!("{dir}/売上/年=2026/月=12/メモ.txt"), b"memo").unwrap();
     run_src("STREAM sys.for keep=(i -> 番号) rows=1;\n   名前 = 'x';\n   年 = 2030;\n   月 = 1;\n   OUTPUT 蓄.売上;\nRUN;").await.unwrap();
     assert_eq!(read_all().await, "1,x,2030,1");
     let left = files();
     // 消したファイルの .crc も、一緒に消す
-    assert_eq!(left.len(), 2, "{left:?}");
-    assert!(left[0] == "_SUCCESS" && left[1].starts_with("年=2030/月=1/part-"), "{left:?}");
+    assert_eq!(left.len(), 3, "{left:?}");
+    assert!(left[0] == "_SUCCESS" && left[1] == "年=2026/月=12/メモ.txt" && left[2].starts_with("年=2030/月=1/part-"), "{left:?}");
 
     // フォルダの名前が DataFusion の形（%E5%B9%B4=2026）のままのフォルダに足すと、同じ書き方のフォルダに足す
     let df = SessionContext::new().sql("select * from (values (1, 2026), (2, 2027)) as t(\"番号\", \"年\")").await.unwrap();

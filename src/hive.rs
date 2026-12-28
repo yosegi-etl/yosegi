@@ -65,8 +65,15 @@ pub fn unescape(text: &str) -> String {
 }
 
 /// 隠しファイル・印のファイル（`_SUCCESS`・`.crc` など）か
-fn hidden(name: &str) -> bool {
+pub fn hidden(name: &str) -> bool {
     name.starts_with('_') || name.starts_with('.')
+}
+
+/// データとして読むファイルか（拡張子が .parquet で、隠しファイル・印のファイルでないもの）。
+/// OUTPUT で置き換えるファイルも、これで決める（読むものと消すものが食い違うと、前の行が残る。
+/// ファイルの名前は道具で違う: Spark は part-….parquet、DuckDB は data_0.parquet）
+pub fn is_data_file(name: &str) -> bool {
+    !hidden(name) && name.to_ascii_lowercase().ends_with(".parquet")
 }
 
 /// データセットのフォルダ dir を調べる。shown は、エラーに出すデータセット名
@@ -86,7 +93,7 @@ pub fn scan_keys(keys: &[(String, u64)], shown: &str) -> Result<Layout> {
     'keys: for (key, size) in keys {
         let mut parts: Vec<&str> = key.split('/').collect();
         let Some(file) = parts.pop() else { continue };
-        if hidden(file) || !file.to_ascii_lowercase().ends_with(".parquet") {
+        if !is_data_file(file) {
             continue;
         }
         // 列=値 でないフォルダ・印のフォルダ（_temporary など）の下は、読まない
@@ -111,7 +118,7 @@ pub fn sample_key(keys: &[(String, u64)]) -> Option<&str> {
     keys.iter().map(|(key, _)| key.as_str()).find(|key| {
         let mut parts: Vec<&str> = key.split('/').collect();
         let Some(file) = parts.pop() else { return false };
-        !hidden(file) && file.to_ascii_lowercase().ends_with(".parquet") && parts.iter().all(|p| !hidden(p) && split_dir(p).is_some())
+        is_data_file(file) && parts.iter().all(|p| !hidden(p) && split_dir(p).is_some())
     })
 }
 

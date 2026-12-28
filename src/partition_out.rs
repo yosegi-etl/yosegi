@@ -5,8 +5,8 @@
 //! - 分ける列（今あるフォルダの分け方。初めて書くときは partition= に書いた列）の値ごとに、フォルダを分ける。分ける列は、ファイルの中には入れない
 //!   （フォルダの名前から分かるため。Spark の書き方と同じ）
 //! - APPEND は、新しいファイルを足すだけ（今あるファイルには触れない）
-//! - OUTPUT は、新しいファイルを書き終えて置いた後に、前からあった「列=値」のフォルダの中の part-*.parquet を消す
-//!   （このエンジンが書く形のファイルだけ。ほかのファイルは消さない）
+//! - OUTPUT は、新しいファイルを書き終えて置いた後に、前からあった「列=値」のフォルダの中の .parquet を消す
+//!   （データとして読むファイルの全部。ほかの道具が書いたものも。メモ・_SUCCESS などは消さない。src/hive.rs の is_data_file）
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -86,17 +86,17 @@ fn escape(value: &str) -> String {
     out
 }
 
-/// 今ある「列=値/…/part-*.parquet」のファイル（分ける列の数だけ下のフォルダ）
+/// 今ある「列=値/…/名前.parquet」の、データとして読むファイル（分ける列の数だけ下のフォルダ）
 fn existing_parts(folder: &Path, depth: usize) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let Ok(entries) = std::fs::read_dir(folder) else { return out };
     for path in entries.flatten().map(|e| e.path()) {
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         if depth > 0 {
-            if path.is_dir() && name.contains('=') {
+            if path.is_dir() && name.contains('=') && !crate::hive::hidden(&name) {
                 out.extend(existing_parts(&path, depth - 1));
             }
-        } else if path.is_file() && name.starts_with("part-") && name.to_lowercase().ends_with(".parquet") {
+        } else if path.is_file() && crate::hive::is_data_file(&name) {
             out.push(path);
         }
     }
