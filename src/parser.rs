@@ -571,7 +571,7 @@ pub fn replace_today_expr(e: &mut Expr, today: i32) -> bool {
     }
 }
 
-/// スクリプトの中の today() を、日付の定数に置き換える（実行を始めたときの日付で固定する。リファレンス 4章）。
+/// スクリプトの中の today() を、日付の定数に置き換える（実行を始めたときの日付で固定する。リファレンス 23章）。
 /// 置き換えたものがあれば true
 pub fn replace_today(program: &mut Program, today: i32) -> bool {
     use replace_today_expr as expr;
@@ -726,7 +726,7 @@ pub enum Expr {
     Bind(String),
     /// まだ値が入っていないバインド変数（置き換えた後の形。型の付いた NULL）
     BindNull(CsvType),
-    /// 関数の呼び出し（関数名は小文字にそろえる。リファレンス 4章）
+    /// 関数の呼び出し（関数名は小文字にそろえる。リファレンス 23章）
     Call(String, Vec<Expr>),
     /// 単項マイナス
     Neg(Box<Expr>),
@@ -1248,7 +1248,7 @@ fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
                     }
                 }
             }
-            // 閉じ引用符の直後に dt / DT があれば日時の定数、d / D があれば日付の定数（リファレンス 4章）。
+            // 閉じ引用符の直後に dt / DT があれば日時の定数、d / D があれば日付の定数（リファレンス 23章）。
             // その後に単語が続く場合は対象外
             let boundary = |c: Option<&char>| c.is_none_or(|&c| c.is_whitespace() || c == ';' || c == '=' || is_op_char(c) || c == ',');
             let mut ahead = chars.clone();
@@ -3123,7 +3123,7 @@ impl Parser {
             ));
         }
 
-        // 出力先のデータセット名は必ず書く（「名前=」はオプションなので、データセット名ではない。リファレンス 22.5）。
+        // 出力先のデータセット名は必ず書く（「名前=」はオプションなので、データセット名ではない。リファレンス 4.5）。
         // 書き出さないときは _NULL_ と書く
         let named = matches!(self.peek().kind, TokenKind::Word(_)) && self.peek_at(1).kind != TokenKind::Eq && !self.is_group_by();
         if !named {

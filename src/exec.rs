@@ -744,7 +744,7 @@ fn has_update_stmt(program: &Program) -> bool {
 /// OUTPUT / GROUPBY の出力先を確認する。
 /// 戻り値は (OUTPUT の出力先, OUTPUT 文ごとの出力先の番号, GROUPBY の出力先, 入力のファイルの識別)。
 /// 出力先は最初に現れた順、GROUPBY 文と は文を前順にたどった順（コンパイルの番号と同じ）。
-/// 同じ出力先に書けるのは GROUPBY の無い OUTPUT どうしだけ（リファレンス 22.5）。
+/// 同じ出力先に書けるのは GROUPBY の無い OUTPUT どうしだけ（リファレンス 4.5）。
 /// 書き出さない出力先（_NULL_）は、文ごとに別の出力先にする。
 /// 入力（STREAM・参照データ）と同じファイルにも書ける。すべての出力を一時ファイルに書き終えてから置き換える（spec §9）
 #[allow(clippy::type_complexity)]
@@ -889,7 +889,7 @@ fn check_outputs<'a>(
     Ok((outs, out_index, group_outs, inputs, appends))
 }
 
-/// 同じ出力先の OUTPUT 文をまとめる（リファレンス 22.5）。plan.outputs を出力先ごとの並びにし、
+/// 同じ出力先の OUTPUT 文をまとめる（リファレンス 4.5）。plan.outputs を出力先ごとの並びにし、
 /// 文の OUTPUT の番号を出力先の番号に置き換える。keep= / drop= はどれか1つの文に書けば、同じ出力先のすべてに効く。
 /// 2つ以上の文に違う指定があればエラー
 fn merge_outputs(plan: &mut Plan, targets: &[(&str, PathBuf)], out_index: &[usize]) -> Result<()> {
@@ -3577,7 +3577,7 @@ async fn run_step_bound(program: &Program, opts: &RunOptions, work: &WorkDir, bi
         return Ok(RunResult { written: Vec::new(), stats, pandora: Pandora::default() });
     }
     let program = &bound;
-    // today() は実行を始めたときの日付で固定する（全行で同じ値。リファレンス 4章）
+    // today() は実行を始めたときの日付で固定する（全行で同じ値。リファレンス 23章）
     let today = opts.today.unwrap_or_else(local_today);
     let mut owned = program.clone();
     let uses_today = replace_today(&mut owned, today);

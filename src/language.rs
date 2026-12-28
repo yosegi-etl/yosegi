@@ -28,7 +28,7 @@ pub const TYPES: &[&str] = &["int", "float", "str", "bool", "date", "datetime", 
 /// GROUPBY の集計（GROUPBY 結果 key=月 sum=数量; のように、オプションの形で書く）
 pub const AGGREGATES: &[&str] = &["sum", "min", "max", "mean"];
 
-/// 式で使える関数の名前（リファレンス 4章の表の順）
+/// 式で使える関数の名前（リファレンス 23章の表の順）
 pub fn functions() -> Vec<&'static str> {
     crate::expr::FUNC_NAMES.split(", ").collect()
 }

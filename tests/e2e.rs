@@ -384,7 +384,7 @@ RUN;"
     assert!(result.pandora.is_empty());
 }
 
-/// 日付の定数と日付の計算（リファレンス 4章）: where= で日付を絞り込み、日付 ± 整数・日付 - 日付 を出力する
+/// 日付の定数と日付の計算（リファレンス 23章）: where= で日付を絞り込み、日付 ± 整数・日付 - 日付 を出力する
 #[tokio::test]
 async fn 日付の定数と計算() {
     let tmp = WorkDir::create(None).unwrap();
@@ -427,7 +427,7 @@ RUN;"
     assert_eq!(out, expected);
 }
 
-/// 日付の関数（リファレンス 4章）。存在しない日付を ymd で作ると NULL
+/// 日付の関数（リファレンス 23章）。存在しない日付を ymd で作ると NULL
 #[tokio::test]
 async fn 日付の関数() {
     let src = "STREAM sys.for keep=(i -> 番号) rows=3;
@@ -3714,7 +3714,7 @@ async fn csv_w_で書く() {
     }
 }
 
-/// 行を足すステップ（APPEND データセット; … INSERT; … RUN;）で、今ある Parquet の後ろに足す（リファレンス 22.5・7.9）。中身は、CSV のライブラリ（CSV_W）に書いて確かめる
+/// 行を足すステップ（APPEND データセット; … INSERT; … RUN;）で、今ある Parquet の後ろに足す（リファレンス 4.5・7.9）。中身は、CSV のライブラリ（CSV_W）に書いて確かめる
 #[tokio::test]
 async fn 後ろに足す() {
     let tmp = WorkDir::create(None).unwrap();

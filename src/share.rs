@@ -45,7 +45,7 @@ const CHAPTERS: &[(&str, &str)] = &[
     ("01_データを1行ずつ読む（STREAM）.md", include_str!("../docs/リファレンス/01_データを1行ずつ読む（STREAM）.md")),
     ("02_紐づくデータを探す（LOOKUP）.md", include_str!("../docs/リファレンス/02_紐づくデータを探す（LOOKUP）.md")),
     ("03_複数の行が紐づくとき.md", include_str!("../docs/リファレンス/03_複数の行が紐づくとき.md")),
-    ("04_NULLと型と日付.md", include_str!("../docs/リファレンス/04_NULLと型と日付.md")),
+    ("04_データを出力する（OUTPUT）.md", include_str!("../docs/リファレンス/04_データを出力する（OUTPUT）.md")),
     ("05_集計（GROUPBY）.md", include_str!("../docs/リファレンス/05_集計（GROUPBY）.md")),
     ("06_行をまたぐ値（RECALL）.md", include_str!("../docs/リファレンス/06_行をまたぐ値（RECALL）.md")),
     ("07_行の更新.md", include_str!("../docs/リファレンス/07_行の更新.md")),
@@ -64,6 +64,7 @@ const CHAPTERS: &[(&str, &str)] = &[
     ("20_AIに相談する.md", include_str!("../docs/リファレンス/20_AIに相談する.md")),
     ("21_速さとメモリ.md", include_str!("../docs/リファレンス/21_速さとメモリ.md")),
     ("22_そのほかの基本（仮）.md", include_str!("../docs/リファレンス/22_そのほかの基本（仮）.md")),
+    ("23_型とNULLと日付（仮）.md", include_str!("../docs/リファレンス/23_型とNULLと日付（仮）.md")),
 ];
 
 /// リファレンスの番号。中身が少しでも変われば変わる（相談の文にも入れ、古いリファレンスを渡したら AI が気づけるようにする）

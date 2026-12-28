@@ -224,7 +224,7 @@ pub struct GroupSpec {
     pub line: usize,
 }
 
-/// OUTPUT の書き出す変数（リファレンス 22.5）
+/// OUTPUT の書き出す変数（リファレンス 4.2）
 #[derive(Debug, Clone, PartialEq)]
 pub struct OutputCols {
     pub slots: Vec<usize>,
@@ -641,7 +641,7 @@ fn mentioned_names(body: &[Stmt], out: &mut HashSet<String>) {
     out.extend(names.iter().map(|n| fold(n)));
 }
 
-/// OUTPUT ごとに書き出す変数を決める（keep= / drop=。リファレンス 22.5）。
+/// OUTPUT ごとに書き出す変数を決める（keep= / drop=。リファレンス 4.2）。
 /// 指定が無ければ in= の変数を除く全部（登場順）。keep= は書いた順に並べる
 fn output_columns(vars: &[Var], body: &[Stmt]) -> Result<Vec<OutputCols>> {
     // 行番号（UPDATE 文があるステップの入力に付く）は、UPDATE のほかには出さない
