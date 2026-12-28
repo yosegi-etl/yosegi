@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 310" width="900" height="310" role="img" aria-label="明細 3 の C001 の行で、RECALL は C001 について覚えている 2 を思い出す。数量の 5 を足して 7 になり、RUN の直前に、C001 の値として 7 を覚え直す。C002 と C003 の値は、別々に覚えている" font-family="'Yu Gothic UI','Hiragino Sans','Noto Sans JP','Noto Sans CJK JP',Meiryo,sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5f8fa3"/></marker><marker id="o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#d08a2c"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#aab3b7"/></marker><marker id="n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4f8a5b"/></marker></defs>
+<rect x="1" y="1" width="898" height="308" rx="14" fill="#fbfaf7" stroke="#d9dcd6"/>
+<text x="30" y="66" font-size="15" fill="#2f4a55" font-weight="700" text-anchor="start" xml:space="preserve">例.売上（読んだ順）</text>
+<rect x="30" y="74" width="258" height="156" rx="6" fill="#ffffff" stroke="#5f8fa3" stroke-width="1.5"/>
+<path d="M30 100H288" stroke="#5f8fa3" stroke-width="1.5"/>
+<path d="M31 100V81a6 6 0 0 1 6-6H281a6 6 0 0 1 6 6V100z" fill="#eef4f6"/>
+<text x="40" y="92" font-size="13" fill="#5b6e76" font-weight="700" text-anchor="start" xml:space="preserve">明細ID</text>
+<text x="110" y="92" font-size="13" fill="#5b6e76" font-weight="700" text-anchor="start" xml:space="preserve">顧客ID</text>
+<text x="186" y="92" font-size="13" fill="#5b6e76" font-weight="700" text-anchor="start" xml:space="preserve">数量</text>
+<text x="242" y="92" font-size="13" fill="#5b6e76" font-weight="700" text-anchor="start" xml:space="preserve">累計</text>
+<text x="40" y="118" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">1</text>
+<text x="110" y="118" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">C001</text>
+<text x="186" y="118" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">2</text>
+<text x="242" y="118" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">2</text>
+<path d="M36 126H282" stroke="#d9dcd6"/>
+<text x="40" y="144" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">2</text>
+<text x="110" y="144" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">C002</text>
+<text x="186" y="144" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">1</text>
+<text x="242" y="144" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">1</text>
+<rect x="32" y="154" width="254" height="22" rx="4" fill="#fdf1dc" stroke="#d08a2c" stroke-width="1.5"/>
+<text x="40" y="170" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">3</text>
+<text x="110" y="170" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">C001</text>
+<text x="186" y="170" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">5</text>
+<text x="242" y="170" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">7</text>
+<path d="M36 178H282" stroke="#d9dcd6"/>
+<text x="40" y="196" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">4</text>
+<text x="110" y="196" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">C003</text>
+<text x="186" y="196" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">3</text>
+<text x="242" y="196" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve"></text>
+<path d="M36 204H282" stroke="#d9dcd6"/>
+<text x="40" y="222" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">5</text>
+<text x="110" y="222" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">C002</text>
+<text x="186" y="222" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">1</text>
+<text x="242" y="222" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve"></text>
+<text x="650" y="92" font-size="15" fill="#2f4a55" font-weight="700" text-anchor="start" xml:space="preserve">覚えている値（顧客ID ごと）</text>
+<rect x="650" y="100" width="214" height="104" rx="6" fill="#ffffff" stroke="#4f8a5b" stroke-width="1.5"/>
+<path d="M650 126H864" stroke="#4f8a5b" stroke-width="1.5"/>
+<path d="M651 126V107a6 6 0 0 1 6-6H857a6 6 0 0 1 6 6V126z" fill="#e6f2e8"/>
+<text x="660" y="118" font-size="13" fill="#5b6e76" font-weight="700" text-anchor="start" xml:space="preserve">顧客ID</text>
+<text x="744" y="118" font-size="13" fill="#5b6e76" font-weight="700" text-anchor="start" xml:space="preserve">累計</text>
+<rect x="652" y="128" width="210" height="22" rx="4" fill="#fdf1dc" stroke="#d08a2c" stroke-width="1.5"/>
+<text x="660" y="144" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">C001</text>
+<text x="744" y="144" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">2 → 7</text>
+<path d="M656 152H858" stroke="#d9dcd6"/>
+<text x="660" y="170" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">C002</text>
+<text x="744" y="170" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">1</text>
+<path d="M656 178H858" stroke="#d9dcd6"/>
+<text x="660" y="196" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">C003</text>
+<text x="744" y="196" font-size="14" fill="#aab3b7" font-weight="400" text-anchor="start" xml:space="preserve">（まだ無い）</text>
+<path d="M648 132.0 L292 158.0" fill="none" stroke="#4f8a5b" stroke-width="2" marker-end="url(#n)" stroke-linejoin="round"/>
+<text x="470" y="117.0" font-size="12.5" fill="#4f8a5b" font-weight="700" text-anchor="middle" xml:space="preserve">① RECALL で、C001 の 2 を思い出す</text>
+<path d="M292 173.0 L648 147.0" fill="none" stroke="#d08a2c" stroke-width="2" marker-end="url(#o)" stroke-linejoin="round"/>
+<text x="470" y="199.0" font-size="12.5" fill="#d08a2c" font-weight="700" text-anchor="middle" xml:space="preserve">② 2 + 5 = 7 を、RUN; の直前に覚える</text>
+<text x="160" y="252" font-size="12.5" fill="#d08a2c" font-weight="700" text-anchor="middle" xml:space="preserve">今読んでいる行（明細 3）</text>
+<text x="450" y="282" font-size="14" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">顧客ごとに別々に覚えるので、同じ顧客の行が離れていても、続きから足せる</text>
+</svg>

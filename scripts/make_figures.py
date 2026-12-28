@@ -17,7 +17,8 @@ class Fig:
         m={BLUE:'a',ORG:'o',GREY:'g',GRN:'n'}[color]
         p='M'+' L'.join(f'{x} {y}' for x,y in pts)
         s.o.append(f'<path d="{p}" fill="none" stroke="{color}" stroke-width="{sw}"{d} marker-end="url(#{m})" stroke-linejoin="round"/>')
-    def table(s,x,y,title,cols,rows,widths,hi=(),dim=(),rh=26,color=BLUE,fillc=BLUEF,blank=()):
+    def table(s,x,y,title,cols,rows,widths,hi=(),dim=(),rh=26,color=BLUE,fillc=BLUEF,blank=(),colors=None):
+        colors=colors or {}
         W=sum(widths); s.text(x,y-8,title,15,INK,700)
         s.rect(x,y,W,rh*(len(rows)+1),'#ffffff',color,6)
         s.o.append(f'<path d="M{x} {y+rh}H{x+W}" stroke="{color}" stroke-width="1.5"/>')
@@ -26,7 +27,9 @@ class Fig:
         for c,w in zip(cols,widths): s.text(cx+10,y+18,c,13,SUB,700); cx+=w
         for i,r in enumerate(rows):
             ry=y+rh*(i+1)
-            if i in hi: s.o.append(f'<rect x="{x+2}" y="{ry+2}" width="{W-4}" height="{rh-4}" rx="4" fill="{ORGF}" stroke="{ORG}" stroke-width="1.5"/>')
+            if i in hi or i in colors:
+                fc_,sc_=colors.get(i,(ORGF,ORG))
+                s.o.append(f'<rect x="{x+2}" y="{ry+2}" width="{W-4}" height="{rh-4}" rx="4" fill="{fc_}" stroke="{sc_}" stroke-width="1.5"/>')
             elif i: s.o.append(f'<path d="M{x+6} {ry}H{x+W-6}" stroke="{LINE}"/>')
             cx=x
             for j,(c,w) in enumerate(zip(r,widths)):
@@ -183,4 +186,66 @@ def trace(y,oid,steps,final,c,fc):
 trace(222,'A1',(('受付','受付済み'),('出荷','出荷済み'),('取消依頼',None),('住所変更',None)),'出荷済み',GRN,GRNF)
 trace(282,'A2',(('受付','受付済み'),('取消依頼','取消済み')),'取消済み',ORG,ORGF)
 f.save('ref_state.svg')
+
+# 10. GROUPBY
+f=Fig(900,300,'売上の 5 行を読みながら、顧客ID ごとに数量を足しておく。C001 は 2 と 5 で 7、C002 は 1 と 1 で 2、C003 は 3。全部読み終わってから、顧客ごとに 1 行ずつ書き出す')
+K={'C001':(ORGF,ORG),'C002':(BLUEF,BLUE),'C003':(GRNF,GRN)}
+rows=[['C001','2'],['C002','1'],['C001','5'],['C003','3'],['C002','1']]
+a=f.table(30,74,'例.売上（1 行ずつ読む）',['顧客ID','数量'],rows,[90,60],colors={i:K[r_[0]] for i,r_ in enumerate(rows)})
+f.text(455,50,'まとまりごとに、足しておく',15,INK,700,'middle')
+by={}
+for i,(k,expr) in enumerate((('C001','2 + 5 = 7'),('C002','1 + 1 = 2'),('C003','3'))):
+    y=78+i*62; fc,sc=K[k]; by[k]=y+23
+    f.rect(340,y,230,46,fc,sc,10); f.text(358,y+29,k,15,INK,700,mono=True); f.text(552,y+29,expr,15,INK,400,'end',mono=True)
+for i,r_ in enumerate(rows): f.arrow([(182,a[i]),(338,by[r_[0]])],K[r_[0]][1],sw=1.6)
+c=f.table(690,100,'work.顧客別',['顧客ID','数量'],[['C001','7'],['C002','2'],['C003','3']],[90,60],colors={0:K['C001'],1:K['C002'],2:K['C003']})
+for i,k in enumerate(('C001','C002','C003')): f.arrow([(572,by[k]),(688,c[i])],K[k][1],sw=1.6)
+f.text(765,232,'全部読み終わってから、',12.5,SUB,400,'middle'); f.text(765,249,'key= の順に書き出す',12.5,SUB,400,'middle')
+f.text(260,280,'key=顧客ID が同じ行を、同じ所に足す（sum=数量）',14,INK,700,'middle')
+f.save('ref_groupby.svg')
+
+# 11. OUTPUT と APPEND
+f=Fig(900,300,'OUTPUT は、データを丸ごと作り直すので、前の行は無くなる。APPEND は、前の行をそのままにして、後ろに行を足す')
+def chip(x,y,t_,c=BLUE,fc=BLUEF,dash=None,tc=INK): f.rect(x,y,84,36,fc,c,8,dash=dash); f.text(x+42,y+24,t_,14,tc,700 if dash is None else 400,'middle')
+def lane2(y,title,sub,after):
+    f.text(30,y,title,16,INK,700,mono=True); f.text(30,y+22,sub,13,SUB)
+    f.text(30,y+62,'前',13,SUB,700); chip(60,y+38,'1  済'); chip(150,y+38,'2  済')
+    f.arrow([(250,y+56),(400,y+56)],ORG)
+    f.text(420,y+62,'後',13,SUB,700); x=450
+    for t_,kind in after:
+        if kind=='gone': chip(x,y+38,t_,GREY,'#ffffff','5 4',GREY)
+        elif kind=='new': chip(x,y+38,t_,ORG,ORGF)
+        else: chip(x,y+38,t_)
+        x+=90
+lane2(44,'OUTPUT 結果.注文;','丸ごと作り直す。前の行は無くなる',(('1  済','gone'),('2  済','gone'),('3  新','new')))
+f.text(735,106,'← 残るのは 3 だけ',12.5,ORG,700)
+f.o.append(f'<path d="M30 152H870" stroke="{LINE}" stroke-width="1.5"/>')
+lane2(186,'APPEND 結果.注文; … INSERT;','前の行はそのまま。後ろに足す',(('1  済','keep'),('2  済','keep'),('3  新','new')))
+f.text(735,248,'← 3 行になる',12.5,ORG,700)
+f.save('ref_append.svg')
+
+# 12. 版
+f=Fig(900,340,'注文.parquet の中には、元の行（版 1）の後ろに、直した分（版 2）と消した分（版 3）が足されている。version=1 で読むと元の 3 行、何も書かずに読むと、直した分と消した分を重ねた最新の 2 行になる')
+f.text(30,40,'結果/注文.parquet の中',15,INK,700); f.text(30,320,'直した分だけを、後ろに足していく',13,SUB)
+bx=[(64,96,'版 1','元の行','1 未入金 ／ 2 未入金 ／ 3 未入金',BLUE,BLUEF),(172,56,'版 2','UPDATE','番号 2 の 状態 → 入金済み',ORG,ORGF),(240,56,'版 3','DELETE','番号 3 を消した',GREY,'#f4f5f3')]
+for y,h,v,k,d,c,fc in bx:
+    f.rect(30,y,380,h,fc,c,10); f.text(46,y+24,v,15,INK,700); f.text(100,y+24,k,13,c if c!=GREY else SUB,700); f.text(46,y+46,d,13.5,INK)
+f.text(46,64+72,'（番号・状態の列。3 行）',12,SUB)
+f.arrow([(220,162),(220,170)],GREY,sw=1.5); f.arrow([(220,230),(220,238)],GREY,sw=1.5)
+a=f.table(650,64,'STREAM 結果.注文 version=1;',['番号','状態'],[['1','未入金'],['2','未入金'],['3','未入金']],[60,110])
+f.arrow([(412,112),(648,112)],BLUE); f.text(530,104,'版 1 だけを読む',12.5,BLUE,700,'middle')
+b=f.table(650,222,'STREAM 結果.注文;（最新）',['番号','状態'],[['1','未入金'],['2','入金済み']],[60,110],hi=(1,))
+f.o.append(f'<path d="M418 70V292" stroke="{ORG}" stroke-width="2"/><path d="M412 70H418M412 292H418" stroke="{ORG}" stroke-width="2"/>')
+f.arrow([(420,262),(648,262)],ORG); f.text(534,254,'全部を重ねて読む',12.5,ORG,700,'middle')
+f.save('ref_version.svg')
+
+# 13. RECALL（キーごとに覚える）
+f=Fig(900,310,'明細 3 の C001 の行で、RECALL は C001 について覚えている 2 を思い出す。数量の 5 を足して 7 になり、RUN の直前に、C001 の値として 7 を覚え直す。C002 と C003 の値は、別々に覚えている')
+a=f.table(30,74,'例.売上（読んだ順）',['明細ID','顧客ID','数量','累計'],[['1','C001','2','2'],['2','C002','1','1'],['3','C001','5','7'],['4','C003','3',''],['5','C002','1','']],[70,76,56,56],hi=(2,))
+m=f.table(650,100,'覚えている値（顧客ID ごと）',['顧客ID','累計'],[['C001','2 → 7'],['C002','1'],['C003','（まだ無い）']],[84,130],hi=(0,),color=GRN,fillc=GRNF,blank=((2,1),))
+f.arrow([(648,m[0]-7),(292,a[2]-7)],GRN); f.text(470,m[0]-22,'① RECALL で、C001 の 2 を思い出す',12.5,GRN,700,'middle')
+f.arrow([(292,a[2]+8),(648,m[0]+8)],ORG); f.text(470,a[2]+34,'② 2 + 5 = 7 を、RUN; の直前に覚える',12.5,ORG,700,'middle')
+f.text(160,252,'今読んでいる行（明細 3）',12.5,ORG,700,'middle')
+f.text(450,282,'顧客ごとに別々に覚えるので、同じ顧客の行が離れていても、続きから足せる',14,INK,700,'middle')
+f.save('ref_recall.svg')
 print('ok')

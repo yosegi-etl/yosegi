@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 300" width="900" height="300" role="img" aria-label="売上の 5 行を読みながら、顧客ID ごとに数量を足しておく。C001 は 2 と 5 で 7、C002 は 1 と 1 で 2、C003 は 3。全部読み終わってから、顧客ごとに 1 行ずつ書き出す" font-family="'Yu Gothic UI','Hiragino Sans','Noto Sans JP','Noto Sans CJK JP',Meiryo,sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5f8fa3"/></marker><marker id="o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#d08a2c"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#aab3b7"/></marker><marker id="n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4f8a5b"/></marker></defs>
+<rect x="1" y="1" width="898" height="298" rx="14" fill="#fbfaf7" stroke="#d9dcd6"/>
+<text x="30" y="66" font-size="15" fill="#2f4a55" font-weight="700" text-anchor="start" xml:space="preserve">例.売上（1 行ずつ読む）</text>
+<rect x="30" y="74" width="150" height="156" rx="6" fill="#ffffff" stroke="#5f8fa3" stroke-width="1.5"/>
+<path d="M30 100H180" stroke="#5f8fa3" stroke-width="1.5"/>
+<path d="M31 100V81a6 6 0 0 1 6-6H173a6 6 0 0 1 6 6V100z" fill="#eef4f6"/>
+<text x="40" y="92" font-size="13" fill="#5b6e76" font-weight="700" text-anchor="start" xml:space="preserve">顧客ID</text>
+<text x="130" y="92" font-size="13" fill="#5b6e76" font-weight="700" text-anchor="start" xml:space="preserve">数量</text>
+<rect x="32" y="102" width="146" height="22" rx="4" fill="#fdf1dc" stroke="#d08a2c" stroke-width="1.5"/>
+<text x="40" y="118" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">C001</text>
+<text x="130" y="118" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">2</text>
+<rect x="32" y="128" width="146" height="22" rx="4" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.5"/>
+<text x="40" y="144" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">C002</text>
+<text x="130" y="144" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">1</text>
+<rect x="32" y="154" width="146" height="22" rx="4" fill="#fdf1dc" stroke="#d08a2c" stroke-width="1.5"/>
+<text x="40" y="170" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">C001</text>
+<text x="130" y="170" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">5</text>
+<rect x="32" y="180" width="146" height="22" rx="4" fill="#e6f2e8" stroke="#4f8a5b" stroke-width="1.5"/>
+<text x="40" y="196" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">C003</text>
+<text x="130" y="196" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">3</text>
+<rect x="32" y="206" width="146" height="22" rx="4" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.5"/>
+<text x="40" y="222" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">C002</text>
+<text x="130" y="222" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">1</text>
+<text x="455" y="50" font-size="15" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">まとまりごとに、足しておく</text>
+<rect x="340" y="78" width="230" height="46" rx="10" fill="#fdf1dc" stroke="#d08a2c" stroke-width="1.5"/>
+<text x="358" y="107" font-size="15" fill="#2f4a55" font-weight="700" text-anchor="start" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">C001</text>
+<text x="552" y="107" font-size="15" fill="#2f4a55" font-weight="400" text-anchor="end" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">2 + 5 = 7</text>
+<rect x="340" y="140" width="230" height="46" rx="10" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.5"/>
+<text x="358" y="169" font-size="15" fill="#2f4a55" font-weight="700" text-anchor="start" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">C002</text>
+<text x="552" y="169" font-size="15" fill="#2f4a55" font-weight="400" text-anchor="end" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">1 + 1 = 2</text>
+<rect x="340" y="202" width="230" height="46" rx="10" fill="#e6f2e8" stroke="#4f8a5b" stroke-width="1.5"/>
+<text x="358" y="231" font-size="15" fill="#2f4a55" font-weight="700" text-anchor="start" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">C003</text>
+<text x="552" y="231" font-size="15" fill="#2f4a55" font-weight="400" text-anchor="end" font-family="Consolas,'Cascadia Mono','MS Gothic','Noto Sans Mono CJK JP',monospace" xml:space="preserve">3</text>
+<path d="M182 113.0 L338 101" fill="none" stroke="#d08a2c" stroke-width="1.6" marker-end="url(#o)" stroke-linejoin="round"/>
+<path d="M182 139.0 L338 163" fill="none" stroke="#5f8fa3" stroke-width="1.6" marker-end="url(#a)" stroke-linejoin="round"/>
+<path d="M182 165.0 L338 101" fill="none" stroke="#d08a2c" stroke-width="1.6" marker-end="url(#o)" stroke-linejoin="round"/>
+<path d="M182 191.0 L338 225" fill="none" stroke="#4f8a5b" stroke-width="1.6" marker-end="url(#n)" stroke-linejoin="round"/>
+<path d="M182 217.0 L338 163" fill="none" stroke="#5f8fa3" stroke-width="1.6" marker-end="url(#a)" stroke-linejoin="round"/>
+<text x="690" y="92" font-size="15" fill="#2f4a55" font-weight="700" text-anchor="start" xml:space="preserve">work.顧客別</text>
+<rect x="690" y="100" width="150" height="104" rx="6" fill="#ffffff" stroke="#5f8fa3" stroke-width="1.5"/>
+<path d="M690 126H840" stroke="#5f8fa3" stroke-width="1.5"/>
+<path d="M691 126V107a6 6 0 0 1 6-6H833a6 6 0 0 1 6 6V126z" fill="#eef4f6"/>
+<text x="700" y="118" font-size="13" fill="#5b6e76" font-weight="700" text-anchor="start" xml:space="preserve">顧客ID</text>
+<text x="790" y="118" font-size="13" fill="#5b6e76" font-weight="700" text-anchor="start" xml:space="preserve">数量</text>
+<rect x="692" y="128" width="146" height="22" rx="4" fill="#fdf1dc" stroke="#d08a2c" stroke-width="1.5"/>
+<text x="700" y="144" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">C001</text>
+<text x="790" y="144" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">7</text>
+<rect x="692" y="154" width="146" height="22" rx="4" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.5"/>
+<text x="700" y="170" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">C002</text>
+<text x="790" y="170" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">2</text>
+<rect x="692" y="180" width="146" height="22" rx="4" fill="#e6f2e8" stroke="#4f8a5b" stroke-width="1.5"/>
+<text x="700" y="196" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">C003</text>
+<text x="790" y="196" font-size="14" fill="#2f4a55" font-weight="400" text-anchor="start" xml:space="preserve">3</text>
+<path d="M572 101 L688 139.0" fill="none" stroke="#d08a2c" stroke-width="1.6" marker-end="url(#o)" stroke-linejoin="round"/>
+<path d="M572 163 L688 165.0" fill="none" stroke="#5f8fa3" stroke-width="1.6" marker-end="url(#a)" stroke-linejoin="round"/>
+<path d="M572 225 L688 191.0" fill="none" stroke="#4f8a5b" stroke-width="1.6" marker-end="url(#n)" stroke-linejoin="round"/>
+<text x="765" y="232" font-size="12.5" fill="#5b6e76" font-weight="400" text-anchor="middle" xml:space="preserve">全部読み終わってから、</text>
+<text x="765" y="249" font-size="12.5" fill="#5b6e76" font-weight="400" text-anchor="middle" xml:space="preserve">key= の順に書き出す</text>
+<text x="260" y="280" font-size="14" fill="#2f4a55" font-weight="700" text-anchor="middle" xml:space="preserve">key=顧客ID が同じ行を、同じ所に足す（sum=数量）</text>
+</svg>
