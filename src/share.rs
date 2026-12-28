@@ -40,6 +40,7 @@ pub struct Ask {
 const CHAPTERS: &[(&str, &str)] = &[
     ("README.md", include_str!("../docs/リファレンス/README.md")),
     ("00_早見表.md", include_str!("../docs/リファレンス/00_早見表.md")),
+    ("00_用語.md", include_str!("../docs/リファレンス/00_用語.md")),
     ("00_入門_文の意味を比べる.md", include_str!("../docs/リファレンス/00_入門_文の意味を比べる.md")),
     ("00_入門_はじめてのスクリプト.md", include_str!("../docs/リファレンス/00_入門_はじめてのスクリプト.md")),
     ("01_データを1行ずつ読む（STREAM）.md", include_str!("../docs/リファレンス/01_データを1行ずつ読む（STREAM）.md")),
