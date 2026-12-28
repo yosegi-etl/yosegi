@@ -2,7 +2,6 @@
 // 文面は Rust 側（etl_engine::share）が作る。外に送るのは、キーがあって「Claude に送る」を押したときだけ（形はリファレンス 22章）
 import { tx } from "./i18n";
 import { invoke } from "@tauri-apps/api/core";
-import { createKeyDialog } from "./keys";
 
 /** 今のスクリプトと、最後の実行の記録（まだ実行していなければ空） */
 interface Context {
@@ -74,9 +73,7 @@ export function createAsk(context: () => Context, send: (markdown: string | null
   const sendEl = el("button");
   const cost = el("div", { className: "note" });
   let hasKey = false;
-  const keyEl = el("button", { textContent: tx("API キー…"), title: tx("AI に直接送るためのキーをしまう・消す") });
-  keyEl.addEventListener("click", createKeyDialog(showSend));
-  const close = el("button", { textContent: tx("閉じる") });
+  const close = el("button", { type: "button", className: "close", textContent: "×", title: tx("閉じる") });
   const dialog = el(
     "dialog",
     { className: "lookup ask" },
@@ -87,7 +84,8 @@ export function createAsk(context: () => Context, send: (markdown: string | null
     el("div", { className: "note" }, tx("渡す内容（自動で隠すのは場所だけです。注釈や定数に名前などが残っていないか、確かめてください。「送る」を押すまで、外には送りません）")),
     preview,
     cost,
-    el("div", { className: "foot" }, message, keyEl, save, copy, sendEl, close),
+    el("div", { className: "foot" }, message, save, copy, sendEl),
+    close,
   );
   document.body.append(dialog);
 
@@ -111,7 +109,7 @@ export function createAsk(context: () => Context, send: (markdown: string | null
     await showCost();
   }
   async function showCost() {
-    const text = hasKey ? await invoke<string>("estimate_ai", { markdown: preview.value }) : tx("API キーが無いので、「送る」は見本の返事だけです。");
+    const text = hasKey ? await invoke<string>("estimate_ai", { markdown: preview.value }) : tx("API キーが無いので、「送る」は見本の返事だけです（キーをしまうのは、ヘルプ → API キーの管理…）。");
     cost.textContent = text;
   }
 

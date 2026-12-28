@@ -75,11 +75,10 @@ const sizeLong = (bytes: number) => (bytes < 1024 ? size(bytes) : tx(`{0}（{1} 
 export async function showProperties(dataset: string, context: { source: string; folder: string; args?: string }, open?: (dataset: string, version?: number) => void) {
   const dialog = el("dialog", "", "properties");
   const body = el("div", "", "body");
-  const close = el("button", tx("閉じる"));
+  const close = el("button", "×", "close"); // 右上の ×（ほかのウインドウと同じ）
+  close.title = tx("閉じる");
   close.addEventListener("click", () => dialog.close());
-  const foot = el("div", "", "foot");
-  foot.append(close);
-  dialog.append(el("h2", tx(`プロパティ — {0}`, shownName(dataset))), body, foot);
+  dialog.append(el("h2", tx(`プロパティ — {0}`, shownName(dataset))), body, close);
   dialog.addEventListener("close", () => dialog.remove());
   // 外側（暗い所）を押しても閉じる
   dialog.addEventListener("mousedown", (e) => {

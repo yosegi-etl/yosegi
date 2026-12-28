@@ -7,6 +7,7 @@ import { createAsk, sampleTables, WITHHELD } from "./ask";
 import { createRewrite } from "./rewrite";
 import { createResults, resultName, type Result } from "./results";
 import { createRecords } from "./records";
+import { createKeyDialog } from "./keys";
 import { showLicenses } from "./licenses";
 import { createBreakpoints, createPauseView, type Pause } from "./debug";
 import { registerDrop } from "./drop";
@@ -745,6 +746,8 @@ function show(reply: RunReply, seconds: string) {
 
 // ---- AI に相談 ----
 const rewrite = createRewrite(editor);
+// API キーは、ヘルプ → API キーの管理… でまとめて扱う（「AI に相談」は、開くたびにキーの有無を見る）
+const openKeys = createKeyDialog(() => {});
 const openAsk = createAsk(() => ({
   source: editor.getValue(),
   folder: settings.folder,
@@ -981,19 +984,6 @@ createMenuBar($("#menubar"), [
     ],
   ],
   [
-    tx("表示"),
-    [
-      { label: tx("エディタ"), run: () => tabs.showScript() },
-      { label: tx("フロー図"), run: () => tabs.showFlow() },
-      "-",
-      { label: tx("出力"), run: () => showTab("output") },
-      { label: tx("統計"), run: () => showTab("result") },
-      { label: tx("問題"), run: () => showTab("problems") },
-      "-",
-      { label: tx("ライブラリを読み直す"), run: () => tree.reload() },
-    ],
-  ],
-  [
     tx("実行"),
     [
       { label: tx("実行"), key: "F5", run: () => run(), disabled: () => running },
@@ -1029,6 +1019,7 @@ createMenuBar($("#menubar"), [
       },
       "-",
       // 画面の言葉。今は選ぶだけで、画面の文は日本語のまま（英語の文は、これから用意する）
+      { label: tx("API キーの管理…"), run: () => openKeys() },
       {
         label: tx("言語"),
         items: [
@@ -1067,7 +1058,17 @@ function updateRunButtons() {
   show(runButtons.debug, paused ? tx("1文進む") : tx("デバッグ"), "F10", idle);
   show(runButtons.stop, tx("停止"), "Shift+F5", running);
 }
-$("#menubar").append(el("span", "", "run-gap"), runButtons.run, runButtons.debug, runButtons.stop);
+// 実行・デバッグ・停止のボタンは、エディタの左の端にそろえる（左の欄の幅を変えたら、付いて動く）。
+// メニューが左の欄より長いときは、メニューのすぐ右に並ぶ。「表示」のメニューは、左の欄に収まるように無くした（タブと、更新のボタンで足りる）
+const runGap = el("span", "", "run-gap");
+$("#menubar").append(runGap, runButtons.run, runButtons.debug, runButtons.stop);
+const placeRunButtons = () => {
+  runGap.style.marginLeft = "";
+  const shift = $("#work").getBoundingClientRect().left - runButtons.run.getBoundingClientRect().left;
+  if (shift > 0) runGap.style.marginLeft = `${parseFloat(getComputedStyle(runGap).marginLeft) + shift}px`;
+};
+new ResizeObserver(placeRunButtons).observe($("#tree-pane"));
+placeRunButtons();
 updateRunButtons();
 
 // エディタ本体の右クリック: 切り取り・コピー・貼り付け。行番号の左は、止める点の条件（debug.ts）

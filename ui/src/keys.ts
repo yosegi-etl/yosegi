@@ -1,4 +1,4 @@
-// API キーをしまう・消すウインドウ。しまうのは Rust 側（ui/src-tauri/src/keys.rs）で、
+// 「API キーの管理」のウインドウ（ヘルプ → API キーの管理…）。API キーは、ここでまとめてしまう・消す（今は Claude の 1 つ）。しまうのは Rust 側（ui/src-tauri/src/keys.rs）で、
 // 画面には、入れている間のほかはキーを残さない（localStorage にも書かない）
 import { tx } from "./i18n";
 import { invoke } from "@tauri-apps/api/core";
@@ -16,15 +16,17 @@ export function createKeyDialog(changed: () => void): () => void {
   const message = el("span", { className: "problem" });
   const save = el("button", { textContent: tx("しまう") });
   const remove = el("button", { textContent: tx("消す") });
-  const close = el("button", { textContent: tx("閉じる") });
+  const close = el("button", { type: "button", className: "close", textContent: "×", title: tx("閉じる") });
   const dialog = el(
     "dialog",
     { className: "lookup key" },
-    el("h2", {}, tx("Claude の API キー")),
+    el("h2", {}, tx("API キーの管理")),
+    el("h3", {}, "Claude", el("span", { className: "hint", textContent: tx("「AI に相談」で、Claude に直接送るときに使います") })),
     state,
     input,
     el("p", { className: "note" }, tx("キーは Claude Console（platform.claude.com）で作ります。この PC の資格情報の保管場所にしまい、ファイルには書きません。しまった後は、画面にも出しません。")),
-    el("div", { className: "foot" }, message, remove, save, close),
+    el("div", { className: "foot" }, message, remove, save),
+    close,
   );
   document.body.append(dialog);
 

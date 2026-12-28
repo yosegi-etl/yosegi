@@ -33,10 +33,9 @@ export function showLicenses() {
   const detail = el("div", "", "detail");
   const panes = el("div", "", "panes");
   panes.append(list, detail);
-  const close = el("button", tx("閉じる"));
+  const close = el("button", "×", "close"); // 右上の ×（ほかのウインドウと同じ）
+  close.title = tx("閉じる");
   close.addEventListener("click", () => dialog.close());
-  const foot = el("div", "", "foot");
-  foot.append(close);
   // いちばん上: このアプリ自身のこと
   const about = el("table", "", "facts about");
   const body = el("div", "", "body");
@@ -48,7 +47,7 @@ export function showLicenses() {
     bar,
     panes,
   );
-  dialog.append(el("h2", tx("バージョンとライセンス情報")), body, foot);
+  dialog.append(el("h2", tx("バージョンとライセンス情報")), body, close);
   invoke<[string, string, string, string]>("app_info")
     .then(([name, version, description, tauri]) => {
       for (const [k, v] of [

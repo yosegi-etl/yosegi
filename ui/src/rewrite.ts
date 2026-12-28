@@ -25,8 +25,8 @@ export function createRewrite(editor: monaco.editor.IStandaloneCodeEditor): { op
   const cost = el("div", { className: "note" });
   const stop = el("button", { textContent: tx("■ 返事を止める"), hidden: true });
   const apply = el("button", { textContent: tx("この書き換えを当てる") });
-  const close = el("button", { textContent: tx("閉じる") });
-  const dialog = el("dialog", { className: "lookup ask rewrite" }, el("h2", {}, tx("AI の返事")), reply, choices, diffEl, cost, el("div", { className: "foot" }, message, stop, apply, close));
+  const close = el("button", { type: "button", className: "close", textContent: "×", title: tx("閉じる") });
+  const dialog = el("dialog", { className: "lookup ask rewrite" }, el("h2", {}, tx("AI の返事")), reply, choices, diffEl, cost, el("div", { className: "foot" }, message, stop, apply), close);
   document.body.append(dialog);
 
   // 左が今のスクリプト、右が当てた後
