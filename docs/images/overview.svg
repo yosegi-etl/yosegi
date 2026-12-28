@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 580" width="1200" height="580" role="img" aria-label="いろいろなデータを Yosegi ETL に読み込み、1 行ずつ処理して、いろいろな形で書き出す" font-family="'Yu Gothic UI','Hiragino Sans','Noto Sans JP','Noto Sans CJK JP',Meiryo,sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5f8fa3"/></marker></defs>
+<rect x="1" y="1" width="1198" height="578" rx="18" fill="#fbfaf7" stroke="#d9dcd6"/>
+<text x="175.0" y="66" font-size="22" fill="#2f4a55" font-weight="700" text-anchor="middle">いろいろなデータを読む</text>
+<text x="1025.0" y="66" font-size="22" fill="#2f4a55" font-weight="700" text-anchor="middle">いろいろな形で書き出す</text>
+<rect x="40" y="96" width="270" height="62" rx="12" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.5"/>
+<g transform="translate(56 112)" fill="none" stroke="#5f8fa3" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M6 2h12l7 7v19H6zM18 2v7h7M10 15h11M10 21h11"/></g>
+<text x="102" y="123" font-size="19" fill="#2f4a55" font-weight="700" text-anchor="start">CSV</text>
+<text x="102" y="144" font-size="14" fill="#5b6e76" font-weight="400" text-anchor="start">区切りの文字を選べる</text>
+<rect x="40" y="170" width="270" height="62" rx="12" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.5"/>
+<g transform="translate(56 186)" fill="none" stroke="#5f8fa3" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><rect x="2" y="4" width="26" height="22" rx="2"/><path d="M2 11.5h26M11 4v22M2 18.8h26"/></g>
+<text x="102" y="197" font-size="19" fill="#2f4a55" font-weight="700" text-anchor="start">Excel</text>
+<text x="102" y="218" font-size="14" fill="#5b6e76" font-weight="400" text-anchor="start">シートとテーブル</text>
+<rect x="40" y="244" width="270" height="62" rx="12" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.5"/>
+<g transform="translate(56 260)" fill="none" stroke="#5f8fa3" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="4" width="6" height="22" rx="1.5"/><rect x="12" y="4" width="6" height="22" rx="1.5"/><rect x="21" y="4" width="6" height="22" rx="1.5"/></g>
+<text x="102" y="271" font-size="19" fill="#2f4a55" font-weight="700" text-anchor="start">Parquet</text>
+<text x="102" y="292" font-size="14" fill="#5b6e76" font-weight="400" text-anchor="start">この PC のフォルダ</text>
+<rect x="40" y="318" width="270" height="62" rx="12" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.5"/>
+<g transform="translate(56 334)" fill="none" stroke="#5f8fa3" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M2 25V6h9l3 4h14v15zM8 17h14"/></g>
+<text x="102" y="345" font-size="19" fill="#2f4a55" font-weight="700" text-anchor="start">HIVE 形式</text>
+<text x="102" y="366" font-size="14" fill="#5b6e76" font-weight="400" text-anchor="start">フォルダで分けた Parquet</text>
+<rect x="40" y="392" width="270" height="62" rx="12" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.5"/>
+<g transform="translate(56 408)" fill="none" stroke="#5f8fa3" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M8 25h15a6 6 0 0 0 1-11.9A9 9 0 0 0 7 11.5A6.8 6.8 0 0 0 8 25z"/></g>
+<text x="102" y="419" font-size="19" fill="#2f4a55" font-weight="700" text-anchor="start">S3</text>
+<text x="102" y="440" font-size="14" fill="#5b6e76" font-weight="400" text-anchor="start">Parquet・HIVE 形式</text>
+<rect x="40" y="466" width="270" height="62" rx="12" fill="#eef4f6" stroke="#5f8fa3" stroke-width="1.5"/>
+<g transform="translate(56 482)" fill="none" stroke="#5f8fa3" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><ellipse cx="15" cy="6" rx="12" ry="4.5"/><path d="M3 6v18c0 2.5 5.4 4.5 12 4.5s12-2 12-4.5V6M3 15c0 2.5 5.4 4.5 12 4.5s12-2 12-4.5"/></g>
+<text x="102" y="493" font-size="19" fill="#2f4a55" font-weight="700" text-anchor="start">データベース</text>
+<text x="102" y="514" font-size="14" fill="#5b6e76" font-weight="400" text-anchor="start">ODBC でつなぐ</text>
+<path d="M314 127C372 127 370 197.3 424 197.3" fill="none" stroke="#5f8fa3" stroke-width="2.2" marker-end="url(#a)"/>
+<path d="M314 201C372 201 370 243.18 424 243.18" fill="none" stroke="#5f8fa3" stroke-width="2.2" marker-end="url(#a)"/>
+<path d="M314 275C372 275 370 289.06 424 289.06" fill="none" stroke="#5f8fa3" stroke-width="2.2" marker-end="url(#a)"/>
+<path d="M314 349C372 349 370 334.94 424 334.94" fill="none" stroke="#5f8fa3" stroke-width="2.2" marker-end="url(#a)"/>
+<path d="M314 423C372 423 370 380.82 424 380.82" fill="none" stroke="#5f8fa3" stroke-width="2.2" marker-end="url(#a)"/>
+<path d="M314 497C372 497 370 426.7 424 426.7" fill="none" stroke="#5f8fa3" stroke-width="2.2" marker-end="url(#a)"/>
+<rect x="890" y="133" width="270" height="62" rx="12" fill="#f3f0fa" stroke="#8f7cc0" stroke-width="1.5"/>
+<g transform="translate(906 149)" fill="none" stroke="#8f7cc0" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M6 2h12l7 7v19H6zM18 2v7h7M10 15h11M10 21h11"/></g>
+<text x="952" y="160" font-size="19" fill="#2f4a55" font-weight="700" text-anchor="start">CSV</text>
+<text x="952" y="181" font-size="14" fill="#5b6e76" font-weight="400" text-anchor="start">区切りの文字を選べる</text>
+<rect x="890" y="207" width="270" height="62" rx="12" fill="#f3f0fa" stroke="#8f7cc0" stroke-width="1.5"/>
+<g transform="translate(906 223)" fill="none" stroke="#8f7cc0" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="4" width="6" height="22" rx="1.5"/><rect x="12" y="4" width="6" height="22" rx="1.5"/><rect x="21" y="4" width="6" height="22" rx="1.5"/></g>
+<text x="952" y="234" font-size="19" fill="#2f4a55" font-weight="700" text-anchor="start">Parquet</text>
+<text x="952" y="255" font-size="14" fill="#5b6e76" font-weight="400" text-anchor="start">この PC のフォルダ</text>
+<rect x="890" y="281" width="270" height="62" rx="12" fill="#f3f0fa" stroke="#8f7cc0" stroke-width="1.5"/>
+<g transform="translate(906 297)" fill="none" stroke="#8f7cc0" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M2 25V6h9l3 4h14v15zM8 17h14"/></g>
+<text x="952" y="308" font-size="19" fill="#2f4a55" font-weight="700" text-anchor="start">HIVE 形式</text>
+<text x="952" y="329" font-size="14" fill="#5b6e76" font-weight="400" text-anchor="start">フォルダで分けた Parquet</text>
+<rect x="890" y="355" width="270" height="62" rx="12" fill="#f3f0fa" stroke="#8f7cc0" stroke-width="1.5"/>
+<g transform="translate(906 371)" fill="none" stroke="#8f7cc0" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M8 25h15a6 6 0 0 0 1-11.9A9 9 0 0 0 7 11.5A6.8 6.8 0 0 0 8 25z"/></g>
+<text x="952" y="382" font-size="19" fill="#2f4a55" font-weight="700" text-anchor="start">S3</text>
+<text x="952" y="403" font-size="14" fill="#5b6e76" font-weight="400" text-anchor="start">Parquet・HIVE 形式</text>
+<rect x="890" y="429" width="270" height="62" rx="12" fill="#f3f0fa" stroke="#8f7cc0" stroke-width="1.5"/>
+<g transform="translate(906 445)" fill="none" stroke="#8f7cc0" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><ellipse cx="15" cy="6" rx="12" ry="4.5"/><path d="M3 6v18c0 2.5 5.4 4.5 12 4.5s12-2 12-4.5V6M3 15c0 2.5 5.4 4.5 12 4.5s12-2 12-4.5"/></g>
+<text x="952" y="456" font-size="19" fill="#2f4a55" font-weight="700" text-anchor="start">データベース</text>
+<text x="952" y="477" font-size="14" fill="#5b6e76" font-weight="400" text-anchor="start">ODBC でつなぐ</text>
+<path d="M774 220.24C830 220.24 828 164 884 164" fill="none" stroke="#5f8fa3" stroke-width="2.2" marker-end="url(#a)"/>
+<path d="M774 266.12C830 266.12 828 238 884 238" fill="none" stroke="#5f8fa3" stroke-width="2.2" marker-end="url(#a)"/>
+<path d="M774 312C830 312 828 312 884 312" fill="none" stroke="#5f8fa3" stroke-width="2.2" marker-end="url(#a)"/>
+<path d="M774 357.88C830 357.88 828 386 884 386" fill="none" stroke="#5f8fa3" stroke-width="2.2" marker-end="url(#a)"/>
+<path d="M774 403.76C830 403.76 828 460 884 460" fill="none" stroke="#5f8fa3" stroke-width="2.2" marker-end="url(#a)"/>
+<rect x="430" y="96" width="340" height="432" rx="20" fill="#ffffff" stroke="#3c5f6b" stroke-width="3"/>
+<svg x="548.0" y="116" width="104" height="104" viewBox="0 0 64 64">
+  <defs><clipPath id="yosegi"><rect x="9" y="9" width="46" height="46" rx="7" transform="rotate(45 32 32)"/></clipPath></defs>
+  <g clip-path="url(#yosegi)">
+    <rect width="64" height="64" fill="#c9d8c5"/>
+    <g transform="translate(32 32) rotate(45)" stroke="#3c5a66" stroke-width="1.4">
+      <rect x="-55" y="-11" width="22" height="11" fill="#c9d8c5"/>
+      <rect x="-55" y="33" width="22" height="11" fill="#c9d8c5"/>
+      <rect x="-44" y="-44" width="22" height="11" fill="#eef2ea"/>
+      <rect x="-44" y="-33" width="11" height="22" fill="#5f8fa0"/>
+      <rect x="-44" y="0" width="22" height="11" fill="#eef2ea"/>
+      <rect x="-44" y="11" width="11" height="22" fill="#5f8fa0"/>
+      <rect x="-33" y="-33" width="22" height="11" fill="#c9d8c5"/>
+      <rect x="-33" y="-22" width="11" height="22" fill="#9fbfc4"/>
+      <rect x="-33" y="11" width="22" height="11" fill="#c9d8c5"/>
+      <rect x="-33" y="22" width="11" height="22" fill="#9fbfc4"/>
+      <rect x="-22" y="-55" width="11" height="22" fill="#5f8fa0"/>
+      <rect x="-22" y="-22" width="22" height="11" fill="#eef2ea"/>
+      <rect x="-22" y="-11" width="11" height="22" fill="#5f8fa0"/>
+      <rect x="-22" y="22" width="22" height="11" fill="#eef2ea"/>
+      <rect x="-22" y="33" width="11" height="22" fill="#5f8fa0"/>
+      <rect x="-11" y="-44" width="11" height="22" fill="#9fbfc4"/>
+      <rect x="-11" y="-11" width="22" height="11" fill="#b3a3dc"/>
+      <rect x="-11" y="0" width="11" height="22" fill="#9fbfc4"/>
+      <rect x="-11" y="33" width="22" height="11" fill="#c9d8c5"/>
+      <rect x="0" y="-44" width="22" height="11" fill="#eef2ea"/>
+      <rect x="0" y="-33" width="11" height="22" fill="#5f8fa0"/>
+      <rect x="0" y="0" width="22" height="11" fill="#eef2ea"/>
+      <rect x="0" y="11" width="11" height="22" fill="#5f8fa0"/>
+      <rect x="11" y="-33" width="22" height="11" fill="#c9d8c5"/>
+      <rect x="11" y="-22" width="11" height="22" fill="#9fbfc4"/>
+      <rect x="11" y="11" width="22" height="11" fill="#c9d8c5"/>
+      <rect x="11" y="22" width="11" height="22" fill="#9fbfc4"/>
+      <rect x="22" y="-55" width="11" height="22" fill="#5f8fa0"/>
+      <rect x="22" y="-22" width="22" height="11" fill="#eef2ea"/>
+      <rect x="22" y="-11" width="11" height="22" fill="#5f8fa0"/>
+      <rect x="22" y="22" width="22" height="11" fill="#eef2ea"/>
+      <rect x="22" y="33" width="11" height="22" fill="#5f8fa0"/>
+      <rect x="33" y="-44" width="11" height="22" fill="#9fbfc4"/>
+      <rect x="33" y="-11" width="22" height="11" fill="#c9d8c5"/>
+      <rect x="33" y="0" width="11" height="22" fill="#9fbfc4"/>
+      <rect x="33" y="33" width="22" height="11" fill="#c9d8c5"/>
+    </g>
+  </g>
+  <g fill="none" stroke="#3c5a66" stroke-width="3" stroke-linejoin="round"><rect x="9" y="9" width="46" height="46" rx="7" transform="rotate(45 32 32)"/></g>
+</svg>
+<text x="600.0" y="258" font-size="30" fill="#2f4a55" font-weight="700" text-anchor="middle">Yosegi ETL</text>
+<text x="600.0" y="284" font-size="16" fill="#5b6e76" font-weight="400" text-anchor="middle">スクリプトで、1 行ずつ処理する</text>
+<rect x="470" y="302" width="260" height="36" rx="18" fill="#e9efe6"/>
+<text x="600.0" y="326" font-size="17" fill="#2f4a55" font-weight="400" text-anchor="middle">計算・条件分け</text>
+<rect x="470" y="346" width="260" height="36" rx="18" fill="#e9efe6"/>
+<text x="600.0" y="370" font-size="17" fill="#2f4a55" font-weight="400" text-anchor="middle">突き合わせ（LOOKUP）</text>
+<rect x="470" y="390" width="260" height="36" rx="18" fill="#e9efe6"/>
+<text x="600.0" y="414" font-size="17" fill="#2f4a55" font-weight="400" text-anchor="middle">集計（GROUPBY）</text>
+<path d="M458 446H742" stroke="#d9dcd6" stroke-width="1.5"/>
+<text x="600.0" y="475" font-size="17" fill="#2f4a55" font-weight="700" text-anchor="middle">途中のデータは Parquet で持つ</text>
+<text x="600.0" y="500" font-size="14" fill="#5b6e76" font-weight="400" text-anchor="middle">work（作業用のフォルダ）</text>
+<text x="600.0" y="556" font-size="17" fill="#3c5f6b" font-weight="700" text-anchor="middle">処理は、すべてこの PC の中で動きます（サーバーは要りません）</text>
+</svg>

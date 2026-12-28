@@ -1,8 +1,15 @@
 # Yosegi ETL（試験版）
 
-表のデータを **1 行ずつ読んで、直して、書き出す**ための、小さな言語とエディタです。Windows で動きます。
+**いろいろなデータソースに対応した、Parquet 基盤の、ローカルで動くスクリプト型 ETL ツール**です。Windows で動きます。
 
-CSV・Excel・Parquet・DB を同じ書き方で読み、計算や突き合わせをして、別のデータセットに書き出せます。
+CSV・Excel・Parquet・S3・データベースなどを同じ書き方で読み、計算・突き合わせ・集計をして、CSV・Parquet・S3・データベースなどに書き出します。途中のデータは Parquet で持ち、処理はすべてこの PC の中で動きます。
+
+![CSV・Excel・Parquet・HIVE 形式・S3・データベースを Yosegi ETL に読み込み、1 行ずつ処理して、CSV・Parquet・HIVE 形式・S3・データベースに書き出す](docs/images/overview.svg)
+
+## どう書くか
+
+処理は、表のデータを **1 行ずつ読んで、直して、書き出す**スクリプトで書きます。専用のエディタとデバッガが付いています。
+
 SQL が「どんな表がほしいか」を 1 つの文で書くのに対して、ここでは「1 行をどう処理するか」を、上から順に書きます（[SQL との対応表](docs/リファレンス/1_基本.md#sql-との対応)）。
 
 ```text
@@ -18,7 +25,7 @@ RUN;
 
 ![エディタの画面。左にライブラリ、中央にスクリプト、下に実行結果の表](docs/images/editor.png)
 
-> **Yosegi ETL is a small row-by-row ETL language with its own editor and debugger for Windows.**
+> **Yosegi ETL is a local, script-based ETL tool for Windows, built on Parquet, that reads from and writes to many data sources (CSV, Parquet, S3, databases via ODBC; Excel is read-only).** It has its own row-by-row language, editor and debugger.
 > This is an early test version. The documentation is in Japanese only for now. Issues in English are welcome.
 
 ---
