@@ -1352,6 +1352,45 @@ async fn foreach_の_sort_の順に回る() {
     }
 }
 
+/// sortkey= の列に番号が文字列で入っていて、文字の順と数の順が食い違うときは、パンドラの箱で知らせる（メモリの表でも、ディスクの索引でも同じ）
+#[tokio::test]
+async fn foreach_の_sortkey_の番号が文字列なら知らせる() {
+    let tmp = WorkDir::create(None).unwrap();
+    let dir = tmp.path().to_str().unwrap().replace('\\', "/");
+    let ctx = SessionContext::new();
+    write(
+        &ctx,
+        "SELECT column1 AS k, column2 AS no, column3 AS pad, column4 AS code, CAST(column2 AS BIGINT) AS n, column5 AS g FROM (VALUES
+            ('A', '1', '001', '1', 'x'), ('A', '2', '002', '2', 'x'), ('A', '10', '010', '10', 'x'), ('A', '20', '020', '20', 'y'), ('A', NULL, NULL, NULL, 'z'),
+            ('B', '3', '003', 'A1', 'x'), ('B', '100', '100', '7', 'x'), ('B', '20', '020', '8', 'x'),
+            ('C', '5', '005', '5', 'x'), ('C', '6', '006', '6', 'x'))",
+        &format!("{dir}/m.parquet"),
+    )
+    .await;
+    for budget in [usize::MAX, 1] {
+        for (keys, want) in [
+            // A は 1 10 2 20、B は 100 20 3、C は 5 6（食い違わない）。例は、読んだ順がいちばん早い行（A の 2）
+            ("key=k sortkey=no", Some("（2 回。最初: k = 'A', no = '10' の次に '2'）")),
+            // 左の列で順番が決まれば、右の列は見ない（A の x の中だけで食い違う）
+            ("key=k sortkey=(g no)", Some("（2 回。最初: k = 'A', no = '10' の次に '2'）")),
+            // key= を省いた形（全部の行を並べるので、2 の前は 100）
+            ("sortkey=no", Some("（1 回。最初: no = '100' の次に '2'）")),
+            // 桁がそろっている・数値の列・番号でない値が混ざる列は、知らせない
+            ("key=k sortkey=pad", None),
+            ("key=k sortkey=n", None),
+            ("key=k sortkey=code", None),
+        ] {
+            let src = format!("LIB t '{dir}';\nSTREAM sys.for keep=i rows=1;\n  k = 'A';\n  FOREACH t.m keep=(no -> v) {keys};\n    OUTPUT work.o;\n  END;\nRUN;");
+            let opts = RunOptions { memory_budget: etl_engine::memory::Budget::fixed(budget), ..RunOptions::default() };
+            let lines = run(&parse(&src).unwrap(), &opts).await.unwrap().pandora.lines().join("\n");
+            match want {
+                Some(w) => assert!(lines.contains("sortkey= の列「no」は文字列なので、文字の順で回します") && lines.contains(w), "{budget} {keys}\n{lines}"),
+                None => assert!(!lines.contains("文字の順"), "{budget} {keys}\n{lines}"),
+            }
+        }
+    }
+}
+
 /// GROUPBY のスピル（spec §6 の M-2）: メモリの予算を小さくして中間ファイルに逃がしても、結果と出力の順番は同じ。
 /// 中間ファイルが多いとき（64 個より多い）は何段かに分けてマージする。並列のときも同じ
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

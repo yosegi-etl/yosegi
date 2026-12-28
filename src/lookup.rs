@@ -521,6 +521,8 @@ pub struct GroupTable {
     pub ties: usize,
     /// その最初の例（キーの値、続いて sortkey= の値）
     pub tie_example: Option<Vec<Value>>,
+    /// 番号が文字列のまま入っていて、数の順と違う順に回す sortkey= の列
+    pub digit_orders: Vec<DigitOrder<Vec<Value>>>,
 }
 
 impl GroupTable {
@@ -680,12 +682,17 @@ pub async fn build_group(source: DataFrame, spec: &Lookup, spill: &SpillConfig, 
     drop(group_of);
     let mut ties = Ties::default();
     let mut example_group = 0u32;
+    let mut digits = DigitOrders::new(spec.order.len());
     if !spec.order.is_empty() {
         for g in 0..n_groups {
             let rows = &mut perm[starts[g] as usize..starts[g + 1] as usize];
             let order = |r: u32| &vars.row(r as usize)[n_var..];
             // 安定ソートなので、同じ値なら読み込み順のまま
             rows.sort_by(|&a, &b| merge_order(order(a), order(b)));
+            digits.new_key();
+            for (i, &r) in rows.iter().enumerate() {
+                digits.row(i.checked_sub(1).map(|p| order(rows[p])), order(r), r as i64, || g as u32);
+            }
             let second = rows.windows(2).filter(|w| merge_order(order(w[0]), order(w[1])).is_eq()).map(|w| w[1]).min();
             if let Some(r) = second {
                 // キーの値は、例が決まってから 1 回だけ探す（key_of は表の全体をたどるため）
@@ -699,13 +706,79 @@ pub async fn build_group(source: DataFrame, spec: &Lookup, spill: &SpillConfig, 
     if let Some((_, example)) = &mut ties.example {
         example.splice(0..0, index.key_of(example_group).unwrap_or_default());
     }
+    let digit_orders = digits.finish(|g| index.key_of(g).unwrap_or_default());
     permute_rows(&mut vars, &perm);
     if !spec.order.is_empty() {
         vars = vars.truncated(n_var);
     }
     vars.shrink_to_fit();
     let keys = index.len();
-    Ok(GroupTable { store: GroupStore::Memory { index, starts, vars }, keys, disk_runs: None, disk_by_count: false, rows_read, bytes_read, memory: bytes, max_group, ties: ties.keys, tie_example: ties.example.map(|(_, v)| v) })
+    Ok(GroupTable { store: GroupStore::Memory { index, starts, vars }, keys, disk_runs: None, disk_by_count: false, rows_read, bytes_read, memory: bytes, max_group, ties: ties.keys, tie_example: ties.example.map(|(_, v)| v), digit_orders })
+}
+
+/// 番号が文字列のまま入っている sortkey= の列1つ: 文字の順（'10' が '2' より前）と数の順が食い違ったキーの数と、その例
+pub struct DigitOrder<K> {
+    /// sortkey= の何番目の列か
+    pub column: usize,
+    pub keys: usize,
+    /// 例のキー（メモリの表を作る間は、グループの番号）
+    pub key: K,
+    /// 続けて回す2つの値（数としては before の方が大きい）
+    pub before: String,
+    pub after: String,
+    /// 例の2つ目の行の、読んだ順の番号（いちばん早いものを例にする。メモリの表でもディスクの索引でも同じになる）
+    seq: i64,
+}
+
+/// sortkey= の列ごとに、文字の順と数の順の食い違いを調べる。数字だけの文字列でない値（NULL は除く）が1つでもある列は、番号ではないとみて調べない
+struct DigitOrders<K> {
+    /// None = 番号の列ではない
+    columns: Vec<Option<Option<DigitOrder<K>>>>,
+    /// 今のキーで、もう数えた列
+    counted: Vec<bool>,
+}
+
+impl<K> DigitOrders<K> {
+    fn new(n: usize) -> Self {
+        DigitOrders { columns: (0..n).map(|_| Some(None)).collect(), counted: vec![false; n] }
+    }
+
+    fn new_key(&mut self) {
+        self.counted.fill(false);
+    }
+
+    /// 並べた順に、行の sortkey= の値を受け取る。before は、同じキーの1つ前の行の値
+    fn row(&mut self, before: Option<&[Value]>, now: &[Value], seq: i64, key: impl FnOnce() -> K) {
+        for (column, value) in self.columns.iter_mut().zip(now) {
+            let number = match value {
+                Value::Null => true,
+                Value::Str(s) => !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()),
+                _ => false,
+            };
+            if !number {
+                *column = None;
+            }
+        }
+        // 順番を決めたのは、値の違ういちばん左の列
+        let Some(before) = before else { return };
+        let Some(i) = (0..now.len()).find(|&i| !merge_order(&before[i..=i], &now[i..=i]).is_eq()) else { return };
+        let (Some(column), Value::Str(a), Value::Str(b)) = (&mut self.columns[i], &before[i], &now[i]) else { return };
+        // 頭の 0 を除いて、桁数、文字の順に比べる（何桁でも比べられる）
+        let (x, y) = (a.trim_start_matches('0'), b.trim_start_matches('0'));
+        if (x.len(), x) <= (y.len(), y) {
+            return;
+        }
+        let keys = column.as_ref().map_or(0, |c| c.keys) + usize::from(!std::mem::replace(&mut self.counted[i], true));
+        match column {
+            Some(c) if c.seq <= seq => c.keys = keys,
+            _ => *column = Some(DigitOrder { column: i, keys, key: key(), before: a.to_string(), after: b.to_string(), seq }),
+        }
+    }
+
+    fn finish(self, mut key: impl FnMut(K) -> Vec<Value>) -> Vec<DigitOrder<Vec<Value>>> {
+        let found = self.columns.into_iter().flatten().flatten();
+        found.map(|c| DigitOrder { column: c.column, keys: c.keys, key: key(c.key), before: c.before, after: c.after, seq: c.seq }).collect()
+    }
 }
 
 /// sortkey= の値まで同じ行があったキーの数と、その例（同じ値の2行目を読んだ順がいちばん早いもの。メモリの表でもディスクの索引でも同じになる）
@@ -1143,12 +1216,14 @@ async fn build_disk_group(source: DataFrame, spec: &Lookup, n_var: usize, spill:
     let mut last_order: Vec<Value> = Vec::new();
     let mut tie: Option<(i64, Vec<Value>)> = None;
     let mut ties = Ties::default();
+    let mut digits = DigitOrders::new(spec.order.len());
     let mut hashes: Vec<u64> = Vec::new();
     let (rows_read, bytes_read, n_runs) = sorted_records(source, spec, spill, threads, "foreach", &kinds, |row| {
         if last_key.as_deref() != Some(&row[..nk]) {
             keys += 1;
             hashes.push(Bloom::hash(&row[..nk]));
             in_group = 0;
+            digits.new_key();
             last_key = Some(row[..nk].to_vec());
             if let Some((seq, example)) = tie.take() {
                 ties.add(seq, || example);
@@ -1160,6 +1235,7 @@ async fn build_disk_group(source: DataFrame, spec: &Lookup, n_var: usize, spill:
             if in_group > 0 && merge_order(order, &last_order).is_eq() && tie.as_ref().is_none_or(|(best, _)| seq < *best) {
                 tie = Some((seq, row[..nk].iter().chain(order).cloned().collect()));
             }
+            digits.row((in_group > 0).then_some(&last_order[..]), order, seq, || row[..nk].to_vec());
             last_order = order.to_vec();
         }
         in_group += 1;
@@ -1172,7 +1248,7 @@ async fn build_disk_group(source: DataFrame, spec: &Lookup, n_var: usize, spill:
     }
     let firsts = out.finish()?;
     let table = DiskTable { path, kinds: file_kinds, n_keys: nk, firsts, bloom: Bloom::from_hashes(&hashes) };
-    Ok(GroupTable { store: GroupStore::Disk(table), keys, disk_runs: Some(n_runs), disk_by_count: false, rows_read, bytes_read, memory: 0, max_group, ties: ties.keys, tie_example: ties.example.map(|(_, v)| v) })
+    Ok(GroupTable { store: GroupStore::Disk(table), keys, disk_runs: Some(n_runs), disk_by_count: false, rows_read, bytes_read, memory: 0, max_group, ties: ties.keys, tie_example: ties.example.map(|(_, v)| v), digit_orders: digits.finish(|key| key) })
 }
 
 #[cfg(test)]

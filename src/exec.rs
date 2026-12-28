@@ -3014,6 +3014,14 @@ async fn build_tables(
                 let example = columns.zip(values).map(|(c, v)| format!("{c} = {}", show_value(v))).collect::<Vec<_>>().join(", ");
                 pandora.add_count(spec.line, &format!("FOREACH {}", spec.dataset), "sortkey= の値まで同じ行が複数あるため、その行どうしの順番は決まっていません", table.ties as u64, example);
             }
+            // 番号が文字列のまま入っていて、文字の順（'10' が '2' より前）で回す列
+            for d in &table.digit_orders {
+                let column = &spec.order[d.column];
+                let what = format!("sortkey= の列「{column}」は文字列なので、文字の順で回します（数の順とは違います。番号なら、先に int() で数値にした列を使います）");
+                let mut example: String = spec.key.iter().zip(&d.key).map(|(k, v)| format!("{} = {}, ", k.column, show_value(v))).collect();
+                example.push_str(&format!("{column} = '{}' の次に '{}'", d.before, d.after));
+                pandora.add_count(spec.line, &format!("FOREACH {}", spec.dataset), &what, d.keys as u64, example);
+            }
             let title = format!("FOREACH {}", spec.dataset);
             let text = format!("{title}: {} 行読み込み、キー {} 件、1キーあたり最大 {} 件", table.rows_read, table.len(), table.max_group);
             stats.push(
