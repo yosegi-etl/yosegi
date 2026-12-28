@@ -12,7 +12,7 @@
 //!    - GROUPBY はワーカーごとに途中まで集計し、最後に合わせる
 //! 3. 外に何も残さないステップ（OUTPUT が無い・出力先がすべて _NULL_）は実行しない（統計で知らせる）
 //!
-//! データセット名は LIB で定義したライブラリから解決する（リファレンス 2章、src/library.rs）。
+//! データセット名は LIB で定義したライブラリから解決する（リファレンス 9章、src/library.rs）。
 //! work ライブラリは実行ごとに作成し、実行終了時（エラー終了を含む）に削除する。
 
 use std::borrow::Cow;
@@ -601,7 +601,7 @@ async fn read_dataset(ctx: &SessionContext, libs: &Libraries, name: &str) -> Res
 
 /// with_rows: 行番号の列を付けて読む（UPDATE 文があるステップの入力。手元の Parquet だけ）
 async fn read_dataset_with(ctx: &SessionContext, libs: &Libraries, name: &str, with_rows: bool) -> Result<DataFrame> {
-    // S3 のデータセット（リファレンス 2章）: 実行の初めに取った一覧で、あるかどうかを調べる
+    // S3 のデータセット（リファレンス 10章）: 実行の初めに取った一覧で、あるかどうかを調べる
     if let Some((s3, member)) = libs.remote(name) {
         let url = s3.url(member);
         if s3.size_of(member).is_none() {
@@ -1548,7 +1548,7 @@ fn run_stmts(
                 }
             }
             PStmt::Iterate { slot, source, body, line, var } => {
-                // 値の並びは繰り返しの開始時に1回だけ計算する（リファレンス 2.7）
+                // 値の並びは繰り返しの開始時に1回だけ計算する（リファレンス 2.3）
                 match source {
                     PIter::Range(from, to) => {
                         let (from, to) = (from.eval(pdv)?, to.eval(pdv)?);

@@ -17,7 +17,7 @@
 //!    FOREACH データセット名 keep=列 [where=(条件)] [in=フラグ名] [key=列];
 //!       文...
 //!    END;
-//!    FOREACH 変数 in (開始 .. 終了);  FOREACH 変数 in (値, 値, ...);  FOREACH 別名 in (of 変数1-変数N ...);   （繰り返し。リファレンス 2.8）
+//!    FOREACH 変数 in (開始 .. 終了);  FOREACH 変数 in (値, 値, ...);  FOREACH 別名 in (of 変数1-変数N ...);   （繰り返し。リファレンス 2.4）
 //!       文...
 //!    END;
 //!    ...（上記の文を0個以上、書いた順に実行）
@@ -33,7 +33,7 @@
 //!     + - * /、単項マイナス、( )、比較 = ^= < <= > >=、x is [not] null、論理 and / or / not、null（代入の右辺だけ）
 //! 優先順位（低い順）: or → and → not → 比較 → + - → * / → 単項マイナス
 //!
-//! オプション（keep= / where= / in= / key= など）はすべて文のオプションで、順不同（リファレンス 2章）。
+//! オプション（keep= / where= / in= / key= など）はすべて文のオプションで、順不同（リファレンス 1.10）。
 //! key= は Parquet の参照データでは必須、仮想データセットでは省略できる（コンパイル時に確かめる）。
 //! key= は「key=列」のほか、「key=(変数 -> 列  列 ...)」で参照データの列と名前の違う PDV の変数を対応づけられる。
 //!
@@ -338,7 +338,7 @@ pub struct Script {
     pub steps: Vec<Program>,
 }
 
-/// ライブラリに書いてよいこと（LIB_W ／ LIB_A。ただの LIB は読むだけ。リファレンス 2章）
+/// ライブラリに書いてよいこと（LIB_W ／ LIB_A。ただの LIB は読むだけ。リファレンス 9章）
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Access {
     /// 読むだけ
@@ -394,7 +394,7 @@ pub struct Stream {
     pub datasets: Vec<DatasetItem>,
     /// filename=（読んでいるデータセットの名前を入れる変数。spec §4.1）
     pub filename: Option<String>,
-    /// rownum=（読んでいる行が、そのデータセットの何行目かを入れる変数。Excel は Excel の行番号。リファレンス 9.2）
+    /// rownum=（読んでいる行が、そのデータセットの何行目かを入れる変数。Excel は Excel の行番号。リファレンス 9.4）
     pub rownum: Option<String>,
     /// parallel=file / parallel=rowgroup（並列に処理する。spec §4）
     pub parallel: bool,
@@ -506,7 +506,7 @@ pub enum Stmt {
     If(If),
     /// 内側の FOREACH
     ForEach(InnerForEach),
-    /// 繰り返し（FOREACH 変数 in (...)。リファレンス 2.7）
+    /// 繰り返し（FOREACH 変数 in (...)。リファレンス 2.3）
     Iterate(Iterate),
     /// GROUPBY（集計）
     GroupBy(GroupBy),
@@ -524,7 +524,7 @@ pub struct InnerForEach {
     pub line: usize,
 }
 
-/// 繰り返し（FOREACH 変数 in (...); 文... END;。リファレンス 2.7）
+/// 繰り返し（FOREACH 変数 in (...); 文... END;。リファレンス 2.3）
 #[derive(Debug, Clone, PartialEq)]
 pub struct Iterate {
     /// 繰り返す変数
@@ -1002,7 +1002,7 @@ pub struct Lookup {
     pub var_names: Vec<String>,
     /// where=（参照データの行を絞り込む条件）
     pub where_: Option<Expr>,
-    /// sortkey=（内側 FOREACH で、行を回す順番の列。小さい順だけ。where= とは一緒に書けない。リファレンス 2.6）
+    /// sortkey=（内側 FOREACH で、行を回す順番の列。小さい順だけ。where= とは一緒に書けない。リファレンス 2.2）
     pub order: Vec<String>,
     /// rows=（仮想データセットの FOREACH で、where= に合った行をいくつ受け取るか。spec §3A）
     pub rows: Option<Expr>,
@@ -2070,7 +2070,7 @@ impl Parser {
     }
 
     /// LIB ｜ LIB_W ｜ LIB_A 名前 '場所' [S3 のオプション];
-    /// 書いてよいこと（LIB_W: OUTPUT と APPEND ／ LIB_A: APPEND だけ）は、文の名前で決まる。LIB は読むだけ（リファレンス 2章）
+    /// 書いてよいこと（LIB_W: OUTPUT と APPEND ／ LIB_A: APPEND だけ）は、文の名前で決まる。LIB は読むだけ（リファレンス 9章）
     fn parse_libname(&mut self) -> Result<Libname, ParseError> {
         self.check_semi()?;
         let head = self.next(); // LIB ／ LIB_W ／ LIB_A ／ CSV
@@ -2120,7 +2120,7 @@ impl Parser {
             self.expect_semi()?;
             return Ok(Libname { name, path, access, hive: true, ..Default::default() });
         }
-        // S3 のオプション: anonymous / region=リージョン（リファレンス 2章）
+        // S3 のオプション: anonymous / region=リージョン（リファレンス 10章）
         let (mut anonymous, mut region, mut endpoint) = (false, None, None);
         let is_s3 = path.to_ascii_lowercase().starts_with("s3://");
         while let TokenKind::Word(w) = &self.peek().kind {
@@ -2267,7 +2267,7 @@ impl Parser {
                     [name] => filename = Some(name.clone()),
                     _ => return Err(self.error_at(&token, "filename= には変数名を1つ書きます（例: filename=元ファイル）")),
                 },
-                // rownum=変数名（そのデータセットの何行目かを入れる。リファレンス 9.2）
+                // rownum=変数名（そのデータセットの何行目かを入れる。リファレンス 9.4）
                 "rownum" => match opt.values.as_slice() {
                     [name] => rownum = Some(name.clone()),
                     _ => return Err(self.error_at(&token, "rownum= には変数名を1つ書きます（例: rownum=行）")),
@@ -3079,7 +3079,7 @@ impl Parser {
 
         // 順にたどりながら、どの行をどう扱うかは、中の IF に書く（条件が、並べる前と後のどちらに効くのか迷わないように。利用者の決定）
         if let (Some(at), true) = (&sort_at, lookup.where_.is_some()) {
-            return Err(self.error_at(at, "FOREACH に where= と sortkey= は一緒に書けません。順に回すときは、行を選ぶ条件を FOREACH の中の IF に書きます（先に絞っておくなら、別のステップで OUTPUT したデータセットを回します。リファレンス 2.6）"));
+            return Err(self.error_at(at, "FOREACH に where= と sortkey= は一緒に書けません。順に回すときは、行を選ぶ条件を FOREACH の中の IF に書きます（先に絞っておくなら、別のステップで OUTPUT したデータセットを回します。リファレンス 2.2）"));
         }
         // key= が必要かどうかはデータセットの種類で決まる（仮想データセットでは省略できる）ので、コンパイル時に確かめる
         self.check_key_duplicates(&lookup.key, &lookup_token, stmt_name)?;
