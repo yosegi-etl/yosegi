@@ -1,5 +1,7 @@
 // 「インスタントログ」のタブ（デバッグの間だけ出る）: 1文ずつ進めた（F10・F11）ときの、止まるたびの PDV を1行ずつ積む、その場かぎりの記録。
-// 列は PDV の変数。左に、止まった文の行（コード行）と、入力の何行目か。前の行から変わった値に色を付ける。
+// 列は PDV の変数。左に、実行した文の行（その行の値にした文。色の付いた値を変えた文）と、入力の何行目か。前の行から変わった値に色を付ける。
+// 実行した文の行は、1 つ前に止まった行（止まるのは「実行する直前」なので、次に止まったときには、その文を実行し終えている）。
+// 止まった行から 1 を引いても合わない（間のコメント・空の行、何行かにまたがる文、IF・FOREACH で飛んだとき）ので、前に止まった行を覚えて出す。
 // 続行（F5）で止める点まで飛ぶと、空に戻す（飛んだ間の PDV は見ていないので、つながらない）。
 // エンジンは何も覚えない: 止まるたびに届く変数の値（Pause）を、画面で積むだけ
 import { tx } from "./i18n";
@@ -33,8 +35,8 @@ export function createRecords(pane: HTMLElement) {
   function head() {
     table = el("table");
     const tr = el("tr");
-    const line = el("th", tx("コード行"), "rownum");
-    line.title = tx("止まった文の行（この文を実行する直前の PDV。RUN は、1行分の文を全部実行し終えたところ）");
+    const line = el("th", tx("実行した行"), "rownum");
+    line.title = tx("この行の値にした文の行（色の付いた値を変えた文）。「読込」は、入力の次の行を読んだところ。今止まっている文は、エディタの矢印の行");
     const input = el("th", tx("入力行"), "rownum");
     input.title = tx("入力のデータセットの何行目を処理しているか");
     tr.append(line, input, ...vars.map((v) => Object.assign(el("th", v.name), { title: v.kind })));
@@ -47,7 +49,11 @@ export function createRecords(pane: HTMLElement) {
     const tr = el("tr");
     const input = el("td", count(r.row), "rownum");
     input.title = tx(`{0} の {1} 行目`, r.dataset, count(r.row));
-    tr.append(el("td", r.at_end ? "RUN" : String(r.line), "rownum"), input);
+    // 実行した文: 前に止まった行。入力の行が変わったときは、行の読み込み。記録の最初は、分からない
+    const moved = !!before && (before.row !== r.row || before.dataset !== r.dataset);
+    const done = el("td", !before ? "" : moved ? tx("読込") : String(before.line), "rownum");
+    done.title = !before ? tx("ここから記録を始めました") : moved ? tx("入力の次の行を読みました") : tx(`{0} 行目の文を実行しました`, before.line);
+    tr.append(done, input);
     r.values.forEach((v, j) => {
       const td = el("td", "", vars[j].numeric ? "num" : "text");
       if (v === null) td.append(el("span", "(NULL)", "null"));
@@ -58,7 +64,7 @@ export function createRecords(pane: HTMLElement) {
       tr.append(td);
     });
     // 入力の行が変わった所に、区切りの線
-    if (before && (before.row !== r.row || before.dataset !== r.dataset)) tr.classList.add("new-row");
+    if (moved) tr.classList.add("new-row");
     table!.append(tr);
   }
 

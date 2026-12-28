@@ -54,10 +54,12 @@ export function createTablesView(pane: HTMLElement, groups: boolean) {
   const filter = el("input");
   filter.placeholder = tx("キーを探す（一部でもよい）");
   const head = el("div", "", "table-head");
-  head.append(title, filter);
-  const body = el("div");
+  head.append(title);
+  // 上から: 見出し → 現在の問合せ結果 → キーを探す欄 → 表全体（探す欄は、表全体を絞るものなので、そのすぐ上に置く）
+  const nowBox = el("div");
+  const allBox = el("div");
   const right = el("div", "", "table-right");
-  right.append(head, body);
+  right.append(head, nowBox, filter, allBox);
   const split = el("div", "", "tables-split");
   split.append(list, right);
   const id = (t: TableInfo) => `${t.line} ${t.label}`;
@@ -70,35 +72,45 @@ export function createTablesView(pane: HTMLElement, groups: boolean) {
     table.append(head);
     for (const row of rows) {
       const tr = el("tr");
-      row.forEach((v, i) => tr.append(el("td", v ?? "NULL", v === null ? "null" : i < t.keys.length ? "key text" : "text")));
+      // 数は右に寄せる（下の欄の表と同じ）。文字列は引用符が付いて届くので、数だけが当たる
+      row.forEach((v, i) => tr.append(el("td", v ?? "(NULL)", [v === null ? "null" : /^-?[\d,]+(\.\d+)?$/.test(v) ? "num" : "text", i < t.keys.length ? "key" : ""].join(" ").trim())));
       table.append(tr);
     }
     return table;
   }
 
   function render(t: TableInfo, v: View) {
-    const group = t.label.startsWith("GROUPBY");
     const out: HTMLElement[] = v.notes.map((n) => el("div", n, "note warn"));
-    // 今の値で引いた結果
-    const now = t.key_vars.map((name, i) => `${name} = ${v.key[i] ?? "NULL"}`).join("、");
-    out.push(el("h3", tx(`今の値で引くと{0}`, now ? `（${now}）` : "")));
+    // 今の値で引いた結果。当たったときは、行にキーも出るので、見出しには書かない
+    out.push(el("h3", tx("現在の問合せ結果")));
     if (v.found_total) {
       out.push(rowsTable(t, v.found));
       if (v.found_total > v.found.length) out.push(el("div", tx(`{0} 行のうち先頭 {1} 行`, v.found_total.toLocaleString(), v.found.length), "note"));
     } else {
+      // 当たらなかったとき: 引いたキーを出し、値の列は 1 つにまとめて「対象なし」と出す
       const isRef = /^(LOOKUP|FOREACH)/.test(t.label);
-      const why = isRef && v.key.includes(null) ? tx("見つかりません（キーが NULL なので、どの行にも当たりません）") : group ? tx("このキーの集計は、まだありません") : tx("見つかりません");
-      out.push(el("div", why, isRef ? "miss" : "note"));
+      const table = rowsTable(t, []);
+      const tr = el("tr");
+      v.key.forEach((k) => tr.append(el("td", k ?? "(NULL)", k === null ? "null key" : "text key")));
+      const none = el("td", tx("対象なし"), "none");
+      none.colSpan = Math.max(t.values.length, 1);
+      if (!t.values.length) (table.firstChild as HTMLElement).append(el("th", ""));
+      tr.append(none);
+      table.append(tr);
+      out.push(table);
+      if (isRef && v.key.includes(null)) out.push(el("div", tx("キーが NULL なので、どの行にも当たりません"), "note"));
       if (v.near.length) out.push(el("div", tx("似ているキーがあります（空白・全角半角・大文字小文字・先頭の 0 だけが違います）"), "note"), rowsTable(t, v.near));
       if (isRef && t.filtered) out.push(el("div", tx("この文には where= があるので、条件に合わない行は表に入っていません"), "note"));
     }
     if (t.label.startsWith("RECALL")) out.push(el("div", tx("この行で代入した値は、行の処理が終わったときに覚えます"), "note"));
+    nowBox.replaceChildren(...out);
     // 表全体
+    out.length = 0;
     const shown = v.rows.length;
     out.push(el("h3", tx(`表全体（キー {0} 件{1}）`, v.count.toLocaleString(), filter.value ? tx(`のうち、合うもの {0} 件`, v.matched.toLocaleString()) : "")));
     if (shown) out.push(rowsTable(t, v.rows));
     if (v.matched > shown || shown === 100) out.push(el("div", tx(`キーの順の先頭 {0} 行だけを出しています`, shown), "note"));
-    body.replaceChildren(...out);
+    allBox.replaceChildren(...out);
   }
 
   async function load() {
@@ -110,7 +122,10 @@ export function createTablesView(pane: HTMLElement, groups: boolean) {
       const v = await invoke<View | null>("inspect_table", { table: index, filter: filter.value });
       if (mine === seq && v) render(t, v);
     } catch (e) {
-      if (mine === seq) body.replaceChildren(el("div", tx("表を見られません: ") + String(e), "error"));
+      if (mine === seq) {
+        nowBox.replaceChildren(el("div", tx("表を見られません: ") + String(e), "error"));
+        allBox.replaceChildren();
+      }
     }
   }
 
@@ -170,7 +185,8 @@ export function createTablesView(pane: HTMLElement, groups: boolean) {
       seq++;
       infos = [];
       all = [];
-      body.replaceChildren();
+      nowBox.replaceChildren();
+      allBox.replaceChildren();
       pane.replaceChildren();
     },
   };

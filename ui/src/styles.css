@@ -502,19 +502,29 @@ input::placeholder { color: #bbb; }
 /* 問い合わせ表（tables.ts）: 左に切り替えのボタン（番号を縦に）、右に見出しと中身 */
 #pane-tables:has(.tables-split), #pane-groups:has(.tables-split) { padding: 0; overflow: hidden; }
 .tables-split { display: flex; height: 100%; min-height: 0; }
-.table-list { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 4px; overflow-y: auto; background: var(--wis-head); border-right: 1px solid var(--wis-line); }
-.table-list button { font: inherit; font-size: 12px; min-width: 28px; padding: 3px 0; border: 1px solid #ccc; border-radius: 4px; background: #fff; cursor: pointer; }
-.table-list button.active { background: var(--wis-hover); border-color: var(--wis); font-weight: bold; }
-.table-right { flex: 1; min-width: 0; overflow: auto; padding: 6px; }
-.table-head { display: flex; align-items: center; gap: 8px; }
-.table-title { flex: 1; min-width: 0; font-size: 13px; font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.table-head input { flex: none; font: inherit; font-size: 12px; width: 180px; }
-.tables-split h3 { font-size: 13px; margin: 10px 0 4px; }
-.tables-split th { position: static; }
-.tables-split th { background: var(--wis-head); }
-.tables-split th.key { background: #d9cff0; }
+.table-list { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 4px; overflow-y: auto; background: var(--wis-soft); border-right: 1px solid var(--wis-line); }
+.table-list button { font: inherit; font-size: 12px; min-width: 28px; padding: 3px 0; border: 1px solid var(--wis-line); border-radius: 4px; background: #fff; color: #555; cursor: pointer; }
+.table-list button:hover { background: var(--wis-hover); }
+.table-list button.active { background: var(--wis-hover); border-color: var(--wis); color: #4d4275; font-weight: bold; }
+.table-right { flex: 1; min-width: 0; overflow: auto; padding: 8px 10px 12px; }
+/* 見出し（どの文の表か）は、切らずに全部を出す。キーを探す欄は、その下に欄いっぱいの幅で */
+.table-head { padding-bottom: 6px; border-bottom: 1px solid var(--wis-line); }
+.table-title { font-size: 13px; font-weight: bold; color: #4d4275; overflow-wrap: anywhere; }
+.table-right > input { font: inherit; font-size: 12px; width: 100%; box-sizing: border-box; padding: 2px 6px; border: 1px solid var(--wis-line); border-radius: 3px; margin-top: 14px; }
+.table-right > input:focus { outline: none; border-color: var(--wis); }
+.tables-split h3 { font-size: 12px; font-weight: bold; color: #6a5aa8; margin: 12px 0 4px; }
+/* 表は、下の欄（出力・インスタントログ）と同じ見た目: 13px・薄い罫線・見出しは薄い紫。キーの列は、見出しの下の線と、ごく薄い地で分かるようにする */
+.tables-split table { font-size: 13px; }
+.tables-split th, .tables-split td { padding: 3px 6px; border-color: #ddd; }
+.tables-split th { position: static; background: var(--wis-head); font-weight: bold; text-align: left; }
+.tables-split th.key { color: #4d4275; box-shadow: inset 0 -2px 0 var(--wis); }
+.tables-split td { font-variant-numeric: tabular-nums; }
+.tables-split td.key { background: var(--wis-bg); }
 .tables-split td.text { white-space: pre; }
-.tables-split .miss { color: #b00; font-weight: bold; }
+.tables-split td.null { color: #999; font-style: italic; }
+.tables-split tr:hover td { background: var(--wis-soft); }
+.tables-split .note { font-size: 12px; margin: 4px 0 0; }
+.tables-split td.none { color: #b00; background: #fdf3f3; text-align: center; }
 .tables-split .warn { color: #a05a00; }
 
 /* 結果の表: 見出しを固定してスクロールする */
