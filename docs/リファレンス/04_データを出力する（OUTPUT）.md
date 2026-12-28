@@ -87,13 +87,21 @@ RUN;
 
 文の名前が変わるだけで、`STREAM` や `OUTPUT` の書き方は同じです。`_A`・`_W` の決まりも同じです。
 
-| 相手 | 文 | 章 |
-|---|---|---|
-| Parquet のフォルダ（この PC・S3） | `LIB` | この章、12章 |
-| HIVE 形式の Parquet（`年=2026/` のように分けたフォルダ） | `HIVE` | 13章 |
-| CSV のフォルダ | `CSV` | 14章 |
-| Excel のファイル（読むだけ） | `EXCEL` | 15章 |
-| データベース | `ODBC` | 16章 |
+![スクリプトの STREAM・LOOKUP・OUTPUT・APPEND の書き方は 1 つ。ライブラリの文を変えるだけで、相手が、この PC の Parquet・S3 の Parquet・HIVE 形式のフォルダ・CSV・Excel・データベースに変わる。Excel は読むだけで、ほかは読むことも書くこともできる](../images/ref_libraries.svg)
+
+相手ごとの文と、できることは、次のとおりです。
+
+| 相手 | 読む | 置き換える（`OUTPUT`） | 行を足す（`APPEND`） | 今ある行を変える・消す | 章 |
+|---|---|---|---|---|---|
+| Parquet のフォルダ（この PC） | `LIB` | `LIB_W` | `LIB_A` | `UPDATE`・`DELETE`（7章） | この章 |
+| Parquet のフォルダ（S3） | `LIB` | `LIB_W` | `LIB_A` | × | 12章 |
+| HIVE 形式の Parquet（`年=2026/` のように分けたフォルダ） | `HIVE` | `HIVE_W` | `HIVE_A` | × | 13章 |
+| CSV のフォルダ | `CSV` | `CSV_W` | `CSV_A` | × | 14章 |
+| Excel のファイル | `EXCEL` | × | × | × | 15章 |
+| データベース | `ODBC` | `ODBC_W` | `ODBC_A` | `MODIFY`・`ERASE`（7.5） | 16章 |
+
+- `_W` のライブラリは、読むことも、足すこともできます。`_A` は、読むことと、足すことができます。
+- 「今ある行を変える・消す」には、`LIB_W`・`ODBC_W` が要ります。
 
 ## 4.2 書き出す列を選ぶ（keep=・drop=）
 

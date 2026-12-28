@@ -309,4 +309,28 @@ f.arrow([(715,120),(715,196),(500,220)],ORG); f.text(728,170,'合うフォルダ
 f.text(520,178,'開かない',12.5,SUB); f.text(520,274,'開かない',12.5,SUB)
 f.text(700,262,'何年分たまっても、',13,INK,700,'middle'); f.text(700,281,'読む量は 1 か月分',13,INK,700,'middle')
 f.save('ref_hive.svg')
+
+# 17. つなぐ相手
+f=Fig(900,360,'スクリプトの STREAM・LOOKUP・OUTPUT・APPEND の書き方は 1 つ。ライブラリの文を変えるだけで、相手が、この PC の Parquet・S3 の Parquet・HIVE 形式のフォルダ・CSV・Excel・データベースに変わる。Excel は読むだけで、ほかは読むことも書くこともできる')
+f.rect(330,120,240,150,ORGF,ORG,12); f.text(450,150,'スクリプト',15,INK,700,'middle')
+for i,s_ in enumerate(('STREAM 名前.データ;','LOOKUP 名前.データ …;','OUTPUT 名前.データ;','APPEND 名前.データ;')): f.text(352,178+i*22,s_,13,INK,400,mono=True)
+f.text(450,300,'書き方は、相手が変わっても同じ',14,INK,700,'middle'); f.text(450,322,'変えるのは、ライブラリの文だけ',13,SUB,400,'middle')
+def peer(x,y,stmt,name,sub,both=True,left=True):
+    f.rect(x,y,230,62,'#ffffff',BLUE,10); f.text(x+14,y+25,stmt,14.5,BLUE,700,mono=True); f.text(x+84,y+25,name,14,INK,700); f.text(x+14,y+47,sub,12.5,SUB)
+    cy=y+31; ty=120+ (y-40)/250*150*0.9+10
+    if left:
+        f.arrow([(x+232,cy),(328,ty)],BLUE,sw=1.6)
+        if both: f.arrow([(328,ty+12),(x+232,cy+12)],ORG,sw=1.6)
+    else:
+        f.arrow([(x-2,cy),(572,ty)],BLUE,sw=1.6)
+        if both: f.arrow([(572,ty+12),(x-2,cy+12)],ORG,sw=1.6)
+peer(30,40,'LIB','Parquet','この PC のフォルダ')
+peer(30,150,'LIB','Parquet（S3）',"場所に 's3://…' と書く")
+peer(30,260,'HIVE','分けたフォルダ','年=2026/月=12/ の形')
+peer(640,40,'CSV','CSV のフォルダ','文字コードも選べる',left=False)
+peer(640,150,'EXCEL','Excel のファイル','読むだけ',both=False,left=False)
+peer(640,260,'ODBC','データベース','SQL は書かない',left=False)
+f.o.append(f'<path d="M352 346h26" stroke="{BLUE}" stroke-width="2.2"/><path d="M462 346h26" stroke="{ORG}" stroke-width="2.2"/>')
+f.text(384,350,'読む',12.5,SUB); f.text(494,350,'書く・足す',12.5,SUB)
+f.save('ref_libraries.svg')
 print('ok')
