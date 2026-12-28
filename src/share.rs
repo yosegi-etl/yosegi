@@ -43,7 +43,7 @@ const CHAPTERS: &[(&str, &str)] = &[
     ("00_入門_文の意味を比べる.md", include_str!("../docs/リファレンス/00_入門_文の意味を比べる.md")),
     ("00_入門_はじめてのスクリプト.md", include_str!("../docs/リファレンス/00_入門_はじめてのスクリプト.md")),
     ("01_データを1行ずつ読む（STREAM）.md", include_str!("../docs/リファレンス/01_データを1行ずつ読む（STREAM）.md")),
-    ("02_1件を引く（LOOKUP）.md", include_str!("../docs/リファレンス/02_1件を引く（LOOKUP）.md")),
+    ("02_紐づくデータを探す（LOOKUP）.md", include_str!("../docs/リファレンス/02_紐づくデータを探す（LOOKUP）.md")),
     ("03_複数の行が紐づくとき.md", include_str!("../docs/リファレンス/03_複数の行が紐づくとき.md")),
     ("04_NULLと型と日付.md", include_str!("../docs/リファレンス/04_NULLと型と日付.md")),
     ("05_集計（GROUPBY）.md", include_str!("../docs/リファレンス/05_集計（GROUPBY）.md")),
