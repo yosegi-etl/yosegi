@@ -101,7 +101,7 @@ export async function askExport(from: ExportSource, context: { source: string; f
   const variables = step && variablesPart(step);
   // work・bind・sys は、出力先にしない
   const libraries = (await invoke<Library[]>("list_libraries", { source: context.source, folder: context.folder }).catch((): Library[] => [])).filter((l) => !["work", "bind", "sys"].includes(l.name.toLowerCase()));
-  const used = ["work", "bind", "sys", "youtube", ...libraries.map((l) => l.name.toLowerCase())];
+  const used = ["work", "bind", "sys", ...libraries.map((l) => l.name.toLowerCase())];
   const sources = await invoke<[string, string][]>("odbc_sources").catch((): [string, string][] => []);
   const member = "step" in from ? from.step.name : from.dataset.slice(from.dataset.indexOf(".") + 1);
   const usable = libraries.filter((l) => !blocked(l));

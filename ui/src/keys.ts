@@ -13,7 +13,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
 const KEYS: { id: string; name: string; use: string; placeholder: string; ready: boolean }[] = [
   { id: "claude", name: "Claude", use: tx("「AI に相談」で、Claude に直接送るときに使います（キーは Claude Console で作ります）"), placeholder: "sk-ant-…", ready: true },
   { id: "openai", name: "OpenAI", use: tx("文の埋め込み（Embeddings）に使う予定です"), placeholder: "sk-…", ready: false },
-  { id: "youtube", name: "YouTube Data API", use: tx("youtube.comments・youtube.videos で、動画のコメントや情報を読むときに使います（キーは Google Cloud Console で作ります）"), placeholder: "AIza…", ready: true },
+  { id: "youtube", name: "YouTube Data API", use: tx("YouTube の動画のコメントや情報を読む定義（samples の youtube）で使います（キーは Google Cloud Console で作ります）"), placeholder: "AIza…", ready: true },
 ];
 
 /** ウインドウを作り、開く関数を返す。changed は閉じたときに呼ぶ */

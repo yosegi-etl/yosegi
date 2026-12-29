@@ -210,8 +210,7 @@ export function createTree(container: HTMLElement, context: () => { source: stri
     const sheets = lib.access === "excel" ? await invoke<[string, boolean][]>("list_excel_kinds", { ...context(), datasets: names.map((n) => `${lib.name}.${n}`) }).catch((): [string, boolean][] => []) : [];
     const tables = new Map(sheets.map(([name, table]) => [name.toLowerCase(), table]));
     const dataset = (name: string): [string, Promise<HTMLElement>] => {
-      // システムライブラリの下には、ほかの予約ライブラリのもの（youtube.comments）も、ライブラリ名つきの名前で並ぶ
-      const full = lib.name.toLowerCase() === "sys" && name.includes(".") ? name : `${lib.name}.${name}`;
+      const full = `${lib.name}.${name}`;
       const table = tables.get(full.toLowerCase());
       const version = versions.get(full.toLowerCase());
       // 定義（.vds・.ysgio）の仮想データセットは、印を付けず、名前に拡張子を付けて見分ける（sys は定義のファイルが無いので、名前だけ）
@@ -399,18 +398,16 @@ export const ENV_ICON =
   '<path d="M4 6.2l2.4 1.9L4 10" fill="none" stroke="#8a70c0" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 10.6h3.6" stroke="#8a70c0" stroke-width="1.2" stroke-linecap="round"/>';
 
 /** sys の区分（エンジンの virtual_ds::GROUPS の名前）ごとの印 */
-/** 動画（YouTube Data API）の区分の印: 角の丸い枠に、再生の三角 */
-const PLAY_ICON = '<rect x="1.5" y="3.5" width="13" height="9" rx="2.5" fill="#e6e0f5" stroke="#8a70c0"/><path d="M6.6 5.9v4.2l3.6-2.1z" fill="#8a70c0"/>';
-const SYS_ICONS: Record<string, string> = { "日付・時刻": CALENDAR_ICON, データ: PAGE_ICON, システム: ENV_ICON, "YouTube Data API": PLAY_ICON };
+const SYS_ICONS: Record<string, string> = { "日付・時刻": CALENDAR_ICON, データ: PAGE_ICON, システム: ENV_ICON };
 
-/** 組み込みの仮想データセット（sys.for・youtube.comments など。予約ライブラリ sys・youtube のもの）か */
+/** 組み込みの仮想データセット（sys.for など）か */
 export function isBuiltin(dataset: string): boolean {
-  return /^(sys|youtube)\./i.test(dataset);
+  return /^sys\./i.test(dataset);
 }
-/** 区分の仲間（sys は sys. を除いた名前、ほかは youtube.comments のような名前）に、このデータセットがあるか */
+/** 区分の仲間（sys. を除いた名前）に、このデータセットがあるか */
 const inGroup = (members: string[], dataset: string) => {
   const name = dataset.toLowerCase();
-  return members.includes(name) || (name.startsWith("sys.") && members.includes(name.slice(4)));
+  return name.startsWith("sys.") && members.includes(name.slice(4));
 };
 
 /** 列の型の印（型の名前は、エンジンの Kind::label）。文字は「A」、数は「12」「1.2」、日付はカレンダー、日時は時計、真偽値はチェック、ベクトルは矢印 */

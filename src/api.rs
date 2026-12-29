@@ -23,7 +23,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 
 use datafusion::arrow::datatypes::DataType;
 use datafusion::error::{DataFusionError, Result};
@@ -94,7 +94,7 @@ impl ApiType {
                 Json::Number(_) | Json::Bool(_) => Value::Str(SmallStr::from(v.to_string().as_str())),
                 _ => Value::Null,
             },
-            ApiType::Int => crate::youtube::int(v),
+            ApiType::Int => int(v),
             ApiType::Float => match v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok())) {
                 Some(x) => Value::Float(x),
                 None => Value::Null,
@@ -103,8 +103,8 @@ impl ApiType {
                 Some(b) => Value::Bool(b),
                 None => Value::Null,
             },
-            ApiType::Time => crate::youtube::time(v),
-            ApiType::Seconds => crate::youtube::seconds(v),
+            ApiType::Time => time(v),
+            ApiType::Seconds => seconds(v),
             ApiType::List => match v.as_array() {
                 Some(items) if !items.is_empty() => {
                     let words: Vec<String> = items.iter().map(|i| i.as_str().map_or_else(|| i.to_string(), str::to_string)).collect();
@@ -243,7 +243,7 @@ impl ApiVds {
             Some((name, header)) => Some((header.clone(), key_of(name)?)),
             None => None,
         };
-        let (status, body) = crate::youtube::fetch(&self.def.url, &query, header)?;
+        let (status, body) = fetch(&self.def.url, &query, header)?;
         let json: Json = serde_json::from_str(&body).map_err(|_| format!("返事を読めませんでした（{status}。JSON ではありません）"))?;
         if !(200..300).contains(&status) {
             return Err(self.explain(status, &json));
@@ -258,9 +258,97 @@ impl ApiVds {
 /// 登録してあるキー（名前は KEYS のもの。定義を読むときに確かめてある）
 fn key_of(name: &str) -> std::result::Result<String, String> {
     match name {
-        "youtube" => crate::youtube::key(),
+        "youtube" => youtube_key(),
         _ => Err(format!("キー「{name}」には、まだ対応していません")),
     }
+}
+
+/// 環境変数の名前（コマンドで動かすとき）
+pub const YOUTUBE_KEY_ENV: &str = "YOUTUBE_API_KEY";
+
+/// エディタが登録した YouTube のキー（無ければ None。そのときは環境変数を見る）
+static YOUTUBE_KEY: Mutex<Option<String>> = Mutex::new(None);
+
+/// エディタが、登録してあるキーを渡す（消したら None）
+pub fn set_youtube_key(key: Option<String>) {
+    *YOUTUBE_KEY.lock().unwrap() = key.filter(|k| !k.trim().is_empty());
+}
+
+fn youtube_key() -> Result<String, String> {
+    if let Some(k) = YOUTUBE_KEY.lock().unwrap().clone() {
+        return Ok(k);
+    }
+    std::env::var(YOUTUBE_KEY_ENV)
+        .ok()
+        .filter(|k| !k.trim().is_empty())
+        .ok_or_else(|| format!("YouTube の API キーがありません（エディタの「ヘルプ → API キーの管理…」で登録するか、環境変数 {YOUTUBE_KEY_ENV} に入れてください）"))
+}
+
+/// 通信用の実行環境（行を作る所は同期の処理なので、ここに投げて、答えを待つ）
+static RUNTIME: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().expect("通信用の実行環境"));
+static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| reqwest::Client::builder().timeout(std::time::Duration::from_secs(30)).build().expect("通信の部品"));
+
+/// url を、query と見出し（名前と値。API キー）を付けて GET で読み、状態の番号と本文を返す。
+/// つながらなければ、わけを返す（URL も見出しの値も入れない）
+fn fetch(url: &str, query: &[(String, String)], header: Option<(String, String)>) -> Result<(u16, String), String> {
+    let mut request = CLIENT.get(url).query(query);
+    if let Some((name, value)) = header {
+        request = request.header(name, value);
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    RUNTIME.spawn(async move {
+        let answer = async {
+            let response = request.send().await.map_err(|e| e.without_url().to_string())?;
+            let status = response.status();
+            let body = response.text().await.map_err(|e| e.without_url().to_string())?;
+            Ok::<_, String>((status.as_u16(), body))
+        }
+        .await;
+        let _ = tx.send(answer);
+    });
+    rx.recv().map_err(|_| "返事を待てませんでした".to_string())?.map_err(|e| format!("つながりませんでした（{e}）"))
+}
+
+/// 数。文字列で返す API もある（YouTube の再生数など）
+fn int(v: &Json) -> Value {
+    match v.as_i64().or_else(|| v.as_str().and_then(|s| s.parse().ok())) {
+        Some(n) => Value::Int(n),
+        None => Value::Null,
+    }
+}
+
+/// 日時（ISO 8601）を、この PC の時刻にする（sys.dir の modified と同じ扱い）
+fn time(v: &Json) -> Value {
+    let local = v.as_str().and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()).map(|t| t.with_timezone(&chrono::Local).naive_local().and_utc().timestamp_micros());
+    match local {
+        Some(micros) => Value::Timestamp(micros),
+        None => Value::Null,
+    }
+}
+
+/// 長さ（ISO 8601 の P#DT#H#M#S）を秒にする。読めなければ NULL
+fn seconds(v: &Json) -> Value {
+    let Some(s) = v.as_str().and_then(|s| s.strip_prefix('P')) else { return Value::Null };
+    let (mut total, mut number, mut in_time) = (0i64, String::new(), false);
+    for c in s.chars() {
+        match c {
+            '0'..='9' => number.push(c),
+            'T' => in_time = true,
+            _ => {
+                let Ok(n) = number.parse::<i64>() else { return Value::Null };
+                number.clear();
+                total += n * match (c, in_time) {
+                    ('W', false) => 604_800,
+                    ('D', false) => 86_400,
+                    ('H', true) => 3_600,
+                    ('M', true) => 60,
+                    ('S', true) => 1,
+                    _ => return Value::Null,
+                };
+            }
+        }
+    }
+    if number.is_empty() { Value::Int(total) } else { Value::Null }
 }
 
 #[cfg(test)]
@@ -335,5 +423,35 @@ quotaExceeded = "1 日の上限に達しました"
         assert_eq!(vds.generate(&[Value::Null], 0, &mut Vec::new()), Ok(false));
         // 続きの印が無いのに、次の増分を頼まれたら、終わり
         assert_eq!(vds.generate(&[s("v1")], 1, &mut Vec::new()), Ok(false));
+    }
+
+    #[test]
+    fn 長さを秒にする() {
+        let sec = |t: &str| match seconds(&Json::from(t)) {
+            Value::Int(n) => n,
+            _ => -1,
+        };
+        assert_eq!([sec("PT15M51S"), sec("P1DT2H"), sec("P0D"), sec("PT5S"), sec("15M")], [951, 93600, 0, 5, -1]);
+    }
+
+    /// キーが無ければ、通信する前に、置き場所を知らせる
+    #[test]
+    fn キーが無いとき() {
+        if std::env::var(YOUTUBE_KEY_ENV).is_ok() {
+            return;
+        }
+        set_youtube_key(None);
+        let e = youtube_key().unwrap_err();
+        assert!(e.contains("API キーがありません") && e.contains(YOUTUBE_KEY_ENV), "{e}");
+    }
+
+    /// 見本（samples/youtube）の定義が、どれも読める
+    #[test]
+    fn 見本の定義が読める() {
+        for (name, columns) in [("videos", 17), ("comments", 9), ("replies", 8)] {
+            let text = std::fs::read_to_string(format!("{}/samples/youtube/{name}.ysgio", env!("CARGO_MANIFEST_DIR"))).unwrap();
+            let vds = ApiVds::new(name, parse_api_def(&text).unwrap().unwrap());
+            assert_eq!(vds.columns().len(), columns, "{name}");
+        }
     }
 }

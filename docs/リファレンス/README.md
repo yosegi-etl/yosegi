@@ -57,7 +57,7 @@
 - 22章 [AI に相談する（何が渡り、どう返ってくるか）](22_AIに相談する.md)
 - 23章 [繰り返しと書き方の決まり（`FOREACH … in`・エラーの読み方・オプションの一覧・文の名前の短い形）](23_繰り返しと書き方の決まり.md)
 - 24章 [sys の一覧（`sys.dfor`・`sys.for`・`sys.args`・`sys.ds`・`sys.dir` など、1 つずつの説明）](24_sysの一覧.md)
-- 25章 [YouTube のデータを読む（`youtube.comments`・`youtube.videos`）](25_YouTubeのデータを読む（youtube）.md)
+- 25章 [YouTube のデータを読む（コメント・返信・動画の情報）](25_YouTubeのデータを読む（youtube）.md)
 - 26章 [Web API を定義して読む（`.ysgio` の `type = "api"`。TOML で列とページ送りを書く）](26_WebAPIを定義して読む（api）.md)
 
 ### 前の版からの番号の変更

@@ -8,7 +8,7 @@ const SERVICE: &str = "etl-editor";
 /// キーの名前（相手ごとに 1 つ）。画面の「API キーの管理」に並ぶ行と同じ名前（ui/src/keys.ts の KEYS）。
 /// 登録できるのは、ここにあるものだけ（相手を足すときは、ここと check_for に足す）
 const CLAUDE: &str = "claude";
-/// YouTube Data API（エンジンの youtube.comments・youtube.videos が使う）
+/// YouTube Data API（Web API の定義の key = "youtube" が使う。etl_engine::api）
 const YOUTUBE: &str = "youtube";
 const COMPANIES: [&str; 2] = [CLAUDE, YOUTUBE];
 
@@ -90,7 +90,7 @@ fn check_google(key: &str) -> Result<&str, String> {
 /// 登録してある YouTube のキーを、エンジンに渡す（起動したときと、登録・削除の後）。
 /// 環境変数には入れない（sys.env で見えてしまうため）。読めなければ、渡さない（エンジンは「キーがありません」と知らせる）
 pub fn give_to_engine() {
-    etl_engine::youtube::set_key(load_from(SERVICE, YOUTUBE).ok().flatten());
+    etl_engine::api::set_youtube_key(load_from(SERVICE, YOUTUBE).ok().flatten());
 }
 
 /// 送るときに使うキー

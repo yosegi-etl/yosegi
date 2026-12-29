@@ -153,28 +153,10 @@ quotaExceeded = "1 日の上限に達しました"
 
 `samples/youtube` に、YouTube Data API の定義が 3 つあります。
 
-| データセット | 鍵 | 返す行 |
-|---|---|---|
-| `yt.videos` | `video_id` | 動画の情報（1 行） |
-| `yt.comments` | `video_id` | 最上位のコメント（新しい順。100 件ずつ読む） |
-| `yt.replies` | `parent_id` | そのコメントへの返信（100 件ずつ読む） |
+どれも、そのまま使えます。使い方と列は、[25章](25_YouTubeのデータを読む（youtube）.md)にあります。別の API の定義を書くときは、近いものを写して直すと早く書けます。
 
-コメントと返信は、別のデータセットです。返信が欲しいときは、内側の `FOREACH` でつなぎます。
-
-```text
-LIB yt 'youtube';
-
-STREAM yt.comments key=('jNQXAC9IVRw' -> video_id) rows=250;
-   OUTPUT work.コメント;
-RUN;
-
-STREAM work.コメント where=(reply_count > 0 and reply_count < 50);
-   FOREACH yt.replies keep=(reply_id text published_at) key=(comment_id -> parent_id);
-      OUTPUT work.返信 keep=(comment_id reply_count reply_id text published_at);
-   END;
-RUN;
-```
-
-2026-12-29 に動かした結果は、コメント 250 行、返信 61 行（返信のあるコメント 25 件）でした。コメントごとの返信の行の数は、どれも `reply_count` と同じでした。
-
-**[25章](25_YouTubeのデータを読む（youtube）.md) の `youtube.comments`・`youtube.videos` との違い**: 25 章のものは、初めからあるライブラリです（`LIB` も定義も要りません）。`youtube.comments` は、返信を親のすぐ後ろに並べて 1 つの表で返します。この章の定義は、列や渡すパラメータを自分で変えられます。YouTube を呼ぶ回数（1 日の上限）の数え方は、どちらも同じです（[25.4](25_YouTubeのデータを読む（youtube）.md)）。
+| ファイル | 手本になる所 |
+|---|---|
+| `videos.ysgio` | ページの無い呼び出し・長さ（`seconds`）・並び（`list`） |
+| `comments.ysgio` | 続きのページ（`page`）・断られたときの知らせ（`[errors]`） |
+| `replies.ysgio` | 前に読んだ行の ID を渡す（内側の `FOREACH` で使う） |

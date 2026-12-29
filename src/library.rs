@@ -334,9 +334,6 @@ impl Libraries {
                     "sys ライブラリはシステム仮想データセット用の予約ライブラリなので、LIB で定義できません".into(),
                 ));
             }
-            if key == crate::sys_ds::YOUTUBE {
-                return Err(plan_err("youtube ライブラリは YouTube Data API 用の予約ライブラリなので、LIB で定義できません".into()));
-            }
             // 同じ名前は後の定義が有効（CSV かどうかも）
             match &lib.csv {
                 Some(def) => csv.insert(key.clone(), def.clone()),
@@ -426,9 +423,6 @@ impl Libraries {
                 "データセット名「{dataset}」の書き方が正しくありません（ライブラリ名.データセット名）"
             )));
         }
-        if lib.eq_ignore_ascii_case(crate::sys_ds::YOUTUBE) {
-            return Err(plan_err(format!("データセット「{dataset}」: youtube ライブラリは YouTube Data API を読むためのものなので、書き出しには使えません")));
-        }
         if lib.eq_ignore_ascii_case(SYS) {
             return Err(plan_err(format!(
                 "データセット「{dataset}」: sys ライブラリはシステム仮想データセット用なので、Parquet の読み書きには使えません"
@@ -455,7 +449,7 @@ impl Libraries {
     /// ライブラリのフォルダにある Parquet のデータセット名（拡張子を除いたファイル名。名前の順）。
     /// lib は書いたとおりのライブラリ名（1レベル名の並びなら work）
     pub fn parquet_members(&self, lib: &str) -> Result<Vec<String>> {
-        if crate::sys_ds::is_builtin_library(lib) {
+        if lib.eq_ignore_ascii_case(SYS) {
             return Err(plan_err(format!("{} ライブラリは組み込みの仮想データセット用なので、データセットの並びには使えません", lib.to_lowercase())));
         }
         if let Some(s3) = self.remotes.get(&lib.to_lowercase()) {

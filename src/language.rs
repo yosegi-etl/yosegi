@@ -1251,7 +1251,7 @@ pub fn libraries<'a>(src: &str, places: impl Into<Places<'a>>) -> Vec<LibraryInf
     let catalog = catalog_for(&toks, places);
     let mut out: Vec<LibraryInfo> = Vec::new();
     for ((name, path), (_, written, access)) in names.into_iter().zip(decls) {
-        let reserved = crate::sys_ds::is_builtin_library(&name) || name.eq_ignore_ascii_case(crate::library::WORK) || name.eq_ignore_ascii_case(crate::parser::BIND_LIB);
+        let reserved = name.eq_ignore_ascii_case(crate::sys_ds::SYS) || name.eq_ignore_ascii_case(crate::library::WORK) || name.eq_ignore_ascii_case(crate::parser::BIND_LIB);
         let note = if reserved {
             Some("この名前は組み込みのライブラリ用です".to_string())
         } else if path.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("s3://")) {
@@ -1264,7 +1264,7 @@ pub fn libraries<'a>(src: &str, places: impl Into<Places<'a>>) -> Vec<LibraryInf
         out.retain(|l| !l.name.eq_ignore_ascii_case(&name));
         out.push(LibraryInfo { name, path, note, written, access });
     }
-    out.retain(|l| !crate::sys_ds::is_builtin_library(&l.name) && !l.name.eq_ignore_ascii_case(crate::library::WORK) && !l.name.eq_ignore_ascii_case(crate::parser::BIND_LIB));
+    out.retain(|l| !l.name.eq_ignore_ascii_case(crate::sys_ds::SYS) && !l.name.eq_ignore_ascii_case(crate::library::WORK) && !l.name.eq_ignore_ascii_case(crate::parser::BIND_LIB));
     let note = places.work.is_none().then(|| "実行すると、work に書いたデータが出ます".to_string());
     out.push(LibraryInfo { name: crate::library::WORK.to_string(), path: String::new(), note, written: String::new(), access: "write" });
     // バインド変数の置き場（work の下の bind フォルダ）。バインド変数と同じ名前のデータセットが入る（リファレンス 10章）

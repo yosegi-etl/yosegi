@@ -26,14 +26,6 @@ use crate::virtual_ds::VColumn;
 
 /// システム仮想データセットを置く予約ライブラリ
 pub const SYS: &str = "sys";
-/// YouTube Data API を読む仮想データセットを置く予約ライブラリ（youtube.comments・youtube.videos。作りは sys と同じで、名前だけが別）
-pub const YOUTUBE: &str = "youtube";
-
-/// 組み込みの仮想データセット用の予約ライブラリか（sys・youtube。LIB では定義できない）
-pub fn is_builtin_library(name: &str) -> bool {
-    name.eq_ignore_ascii_case(SYS) || name.eq_ignore_ascii_case(YOUTUBE)
-}
-
 /// システム仮想データセット
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SysDs {
@@ -63,18 +55,9 @@ pub enum SysDs {
     Process,
     /// sys.disk: この PC のディスク（ドライブ）の大きさと空き（引数なし。ステップを始めるときの中身）
     Disk,
-    /// youtube.comments: key=(動画 ID)。その動画のコメントを、1 件 1 行で返す（最上位のコメントは新しい順。返信は、親のすぐ後ろに古い順）。
-    /// 1 つの増分が、YouTube の 1 ページ（最上位のコメント 100 件まで）
-    YoutubeComments,
-    /// youtube.videos: key=(動画 ID)。その動画の情報（題・再生数など）を 1 行で返す
-    YoutubeVideos,
 }
 
-/// YouTube の仮想データセットの区分（エディタのツリーの見出し）
-pub const YOUTUBE_GROUP: &str = "YouTube Data API";
-
 /// 一覧表: (区分, 名前, 種類)。区分は、エディタのツリーで sys の下を分ける見出し。並びは、ツリーと案内に出す順。
-/// 区分が YOUTUBE_GROUP のものは youtube ライブラリ、ほかは sys ライブラリ
 const TABLE: &[(&str, &str, SysDs)] = &[
     ("日付・時刻", "dfor", SysDs::Date),
     ("日付・時刻", "tfor", SysDs::Time),
@@ -89,30 +72,18 @@ const TABLE: &[(&str, &str, SysDs)] = &[
     ("システム", "file", SysDs::File),
     ("システム", "process", SysDs::Process),
     ("システム", "disk", SysDs::Disk),
-    (YOUTUBE_GROUP, "comments", SysDs::YoutubeComments),
-    (YOUTUBE_GROUP, "videos", SysDs::YoutubeVideos),
 ];
-
-/// 一覧表の区分から、ライブラリの名前
-fn library_of(group: &str) -> &'static str {
-    if group == YOUTUBE_GROUP { YOUTUBE } else { SYS }
-}
 
 /// sys ライブラリの全部の名前（sys. を除く。一覧表の順）
 pub fn names() -> Vec<String> {
-    names_of(SYS)
+    TABLE.iter().map(|(_, name, _)| name.to_string()).collect()
 }
 
-/// 予約ライブラリ lib（sys・youtube）の全部の名前（ライブラリ名を除く。一覧表の順）
-pub fn names_of(lib: &str) -> Vec<String> {
-    TABLE.iter().filter(|(group, ..)| library_of(group).eq_ignore_ascii_case(lib)).map(|(_, name, _)| name.to_string()).collect()
-}
-
-/// 区分と、その中の名前（一覧表の順）。sys の名前は sys. を除いた形、ほかのライブラリの名前は、ライブラリ名を付けた形（youtube.comments）
+/// 区分と、その中の名前（一覧表の順）。名前は sys. を除いた形
 pub fn groups() -> Vec<(String, Vec<String>)> {
     let mut out: Vec<(String, Vec<String>)> = Vec::new();
     for (group, name, _) in TABLE {
-        let name = if library_of(group) == SYS { name.to_string() } else { format!("{}.{name}", library_of(group)) };
+        let name = name.to_string();
         match out.last_mut() {
             Some((g, names)) if g == group => names.push(name),
             _ => out.push((group.to_string(), vec![name])),
@@ -125,15 +96,14 @@ pub fn groups() -> Vec<(String, Vec<String>)> {
 /// ライブラリ名は大文字小文字を区別しない。データセット名は書いたとおりに扱う。
 pub fn resolve_sys(dataset: &str) -> Result<Option<SysDs>> {
     let Some((lib, member)) = dataset.split_once('.') else { return Ok(None) };
-    if !is_builtin_library(lib) {
+    if !lib.eq_ignore_ascii_case(SYS) {
         return Ok(None);
     }
     let member = member.to_lowercase();
-    let of_lib = |group: &str| library_of(group).eq_ignore_ascii_case(lib);
-    match TABLE.iter().find(|(group, name, _)| of_lib(group) && *name == member) {
+    match TABLE.iter().find(|(_, name, _)| *name == member) {
         Some((_, _, ds)) => Ok(Some(*ds)),
         None => {
-            let all: Vec<String> = TABLE.iter().filter(|(group, ..)| of_lib(group)).map(|(group, name, _)| format!("{}.{name}", library_of(group))).collect();
+            let all: Vec<String> = TABLE.iter().map(|(_, name, _)| format!("{SYS}.{name}")).collect();
             Err(DataFusionError::Plan(format!("システム仮想データセット「{dataset}」はありません（使えるのは {} です）", all.join("・"))))
         }
     }
@@ -142,8 +112,8 @@ pub fn resolve_sys(dataset: &str) -> Result<Option<SysDs>> {
 impl SysDs {
     /// データセット名（sys.dfor など）
     pub fn name(&self) -> String {
-        let (group, name, _) = TABLE.iter().find(|(_, _, ds)| ds == self).expect("一覧表に全部ある");
-        format!("{}.{name}", library_of(group))
+        let (_, name, _) = TABLE.iter().find(|(_, _, ds)| ds == self).expect("一覧表に全部ある");
+        format!("{SYS}.{name}")
     }
 
     /// 進む向きの種類（さかのぼる向きの種類を、同じ作りの進む向きに直す。ほかは、そのまま）
@@ -201,12 +171,12 @@ impl SysDs {
 
     /// 1つの増分が必ず1行か（where= が無ければ、firstrow= 行目を直接作れる）。sys.dir・sys.file は、最初の増分で全部の行を返す
     pub fn one_row_per_step(&self) -> bool {
-        !matches!(self.base(), SysDs::Dir | SysDs::File | SysDs::Columns | SysDs::YoutubeComments | SysDs::YoutubeVideos)
+        !matches!(self.base(), SysDs::Dir | SysDs::File | SysDs::Columns)
     }
 
     /// 行の数が決まっているか（rows= を書かなければ全部の行を返す）。ほかは、rows= で止めるまで行を作り続ける
     pub fn finite(&self) -> bool {
-        matches!(self.base(), SysDs::Args | SysDs::Datasets | SysDs::Env | SysDs::Dir | SysDs::File | SysDs::Process | SysDs::Disk | SysDs::Columns | SysDs::YoutubeComments | SysDs::YoutubeVideos)
+        matches!(self.base(), SysDs::Args | SysDs::Datasets | SysDs::Env | SysDs::Dir | SysDs::File | SysDs::Process | SysDs::Disk | SysDs::Columns)
     }
 
     /// 結果の列（先頭の n_args 列が key= の引数）
@@ -258,39 +228,6 @@ impl SysDs {
                 col("free", DataType::Int64),
                 col("removable", DataType::Boolean),
             ],
-            // 並びは youtube::comment_row と同じ。日時は、この PC の時刻
-            SysDs::YoutubeComments => vec![
-                col("video_id", DataType::Utf8),
-                col("comment_id", DataType::Utf8),
-                col("parent_id", DataType::Utf8),
-                col("text", DataType::Utf8),
-                col("author", DataType::Utf8),
-                col("author_channel_id", DataType::Utf8),
-                col("like_count", DataType::Int64),
-                col("reply_count", DataType::Int64),
-                col("published_at", Kind::Timestamp.canonical_type()),
-                col("updated_at", Kind::Timestamp.canonical_type()),
-            ],
-            // 並びは youtube::video_row と同じ
-            SysDs::YoutubeVideos => vec![
-                col("video_id", DataType::Utf8),
-                col("title", DataType::Utf8),
-                col("description", DataType::Utf8),
-                col("channel_id", DataType::Utf8),
-                col("channel_title", DataType::Utf8),
-                col("published_at", Kind::Timestamp.canonical_type()),
-                col("category_id", DataType::Utf8),
-                col("tags", DataType::Utf8),
-                col("duration", DataType::Int64),
-                col("live", DataType::Utf8),
-                col("view_count", DataType::Int64),
-                col("like_count", DataType::Int64),
-                col("comment_count", DataType::Int64),
-                col("privacy", DataType::Utf8),
-                col("live_start", Kind::Timestamp.canonical_type()),
-                col("live_end", Kind::Timestamp.canonical_type()),
-                col("live_chat_id", DataType::Utf8),
-            ],
             // 列は、細かさ 1 つにつき 1 つ（その区切りの始めの日時）。文の keep= に、どれか 1 つを書く
             SysDs::Time => vec![
                 col("基準日時", Kind::Timestamp.canonical_type()),
@@ -333,7 +270,7 @@ impl SysDs {
         match (*self, args.first()) {
             (SysDs::For, _) => Some(vec![Value::Int(step.checked_add(1)?)]),
             // 計算では作らない（行は SysSource が、ステップの始めか呼び出しのときに読む）
-            (SysDs::Args | SysDs::Datasets | SysDs::Env | SysDs::Dir | SysDs::File | SysDs::Process | SysDs::Disk | SysDs::Columns | SysDs::YoutubeComments | SysDs::YoutubeVideos, _) => None,
+            (SysDs::Args | SysDs::Datasets | SysDs::Env | SysDs::Dir | SysDs::File | SysDs::Process | SysDs::Disk | SysDs::Columns, _) => None,
             (SysDs::Date, Some(Value::Date(base))) => date_row(*base, step, unit),
             (SysDs::Time, Some(Value::Timestamp(base))) => time_row(*base, step, unit),
             _ => unreachable!("組み込みの引数の型はコンパイル時に確かめている"),
@@ -502,9 +439,6 @@ pub struct SysSource {
     arg_name: Option<String>,
     /// 行の細かさ（sys.dfor だけ。文の keep= に書いた列のうち、いちばん細かいもの）
     unit: Unit,
-    /// youtube.comments の「次のページの印」（(動かしているスレッド, 動画 ID) → (次の増分, 印)）。
-    /// 増分 0 が最初のページで、増分は 1 ずつ進む（rows= に届いたら、そこで呼ばれなくなり、残りのページは読まない）
-    pages: Arc<std::sync::Mutex<std::collections::HashMap<(std::thread::ThreadId, String), (u64, String)>>>,
 }
 
 impl PartialEq for SysSource {
@@ -524,7 +458,7 @@ impl PartialEq for SysSource {
 impl SysSource {
     /// 行を読んでおかない実体（コンパイルとエディタ用。列と引数が分かればよいとき）
     pub fn plain(ds: SysDs) -> Self {
-        SysSource { ds, fixed: None, extra: Vec::new(), paths: None, arg_name: None, unit: ds.default_unit(), pages: Default::default() }
+        SysSource { ds, fixed: None, extra: Vec::new(), paths: None, arg_name: None, unit: ds.default_unit() }
     }
 
     /// 文 1 つ分の実体にする: 列の名前を自由に決められる種類（sys.for）は、keep= に書いた名前が、そのまま列になる
@@ -627,7 +561,7 @@ impl SysSource {
             )),
             _ => None,
         };
-        Ok(SysSource { ds, fixed: fixed.map(Arc::new), extra: Vec::new(), paths, arg_name: None, unit: ds.default_unit(), pages: Default::default() })
+        Ok(SysSource { ds, fixed: fixed.map(Arc::new), extra: Vec::new(), paths, arg_name: None, unit: ds.default_unit() })
     }
 
     /// 増分 step の行を out に足す。足したら true、もう行が無ければ false。
@@ -666,35 +600,6 @@ impl SysSource {
                 }
                 _ => Ok(false),
             };
-        }
-        if self.ds == SysDs::YoutubeVideos {
-            // 最初の増分で、その動画の 1 行を渡す
-            return match (step, args.first()) {
-                (0, Some(Value::Str(video))) => {
-                    crate::youtube::video(video.as_str(), out)?;
-                    Ok(true)
-                }
-                _ => Ok(false),
-            };
-        }
-        if self.ds == SysDs::YoutubeComments {
-            // 増分 1 つが 1 ページ。前のページが返した印で、続きを読む
-            let Some(Value::Str(video)) = args.first() else { return Ok(false) };
-            let slot = (std::thread::current().id(), video.as_str().to_string());
-            let token = match step {
-                0 => None,
-                _ => match self.pages.lock().unwrap().remove(&slot) {
-                    Some((next, token)) if next == step => Some(token),
-                    _ => return Ok(false), // 前のページが最後だった
-                },
-            };
-            if step == 0 {
-                self.pages.lock().unwrap().remove(&slot);
-            }
-            if let Some(next) = crate::youtube::comments_page(video.as_str(), token.as_deref(), out)? {
-                self.pages.lock().unwrap().insert(slot, (step + 1, next));
-            }
-            return Ok(true);
         }
         if self.ds == SysDs::File {
             // 最初の増分で、ファイルの行を全部渡す
