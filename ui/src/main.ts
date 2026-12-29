@@ -168,7 +168,7 @@ async function exportStep(line: number) {
 }
 type ExportEdit = { text: string; line: number; code: string };
 async function insertExport(from: ExportSource, made: (c: ExportChoice) => Promise<ExportEdit>) {
-  const choice = await askExport(from, context(), async (c) => (await made(c)).code);
+  const choice = await askExport(from, { ...context(), root: declaredRoot ?? settings.folder }, async (c) => (await made(c)).code);
   if (!choice) return;
   const edit = await made(choice).catch(() => null);
   if (!edit) return;

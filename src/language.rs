@@ -523,6 +523,21 @@ pub fn root(src: &str) -> Option<String> {
     root_of(&lex(src, src.len()).0)
 }
 
+/// 並びの頭が OUTPUT CSV 'ファイル' なら、そのファイル（書いたとおり）
+pub(crate) fn csv_file_of<'t>(toks: &'t [(usize, Lex<'_>)]) -> Option<&'t str> {
+    match (toks.first(), toks.get(1), toks.get(2)) {
+        (Some((_, Lex::Word(o))), Some((_, Lex::Word(c))), Some((_, Lex::Str(path)))) if crate::parser::same_keyword(o, "OUTPUT") && c.eq_ignore_ascii_case("CSV") => Some(path),
+        _ => None,
+    }
+}
+
+/// OUTPUT CSV の出力先 target（CSV 'ファイル' オプション…）のファイルの場所（ROOT のフォルダを付けたもの）
+pub fn csv_file_path(src: &str, target: &str) -> Option<String> {
+    let text = format!("OUTPUT {target}");
+    let toks = lex(&text, text.len()).0;
+    csv_file_of(&toks).map(|p| crate::parser::under_root(root(src).as_deref(), p.trim()))
+}
+
 fn root_of(toks: &[(usize, Lex<'_>)]) -> Option<String> {
     match (toks.first(), toks.get(1)) {
         (Some((_, Lex::Word(w))), Some((_, Lex::Str(path)))) if w.eq_ignore_ascii_case("ROOT") && !path.trim().is_empty() && !path.contains("://") => Some(path.clone()),
@@ -1033,6 +1048,13 @@ pub fn complete<'a>(src: &str, line: usize, col: usize, places: impl Into<Places
             let insert = if o == "anonymous" { o.to_string() } else { format!("{o}=") };
             out.push(Completion { label: format!("{o}="), kind: CompletionKind::Option, insert, detail: "オプション".into(), order: opt });
         }
+        // OUTPUT CSV 'ファイル' の後ろなら、書き方のオプションも
+        let stmt = all_toks.iter().rposition(|(st, t)| *st < word_start && *t == Lex::Sym(';')).map_or(0, |i| i + 1);
+        if all_toks[stmt..].windows(3).take_while(|w| w[2].0 < word_start).any(|w| csv_file_of(w).is_some()) {
+            for &o in crate::parser::CSV_FILE_OPTIONS {
+                out.push(Completion { label: format!("{o}="), kind: CompletionKind::Option, insert: format!("{o}="), detail: "オプション（CSV の書き方）".into(), order: opt });
+            }
+        }
         for f in functions() {
             out.push(Completion { label: f.into(), kind: CompletionKind::Function, insert: format!("{f}($0)"), detail: "関数".into(), order: func });
         }
@@ -1490,6 +1512,10 @@ fn stream_snippet(dataset: &str, keep: &[String], condition: &str, places: Place
 
 /// スクリプトに書くときのデータセット名。そのままでは読めない名前（数字で始まる・空白を含むなど）は引用符で囲む
 pub fn written_name(dataset: &str) -> String {
+    // OUTPUT CSV 'ファイル' の出力先は、そのまま書ける形
+    if crate::parser::is_csv_file_name(dataset) {
+        return dataset.to_string();
+    }
     let same = |p: crate::parser::Program| p.stream.datasets == [crate::parser::DatasetItem::Name(dataset.to_string())];
     match dataset.split_once('.') {
         Some((lib, member)) if !crate::parser::parse(&format!("STREAM {dataset}; RUN;")).is_ok_and(same) => {
@@ -2075,5 +2101,17 @@ mod tests {
         assert!(all.iter().any(|(_, d)| d.starts_with("文字列")), "min= は文字列の列も出す: {all:?}");
         let sum = cols(30);
         assert!(!sum.is_empty() && sum.iter().all(|(_, d)| d.starts_with("整数") || d.starts_with("実数")), "sum= は数値の列だけ: {sum:?}");
+    }
+
+    #[test]
+    fn output_csv_の補完と図と差し込み() {
+        let src = "STREAM a.b;\n   OUTPUT CSV 'out/売上.csv' ;\nRUN;";
+        let labels = |col: usize| complete(src, 2, col, std::path::Path::new(".")).into_iter().map(|c| c.label).collect::<Vec<_>>();
+        assert!(labels(28).contains(&"encoding=".to_string()));
+        assert!(!labels(11).contains(&"encoding=".to_string()));
+        assert_eq!(flow(src)[0].writes[0].name, "CSV 'out/売上.csv'");
+        let (text, _) = with_export("LIB a 'in';\n", None, "a.b", "CSV 'out/売上.csv' encoding=utf8_bom");
+        assert_eq!(text, "LIB a 'in';\n\nSTREAM a.b;\n   OUTPUT CSV 'out/売上.csv' encoding=utf8_bom;\nRUN;\n");
+        assert_eq!(check(&text).iter().filter(|d| !d.warning).count(), 0);
     }
 }

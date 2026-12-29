@@ -31,9 +31,14 @@ export interface ResultTable {
  * 絵の元は assets/yosegi-small.svg（小さく出すとき用。板 3×3 枚）。同じ絵を何個も出すので、img にして出す */
 export const PARQUET_ICON = yosegiSmall;
 
+/** OUTPUT CSV 'ファイル' の出力先か（データセットではないので、データセットのタブでは開けない） */
+export const isCsvFile = (name: string) => name.startsWith("CSV '");
+
 /** 画面に出すデータセットの名前。「データセット名 [ライブラリ名]」の形にする（手元.売上 → 売上 [手元]）。
  * work のデータセットは、名前だけ（work.結果 → 結果）。スクリプトに書く形（ライブラリ.名前）とは違うので、画面に出すときだけ使う */
 export function shownName(name: string): string {
+  // CSV のファイルに直接書いたもの（OUTPUT CSV 'データ/売上.csv'）は、ファイルの名前だけ
+  if (isCsvFile(name)) return name.slice(5, -1).replace(/''/g, "'").split(/[\\/]/).pop()!;
   const dot = name.indexOf(".");
   if (dot <= 0) return name;
   const [library, member] = [name.slice(0, dot), name.slice(dot + 1)];

@@ -1479,6 +1479,25 @@ fn pick_library_folder(app: tauri::AppHandle, window: tauri::Window, folder: Str
     Ok(Some(shown.replace('\\', "/")))
 }
 
+/// 書き出す CSV のファイルの場所と名前を選ぶ（エクスポート）。選ばなければ None。
+/// ルートフォルダ folder の中なら、そこから見た場所（/ 区切り）で返す
+#[tauri::command(async)]
+fn pick_csv_target(app: tauri::AppHandle, window: tauri::Window, folder: String, name: String) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let name = Path::new(&name).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut dialog = app.dialog().file().set_parent(&window).set_title("書き出す CSV のファイル").add_filter("CSV（*.csv）", &["csv"]).set_file_name(name);
+    if Path::new(folder.trim()).is_dir() {
+        dialog = dialog.set_directory(folder.trim());
+    }
+    let Some(picked) = dialog.blocking_save_file() else { return Ok(None) };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    let shown = match path.strip_prefix(folder.trim()) {
+        Ok(inside) if !folder.trim().is_empty() => inside.display().to_string(),
+        _ => path.display().to_string(),
+    };
+    Ok(Some(shown.replace('\\', "/")))
+}
+
 /// CSV のファイルを選ぶ（インポート設定の追加）。選ばなければ None。
 /// 返すのは (そのファイルのあるフォルダ, ファイルの名前（拡張子なし）)。ルートフォルダ folder の中のフォルダは、そこから見た場所（/ 区切り）
 #[tauri::command(async)]
@@ -1668,6 +1687,15 @@ struct ExportEdit {
 
 /// 新しく足す出力先のフォルダが無ければ、知らせる（実行したときのエラーを、先に）
 fn check_new_folder(text: &str, folder: &str, statement: Option<&str>, target: &str, work: &WorkState) -> Result<(), String> {
+    // CSV のファイルに直接書くとき（OUTPUT CSV 'ファイル'）
+    if let Some(file) = language::csv_file_path(text, target) {
+        let path = Path::new(folder.trim()).join(&file);
+        return match path.parent() {
+            _ if path.is_dir() => Err(format!("「{file}」はフォルダです（ファイルの名前まで書きます）")),
+            Some(dir) if !dir.as_os_str().is_empty() && !dir.is_dir() => Err(format!("フォルダ「{}」がありません（先に作っておきます。「選択…」の画面でも作れます）", Path::new(&file).parent().unwrap_or(dir).display())),
+            _ => Ok(()),
+        };
+    }
     if statement.is_none_or(|s| s.starts_with("ODBC")) {
         return Ok(());
     }
@@ -2092,6 +2120,7 @@ pub fn run() {
             list_excel_kinds,
             pick_excel,
             pick_library_folder,
+            pick_csv_target,
             pick_csv,
             csv_files,
             csv_sample,

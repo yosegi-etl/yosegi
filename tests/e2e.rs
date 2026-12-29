@@ -4645,3 +4645,67 @@ async fn 見本が動く() {
         etl_engine::exec::run_script(&script, &etl_engine::exec::RunOptions::default(), &mut |_| {}).await.unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     }
 }
+
+/// OUTPUT CSV 'ファイル': ライブラリを通さずに、CSV のファイルに直接書く（リファレンス 14.5）
+#[tokio::test]
+async fn output_csv_でファイルに直接書く() {
+    let tmp = WorkDir::create(None).unwrap();
+    let dir = tmp.path().to_str().unwrap().replace('\\', "/");
+    let opts = RunOptions { threads: 1, ..RunOptions::default() };
+    let run_src = |src: String| {
+        let opts = opts.clone();
+        async move {
+            let mut stats = Vec::new();
+            let script = parse_script(&src).map_err(|e| e.to_string())?;
+            run_script(&script, &opts, &mut |e| {
+                if let StepEvent::Done(_, r) = e {
+                    stats.extend(r.stats.iter().map(|s| s.to_string()));
+                }
+            })
+            .await
+            .map(|_| stats)
+            .map_err(|e| e.to_string())
+        }
+    };
+    let bytes = |name: &str| std::fs::read(format!("{dir}/{name}")).unwrap();
+    let read = |name: &str| String::from_utf8(bytes(name)).unwrap();
+    let step = |outputs: &str| format!("ROOT '{dir}';\nSTREAM sys.for keep=(i -> 番号) rows=2;\n   名 = '品' || str(番号);\n   空 = '';\n   IF 番号 = 2 THEN 空 = null;\n{outputs}\nRUN;");
+
+    // 相対パスは ROOT から。書き方のオプションと keep= は、どの順でも書ける
+    let stats = run_src(step("   OUTPUT CSV '売上.csv' keep=(名 -> 商品 空) encoding=utf8_bom delimiter=';' null='-';")).await.unwrap();
+    assert_eq!(read("売上.csv"), "\u{feff}商品;空\r\n品1;\r\n品2;-\r\n");
+    assert!(stats.iter().any(|s| s.starts_with("OUTPUT CSV '売上.csv'") && s.contains("2 行書き込み（CSV）")), "{stats:?}");
+    // 短い形・タブ・見出しなし・Shift_JIS・.csv でない拡張子。もう一度書くと、置き換える
+    for _ in 0..2 {
+        run_src(step("   outp csv \"一覧.txt\" delimiter=tab header=no encoding=sjis drop=(空 番号);\n   OUTPUT work.確認;")).await.unwrap();
+        assert_eq!(bytes("一覧.txt"), [0x95, 0x69, b'1', b'\r', b'\n', 0x95, 0x69, b'2', b'\r', b'\n']);
+    }
+    // 同じファイルに、同じ書き方なら 2 か所から書ける
+    run_src(step("   IF 番号 = 1 THEN OUTPUT CSV '二か所.csv' keep=名;\n   ELSE OUTPUT CSV './二か所.csv' keep=名;")).await.unwrap();
+    assert_eq!(read("二か所.csv"), "名\r\n品1\r\n品2\r\n");
+    // 書いた CSV を、ライブラリで読める。読んでいる CSV を、書き直すこともできる
+    run_src(format!("CSV 手元 '{dir}';\nSTREAM 手元.二か所;\n   名 = 名 || '改';\n   OUTPUT CSV '{dir}/二か所.csv';\nRUN;")).await.unwrap();
+    assert_eq!(read("二か所.csv"), "名\r\n品1改\r\n品2改\r\n");
+
+    // 名前が csv の work のデータセットは、今までどおり
+    run_src(step("   OUTPUT csv;")).await.unwrap();
+
+    // 誤り
+    for (outputs, message) in [
+        ("   OUTPUT CSV '無い/売上.csv';", "フォルダが存在しません"),
+        ("   OUTPUT CSV '売上';", "拡張子まで"),
+        ("   OUTPUT CSV '売上.parquet';", ".parquet のファイルには書けません"),
+        ("   OUTPUT CSV 's3://b/売上.csv';", "S3 には書けません"),
+        ("   OUTPUT CSV '売上.csv' start=2;", "OUTPUT CSV に「start=」は書けません"),
+        ("   OUTPUT CSV '売上.csv' partition=名;", "OUTPUT CSV に「partition=」は書けません"),
+        ("   OUTPUT CSV '売上.csv' encoding=utf16;", "encoding= には"),
+        ("   OUTPUT CSV '売上.csv' keep=名;\n   OUTPUT CSV '売上.csv' keep=名 encoding=sjis;", "書き方（encoding=・delimiter= など）が違います"),
+        ("   OUTPUT CSV '売上.csv' keep=ない;", "変数「ない」がありません"),
+        ("   GROUPBY CSV '売上.csv' key=名 sum=番号;", "OUTPUT だけです"),
+        ("   LOOKUP CSV '売上.csv' key=名;\n   OUTPUT work.a;", "OUTPUT だけです"),
+    ] {
+        let e = run_src(step(outputs)).await.unwrap_err();
+        assert!(e.contains(message), "{outputs}: {e}");
+    }
+    assert_eq!(read("売上.csv"), "\u{feff}商品;空\r\n品1;\r\n品2;-\r\n", "誤りのときは、前のファイルのまま");
+}

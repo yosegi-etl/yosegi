@@ -279,6 +279,9 @@ fn variables_of<'t, 'a: 't>(stmts: impl Iterator<Item = &'t [Tok<'a>]>, catalog:
 
 /// 文が読むデータセットの名前（並びなら最初の1つ）
 fn dataset_of(stmt: &[Tok<'_>]) -> Option<String> {
+    if let Some(path) = crate::language::csv_file_of(stmt) {
+        return Some(crate::parser::csv_file_name(path));
+    }
     match (stmt.get(1), stmt.get(2)) {
         // 引用符で書いた名前: 速度.'2024-01-01'
         (Some((_, Lex::Word(lib))), Some((_, Lex::Str(member)))) if lib.ends_with('.') => Some(format!("{lib}{member}")),

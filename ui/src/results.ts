@@ -2,7 +2,7 @@
 // 右に、選んだデータセットの名前（見出し）と、今の中身（grid.ts）
 import { tx } from "./i18n";
 import { invoke } from "@tauri-apps/api/core";
-import { count, createGrid, el, kindMark, shownName, type ResultTable } from "./grid";
+import { count, createGrid, el, isCsvFile, kindMark, shownName, type ResultTable } from "./grid";
 
 /** 一覧に出すデータセット1つ（Rust 側の ResultReply） */
 export interface Result {
@@ -61,7 +61,7 @@ export function createResults(list: HTMLElement, view: HTMLElement, visible: () 
           const b = el("button", String(i + 1), "result-item");
           b.title = tx(`{0}（{1}行目 ・ {2} 行）\nステップ {3}: {4}\n押すと、今の中身を読み直します`, resultName(r), r.line, count(r.rows), r.step, `${r.verb} ${r.dataset}`) + (r.name ? tx("。ダブルクリックで、上のタブに開きます") : "");
           b.addEventListener("click", () => select(i));
-          b.addEventListener("dblclick", () => r.name && open(r.name));
+          b.addEventListener("dblclick", () => r.name && !isCsvFile(r.name) && open(r.name));
           return b;
         }),
       );

@@ -95,6 +95,19 @@ pub fn target_for_lib(path: &Path, dataset: &str, def: &CsvDef, encoding: CsvOut
     TARGETS.lock().expect("CSV の書き出し先").get_or_insert_with(HashMap::new).insert(path.to_path_buf(), Arc::new(target));
 }
 
+/// OUTPUT CSV 'ファイル' の書き出し先を確かめて、覚える。name は、表示用の名前（CSV 'ファイル'）
+pub fn target_for_file(file: &crate::parser::CsvFile, name: &str) -> Result<PathBuf> {
+    let path = PathBuf::from(&file.path);
+    if path.is_dir() {
+        return Err(plan_err(format!("フォルダなので、書けません: {}（ファイルの名前まで書きます）", file.path)));
+    }
+    if let Some(folder) = path.parent().filter(|f| !f.as_os_str().is_empty() && !f.is_dir()) {
+        return Err(plan_err(format!("フォルダが存在しません: {}（先に作っておきます）", folder.display())));
+    }
+    target_for_lib(&path, name, &file.def, file.encoding, false);
+    Ok(path)
+}
+
 /// 書いた CSV を、書いた文字のまま読むための読み方（どの列も文字列。エディタの「結果」）
 pub fn as_text_def(def: &CsvOutDef) -> CsvDef {
     CsvDef {

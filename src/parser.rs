@@ -261,7 +261,7 @@ pub fn replace_binds(program: &mut Program, get: &dyn Fn(&str) -> Bound) -> std:
                     stmts(&mut f.body, get, found);
                 }
                 Stmt::Output(o) => {
-                    if let Some((lib, name)) = o.out.as_deref().and_then(bind_dataset) {
+                    if let Some((lib, name)) = o.out.as_deref().filter(|_| o.file.is_none()).and_then(bind_dataset) {
                         let lib = lib.to_string();
                         let b = get(name);
                         let stmt = if o.erase { "ERASE" } else if !o.modify_key.is_empty() { "MODIFY" } else if o.append { "INSERT" } else { "OUTPUT" };
@@ -552,7 +552,7 @@ pub enum IterSource {
 
 /// 条件の式だけを読む（デバッガの、条件付きの止める点）。書き方は IF の条件と同じ
 pub fn parse_condition(src: &str) -> Result<Expr, ParseError> {
-    let mut p = Parser { tokens: tokenize(src)?, pos: 0, vds: false, depth: 0, else_ifs: 0, ops: 0, live: None, update_stmt: None, append_target: None, row_outputs: Vec::new(), group_outputs: 0, in_output: false, suspects: Vec::new(), binds: Vec::new(), stream_single: None };
+    let mut p = Parser { tokens: tokenize(src)?, pos: 0, root: None, in_csv_file: false, vds: false, depth: 0, else_ifs: 0, ops: 0, live: None, update_stmt: None, append_target: None, row_outputs: Vec::new(), group_outputs: 0, in_output: false, suspects: Vec::new(), binds: Vec::new(), stream_single: None };
     let e = p.parse_expr()?;
     let t = p.peek();
     if t.kind != TokenKind::Eof {
@@ -920,9 +920,35 @@ pub struct Output {
     pub insert: bool,
     /// partition=（HIVE のライブラリに、初めて書くときの、フォルダを分ける列。リファレンス 13章）。空なら指定なし
     pub partition: Vec<String>,
+    /// OUTPUT CSV 'ファイル'（ライブラリを通さずに、CSV のファイルに直接書く。リファレンス 14.5）。
+    /// out は、表示用の名前（csv_file_name）
+    pub file: Option<Box<CsvFile>>,
     /// 文の行番号（エラー表示用）
     pub line: usize,
 }
+
+/// OUTPUT CSV 'ファイル' の書き出し先
+#[derive(Debug, Clone, PartialEq)]
+pub struct CsvFile {
+    /// ファイルの場所（ROOT のフォルダを付けたもの）
+    pub path: String,
+    /// 書き方（delimiter= header= quote= null=）
+    pub def: CsvDef,
+    pub encoding: CsvOutEncoding,
+}
+
+/// OUTPUT CSV 'ファイル' の出力先の、表示用の名前（統計・エラー・フローの図に出す。スクリプトに書く形と同じ）
+pub fn csv_file_name(path: &str) -> String {
+    format!("CSV '{}'", path.replace('\'', "''"))
+}
+
+/// csv_file_name の名前か
+pub fn is_csv_file_name(name: &str) -> bool {
+    name.starts_with("CSV '")
+}
+
+/// OUTPUT CSV 'ファイル' に書けるオプション（keep=・drop= のほか）
+pub(crate) const CSV_FILE_OPTIONS: &[&str] = &["encoding", "delimiter", "header", "quote", "null"];
 
 /// 集計の種類（リファレンス 5章）
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1339,7 +1365,7 @@ pub fn parse(src: &str) -> Result<Program, ParseError> {
 pub fn parse_script(src: &str) -> Result<Script, ParseError> {
     // Windows のツールが UTF-8 ファイルの先頭に付ける BOM を取り除く
     let src = src.strip_prefix('\u{feff}').unwrap_or(src);
-    let mut p = Parser { tokens: tokenize(src)?, pos: 0, vds: false, depth: 0, else_ifs: 0, ops: 0, live: None, update_stmt: None, append_target: None, row_outputs: Vec::new(), group_outputs: 0, in_output: false, suspects: Vec::new(), binds: Vec::new(), stream_single: None };
+    let mut p = Parser { tokens: tokenize(src)?, pos: 0, root: None, in_csv_file: false, vds: false, depth: 0, else_ifs: 0, ops: 0, live: None, update_stmt: None, append_target: None, row_outputs: Vec::new(), group_outputs: 0, in_output: false, suspects: Vec::new(), binds: Vec::new(), stream_single: None };
     parse_steps(&mut p).map_err(|e| p.explain(e))
 }
 
@@ -1347,7 +1373,7 @@ pub fn parse_script(src: &str) -> Result<Script, ParseError> {
 /// BIND の文に誤りがあればエラー（エディタが、書いたバインド変数をすぐに作るのに使う）
 pub fn bind_decls(src: &str) -> Result<Vec<BindDecl>, ParseError> {
     let src = src.strip_prefix('\u{feff}').unwrap_or(src);
-    let mut p = Parser { tokens: tokenize(src)?, pos: 0, vds: false, depth: 0, else_ifs: 0, ops: 0, live: None, update_stmt: None, append_target: None, row_outputs: Vec::new(), group_outputs: 0, in_output: false, suspects: Vec::new(), binds: Vec::new(), stream_single: None };
+    let mut p = Parser { tokens: tokenize(src)?, pos: 0, root: None, in_csv_file: false, vds: false, depth: 0, else_ifs: 0, ops: 0, live: None, update_stmt: None, append_target: None, row_outputs: Vec::new(), group_outputs: 0, in_output: false, suspects: Vec::new(), binds: Vec::new(), stream_single: None };
     let mut start = true; // 文の頭か
     while p.peek().kind != TokenKind::Eof {
         // 「bind = 1;」は、bind という名前の変数への代入
@@ -1447,6 +1473,7 @@ fn parse_steps(p: &mut Parser) -> Result<Script, ParseError> {
     let mut closes: Vec<StepClose> = Vec::new();
     // ROOT 'フォルダ'; は、スクリプトのいちばん最初に1つだけ書ける（LIB の相対パスの基準）
     let root = if p.is_keyword("ROOT") { Some(p.parse_root()?) } else { None };
+    p.root = root.clone();
     loop {
         loop {
             if p.is_library() {
@@ -1501,6 +1528,10 @@ fn parse_steps(p: &mut Parser) -> Result<Script, ParseError> {
 struct Parser {
     tokens: Vec<Token>,
     pos: usize,
+    /// ROOT のフォルダ（OUTPUT CSV 'ファイル' の相対パスの基準）
+    root: Option<String>,
+    /// OUTPUT CSV 'ファイル' のオプションを読んでいる（delimiter=';' のように、値に文字列を書ける）
+    in_csv_file: bool,
     /// .vds ファイルを読んでいる（OUTPUT; だけを許す）
     vds: bool,
     /// 今の入れ子の深さ（括弧・関数・NOT・-・THEN/ELSE の中・ブロック。ELSE IF の連なりは数えない）
@@ -2382,7 +2413,7 @@ impl Parser {
         };
         self.next(); // ;
         self.row_outputs.push(token.clone());
-        Ok(Stmt::Output(Output { out: Some(out), keep: Vec::new(), names: Vec::new(), drop: Vec::new(), append: true, modify_key: Vec::new(), update: false, delete: false, erase: false, insert: true, partition: Vec::new(), line }))
+        Ok(Stmt::Output(Output { out: Some(out), keep: Vec::new(), names: Vec::new(), drop: Vec::new(), append: true, modify_key: Vec::new(), update: false, delete: false, erase: false, insert: true, partition: Vec::new(), file: None, line }))
     }
 
     /// STREAM のデータセットの並び（spec §4.1）。名前を空白で区切って並べる。
@@ -3114,7 +3145,31 @@ impl Parser {
         Ok(())
     }
 
+    /// 今のところが「CSV 'ファイル'」か（CSV という名前のデータセットは、後ろに文字列が続かない）
+    fn is_csv_file(&self) -> bool {
+        self.is_keyword("CSV") && matches!(self.peek_at(1).kind, TokenKind::Str(_))
+    }
+
+    /// OUTPUT CSV 'ファイル' の、ファイルの場所を確かめる
+    fn csv_file(&self, t: &Token) -> Result<CsvFile, ParseError> {
+        let TokenKind::Str(path) = &t.kind else { unreachable!("文字列を読んである") };
+        let example = "例: OUTPUT CSV 'データ/出力/売上.csv';";
+        if path.contains("://") {
+            return Err(self.error_at(t, format!("OUTPUT CSV には、手元（か共有フォルダ）のファイルを書きます（S3 には書けません。{example}）")));
+        }
+        let extension = std::path::Path::new(path.trim()).extension().map(|e| e.to_string_lossy().to_lowercase());
+        match extension.as_deref() {
+            None => return Err(self.error_at(t, format!("OUTPUT CSV には、フォルダではなく、書き出すファイルの名前を拡張子まで書きます（「{path}」があります。{example}）"))),
+            Some(e @ ("parquet" | "xlsx" | "xlsm" | "xls" | "ysg" | "vds" | "ysgio")) => {
+                return Err(self.error_at(t, format!("OUTPUT CSV は CSV を書く文なので、.{e} のファイルには書けません（{example}）")))
+            }
+            Some(_) => {}
+        }
+        Ok(CsvFile { path: under_root(self.root.as_deref(), path.trim()), def: CsvDef::text(), encoding: CsvOutEncoding::Utf8 })
+    }
+
     /// OUTPUT オプション... ;
+    /// OUTPUT CSV 'ファイル' [encoding= delimiter= header= quote= null=] [keep=変数 | drop=変数];
     /// OUTPUT データセット [keep=変数 | drop=変数];（keep=(変数 -> 列名) で列名を付けられる）
     /// GROUPBY データセット key=変数 [sum= min= max= mean=];（リファレンス 5章）
     /// .vds の本体では OUTPUT;（1行を返す）だけ
@@ -3126,7 +3181,7 @@ impl Parser {
         if self.vds {
             if self.peek().kind == TokenKind::Semi {
                 self.next();
-                return Ok(Stmt::Output(Output { out: None, keep: Vec::new(), names: Vec::new(), drop: Vec::new(), append: false, modify_key: Vec::new(), update: false, delete: false, erase: false, insert: false, partition: Vec::new(), line }));
+                return Ok(Stmt::Output(Output { out: None, keep: Vec::new(), names: Vec::new(), drop: Vec::new(), append: false, modify_key: Vec::new(), update: false, delete: false, erase: false, insert: false, partition: Vec::new(), file: None, line }));
             }
             return Err(self.error_at(
                 &output_token,
@@ -3143,12 +3198,20 @@ impl Parser {
                 "OUTPUT には、出力先のデータセット名が必要です（例: OUTPUT 結果.明細; ／ OUTPUT work.確認;）。書き出さないときは OUTPUT _NULL_; と書きます",
             ));
         }
-        let out = Some(self.parse_dataset()?);
+        // OUTPUT CSV 'ファイル': ライブラリを通さずに、CSV のファイルに直接書く
+        let csv_path = self.is_csv_file().then(|| {
+            self.next(); // CSV
+            self.next()
+        });
+        let out = match csv_path.as_ref().map(|t| &t.kind) {
+            Some(TokenKind::Str(path)) => Some(csv_file_name(path)),
+            _ => Some(self.parse_dataset()?),
+        };
         // 集計は、文の頭に GROUPBY を書く（最初の言葉で、文の種類が決まるように）
         if self.is_group_by() || self.is_keyword("GROUPBY") {
             return Err(self.error_at(self.peek(), "集計して書き出すときは、文の頭に GROUPBY を書きます（例: GROUPBY 結果.月別 key=月 sum=数量;）"));
         }
-        if let Some(out) = out.as_deref().filter(|o| bind_member(o).is_some()) {
+        if let Some(out) = out.as_deref().filter(|o| csv_path.is_none() && bind_member(o).is_some()) {
             return Err(self.error_at(&output_token, format!("{out} {BIND_APPEND_ONLY}")));
         }
         self.row_outputs.push(output_token.clone());
@@ -3160,21 +3223,35 @@ impl Parser {
         }
 
         let (mut keep, mut names, mut drop, mut partition) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let mut file = match &csv_path {
+            Some(t) => Some(Box::new(self.csv_file(t)?)),
+            None => None,
+        };
         self.in_output = true;
+        self.in_csv_file = file.is_some();
         let options = self.parse_options()?;
         self.in_output = false;
+        self.in_csv_file = false;
         for opt in options {
-            match opt.name.as_str() {
-                "keep" => (keep, names) = keep_list(opt),
-                "drop" => drop = opt.values,
-                "partition" => partition = self.plain_values("OUTPUT", opt)?,
+            match (opt.name.as_str(), &mut file) {
+                (name, Some(file)) if CSV_FILE_OPTIONS.contains(&name) => {
+                    let value = opt.values.first().map_or("", String::as_str);
+                    let done = if name == "encoding" { csv_out_encoding(value).map(|e| file.encoding = e) } else { set_csv_option(&mut file.def, name, value) };
+                    done.map_err(|m| self.error_at(&opt.token, m))?;
+                }
+                (name, Some(_)) if name != "keep" && name != "drop" => {
+                    return Err(self.error_at(&opt.token, format!("OUTPUT CSV に「{name}=」は書けません（書けるのは、keep=・drop=・{CSV_OUT_OPTIONS_HELP}）")));
+                }
+                ("keep", _) => (keep, names) = keep_list(opt),
+                ("drop", _) => drop = opt.values,
+                ("partition", _) => partition = self.plain_values("OUTPUT", opt)?,
                 _ => return Err(self.unsupported_option("OUTPUT", &opt)),
             }
         }
         if !keep.is_empty() && !drop.is_empty() {
             return Err(self.error_at(&output_token, "OUTPUT には keep= と drop= のどちらか一方だけを書きます"));
         }
-        Ok(Stmt::Output(Output { out, keep, names, drop, append: false, modify_key: Vec::new(), update: false, delete: false, erase: false, insert: false, partition, line }))
+        Ok(Stmt::Output(Output { out, keep, names, drop, append: false, modify_key: Vec::new(), update: false, delete: false, erase: false, insert: false, partition, file, line }))
     }
 
     /// MODIFY データセット key=列 [keep=変数 ｜ drop=変数];（DB の表の、キーが合う行を変更する。リファレンス 7.5）
@@ -3213,7 +3290,7 @@ impl Parser {
         }
         // どの行かを覚える行番号を送る（変える列は、実行のときに、この前に足す）
         let row = vec![crate::update::ROW_COLUMN.to_string()];
-        Ok(Stmt::Output(Output { out: Some(out), keep: row.clone(), names: row, drop, append: false, modify_key: Vec::new(), update: true, delete: false, erase: false, insert: false, partition: Vec::new(), line }))
+        Ok(Stmt::Output(Output { out: Some(out), keep: row.clone(), names: row, drop, append: false, modify_key: Vec::new(), update: true, delete: false, erase: false, insert: false, partition: Vec::new(), file: None, line }))
     }
 
     /// DELETE;（読んでいる STREAM のデータセットの、今の行を消す。リファレンス 7章）
@@ -3237,7 +3314,7 @@ impl Parser {
         self.row_outputs.push(token.clone());
         // どの行かを覚える行番号だけを送る
         let row = vec![crate::update::ROW_COLUMN.to_string()];
-        Ok(Stmt::Output(Output { out: Some(out), keep: row.clone(), names: row, drop: Vec::new(), append: false, modify_key: Vec::new(), update: true, delete: true, erase: false, insert: false, partition: Vec::new(), line }))
+        Ok(Stmt::Output(Output { out: Some(out), keep: row.clone(), names: row, drop: Vec::new(), append: false, modify_key: Vec::new(), update: true, delete: true, erase: false, insert: false, partition: Vec::new(), file: None, line }))
     }
 
     /// ERASE データセット key=列;（DB の表の、キーが合う行を消す。リファレンス 7.5）
@@ -3271,7 +3348,7 @@ impl Parser {
         if key.is_empty() {
             return Err(self.error_at(&token, format!("ERASE には key= が必要です（どの行を消すかを決める列。{EXAMPLE}）")));
         }
-        Ok(Stmt::Output(Output { out: Some(out), keep: key.clone(), names: key.clone(), drop: Vec::new(), append: false, modify_key: key, update: false, delete: false, erase: true, insert: false, partition: Vec::new(), line }))
+        Ok(Stmt::Output(Output { out: Some(out), keep: key.clone(), names: key.clone(), drop: Vec::new(), append: false, modify_key: key, update: false, delete: false, erase: true, insert: false, partition: Vec::new(), file: None, line }))
     }
 
     fn parse_modify(&mut self) -> Result<Stmt, ParseError> {
@@ -3323,7 +3400,7 @@ impl Parser {
                 }
             }
         }
-        Ok(Stmt::Output(Output { out: Some(out), keep, names, drop, append: false, modify_key: key, update: false, delete: false, erase: false, insert: false, partition: Vec::new(), line }))
+        Ok(Stmt::Output(Output { out: Some(out), keep, names, drop, append: false, modify_key: key, update: false, delete: false, erase: false, insert: false, partition: Vec::new(), file: None, line }))
     }
 
     /// 次が GROUPBY か（SQL の癖で GROUP BY と分けて書いたものも。前の文の ; を忘れたときの見分けに使う）
@@ -3420,6 +3497,9 @@ impl Parser {
     /// データセット名の直後の ( ) はエラーにする。
     fn parse_dataset(&mut self) -> Result<String, ParseError> {
         let at = self.peek().clone();
+        if self.is_csv_file() {
+            return Err(self.error_at(&at, "CSV のファイルをここに直接書けるのは、OUTPUT だけです（OUTPUT CSV 'ファイル';）。読む・集計を書く・行を足すときは、フォルダを CSV・CSV_W のライブラリにして、ライブラリ名.名前 と書きます"));
+        }
         let dataset = match self.quoted_dataset()? {
             Some(name) => name,
             None => {
@@ -3504,7 +3584,14 @@ impl Parser {
                 opts.push(Opt { name, token, values: Vec::new(), expr: None, pairs: None, renames: Some(renames) });
                 continue;
             }
-            let values = self.parse_values(&name, &token)?;
+            let values = match (&self.peek().kind, self.in_csv_file && CSV_FILE_OPTIONS.contains(&name.as_str())) {
+                (TokenKind::Str(s), true) => {
+                    let value = s.clone();
+                    self.next();
+                    vec![value]
+                }
+                _ => self.parse_values(&name, &token)?,
+            };
             opts.push(Opt { name, token, values, expr: None, pairs: None, renames: None });
         }
         Ok(opts)
@@ -3874,7 +3961,7 @@ impl VdsType {
 /// .vds ファイルを読む（DATASET ... END; を1つ以上）
 pub fn parse_vds(src: &str) -> Result<Vec<VdsDef>, ParseError> {
     let src = src.strip_prefix('\u{feff}').unwrap_or(src);
-    let mut p = Parser { tokens: tokenize(src)?, pos: 0, vds: true, depth: 0, else_ifs: 0, ops: 0, live: None, update_stmt: None, append_target: None, row_outputs: Vec::new(), group_outputs: 0, in_output: false, suspects: Vec::new(), binds: Vec::new(), stream_single: None };
+    let mut p = Parser { tokens: tokenize(src)?, pos: 0, root: None, in_csv_file: false, vds: true, depth: 0, else_ifs: 0, ops: 0, live: None, update_stmt: None, append_target: None, row_outputs: Vec::new(), group_outputs: 0, in_output: false, suspects: Vec::new(), binds: Vec::new(), stream_single: None };
     let mut defs = Vec::new();
     while p.peek().kind != TokenKind::Eof {
         defs.push(p.parse_vds_def().map_err(|e| p.explain(e))?);
@@ -5116,10 +5203,10 @@ RUN; /* 最後 */";
     fn output() {
         let p = parse("STREAM 明細; LOOKUP マスタ keep=名前 key=id; Output 結果.明細; RUN;").unwrap();
         assert_eq!(p.stream.body.len(), 2);
-        assert_eq!(p.stream.body[1], Stmt::Output(Output { out: Some(s("結果.明細")), keep: vec![], names: vec![], drop: vec![], append: false, modify_key: Vec::new(), update: false, delete: false, erase: false, insert: false, partition: vec![], line: 1 }));
+        assert_eq!(p.stream.body[1], Stmt::Output(Output { out: Some(s("結果.明細")), keep: vec![], names: vec![], drop: vec![], append: false, modify_key: Vec::new(), update: false, delete: false, erase: false, insert: false, partition: vec![], file: None, line: 1 }));
         // 引用符で書いたデータセット名も使える
         let p = parse("STREAM 明細; OUTPUT 結果.'2026-12_明細' keep=a; RUN;").unwrap();
-        assert_eq!(p.stream.body[0], Stmt::Output(Output { out: Some(s("結果.2026-12_明細")), keep: vec![s("a")], names: vec![s("a")], drop: vec![], append: false, modify_key: Vec::new(), update: false, delete: false, erase: false, insert: false, partition: vec![], line: 1 }));
+        assert_eq!(p.stream.body[0], Stmt::Output(Output { out: Some(s("結果.2026-12_明細")), keep: vec![s("a")], names: vec![s("a")], drop: vec![], append: false, modify_key: Vec::new(), update: false, delete: false, erase: false, insert: false, partition: vec![], file: None, line: 1 }));
         // 文の頭に GROUPBY を書くと集計（大文字小文字は区別しない）
         let p = parse("STREAM 明細; groupby 結果.月別 key=月 sum=売上; RUN;").unwrap();
         let Stmt::GroupBy(g) = &p.stream.body[0] else { panic!("GROUPBY のはず") };

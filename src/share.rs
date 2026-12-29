@@ -108,7 +108,9 @@ pub fn ask_markdown<'a>(src: &str, places: impl Into<Places<'a>>, ask: &Ask) -> 
     let (toks, _) = lex(&src, src.len());
     let libs = libnames(&toks);
     let catalog = crate::language::catalog_for(&toks, places);
-    let known = known_paths(&libs, places);
+    let mut known = known_paths(&libs, places);
+    known.extend((0..toks.len()).filter_map(|i| crate::language::csv_file_of(&toks[i..])).filter(|p| p.contains(['/', '\\'])).map(str::to_string));
+    known.sort_by_key(|p| std::cmp::Reverse(p.len()));
     let clean = |text: &str| if ask.paths { text.to_string() } else { hide_paths(text, &known) };
     let shown = if ask.paths { src.clone() } else { hide_libnames(&src) };
     let mut withheld: Vec<String> = Vec::new();
@@ -178,7 +180,7 @@ pub fn ask_markdown<'a>(src: &str, places: impl Into<Places<'a>>, ask: &Ask) -> 
     }
 
     if !ask.paths && shown != src {
-        withheld.push(format!("`LIB` の場所（「{HIDDEN}」に置き換えています。書き換えの「前」に、この文を入れないでください）"));
+        withheld.push(format!("`LIB` と `OUTPUT CSV` の場所（「{HIDDEN}」に置き換えています。書き換えの「前」に、この文を入れないでください）"));
     }
     let mut ran = false;
     for (title, what, text) in [("統計", "統計", ask.stats.as_deref().map(clean)), ("ログ", "ログ", ask.log.as_deref().map(clean)), ("パンドラの箱", "パンドラの箱", ask.pandora.as_deref().map(clean)), ("結果の表", "データの値", ask.values.clone())] {
@@ -232,6 +234,12 @@ fn hide_libnames(src: &str) -> String {
     let (toks, open) = lex(src, src.len());
     let mut ranges = Vec::new();
     for (i, (_, t)) in toks.iter().enumerate() {
+        // OUTPUT CSV 'ファイル' の場所
+        if crate::language::csv_file_of(&toks[i..]).is_some() {
+            let from = toks[i + 2].0;
+            ranges.push((from, string_end(src, from)));
+            continue;
+        }
         let starts = i == 0 || toks[i - 1].1 == Lex::Sym(';');
         let (true, Lex::Word(_), Some((name_at, _))) = (starts, t, crate::language::library_stmt(&toks, i)) else { continue };
         let Some((at, Lex::Word(name))) = toks.get(name_at) else { continue };
@@ -335,6 +343,14 @@ mod tests {
         // 書きかけで引用符が閉じていない
         let out = md("LIB a 'C:\\秘密\\x;\nSTREAM a.x;\nRUN;\n", Ask::default());
         assert!(!out.contains("秘密") && out.contains("STREAM a.x;"), "{out}");
+    }
+
+    #[test]
+    fn output_csv_の場所も隠す() {
+        let src = "STREAM a.x;\n   IF b = 1 THEN OUTPUT CSV '秘密/案件.csv' encoding=sjis;\nRUN;";
+        let out = md(src, Ask { log: Some("OUTPUT CSV '秘密/案件.csv': 3 行書き込み".into()), ..Ask::default() });
+        assert!(!out.contains("秘密") && out.contains("OUTPUT CSV '（場所は省略）' encoding=sjis;") && out.contains("OUTPUT CSV '（場所は省略）': 3 行"), "{out}");
+        assert!(md(src, Ask { paths: true, ..Ask::default() }).contains(src));
     }
 
     #[test]

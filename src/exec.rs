@@ -751,6 +751,8 @@ fn check_outputs<'a>(
     let mut out_ids: Vec<(String, bool, usize)> = Vec::new();
     // outs の番号ごとの、APPEND の出力先か
     let mut appends: Vec<bool> = Vec::new();
+    // CSV ごとの、書き方
+    let mut csv_defs: Vec<(String, crate::csv_out::CsvOutDef)> = Vec::new();
     // DB の表ごとの、書き方（表の定義の場所, OUTPUT / APPEND / MODIFY key=(…)）
     let mut db_modes: Vec<(String, String)> = Vec::new();
     // UPDATE 文が更新するデータセット（ファイルの識別, 文の行番号）
@@ -786,8 +788,18 @@ fn check_outputs<'a>(
         if updating && resolve_sys(name)?.is_some() {
             return Err(plan_err(format!("{line}行目: {label}: 更新できるのは、手元の Parquet のデータセットだけです（{name} は仮想データセットなので、更新できません）")));
         }
-        libs.check_access(name, append, &shown).map_err(|e| plan_err(format!("{line}行目: {}", e.message())))?;
-        let parquet = libs.resolve(name).map_err(|e| at_line(line, e))?;
+        // OUTPUT CSV 'ファイル' は、ライブラリを通さない
+        let file = match stmt {
+            Stmt::Output(o) => o.file.as_deref(),
+            _ => None,
+        };
+        let parquet = match file {
+            Some(file) => PathBuf::from(&file.path),
+            None => {
+                libs.check_access(name, append, &shown).map_err(|e| plan_err(format!("{line}行目: {}", e.message())))?;
+                libs.resolve(name).map_err(|e| at_line(line, e))?
+            }
+        };
         let modify_key: &[String] = match stmt {
             Stmt::Output(o) => &o.modify_key,
             _ => &[],
@@ -798,6 +810,10 @@ fn check_outputs<'a>(
             _ => &[],
         };
         let path = match modify_key.is_empty() {
+            _ if file.is_some() => {
+                let file = file.expect("OUTPUT CSV のファイル");
+                crate::csv_out::target_for_file(file, name).map_err(|e| plan_err(format!("{line}行目: {shown}: {}", e.message())))?
+            }
             true if updating => {
                 let path = libs.update_path(name, label == "DELETE", match stmt { Stmt::Output(o) => &o.keep, _ => &[] }).map_err(|e| plan_err(format!("{line}行目: {label}（STREAM {name} の行の更新）: {}", e.message())))?;
                 update_lines.push((path_identity(&parquet), line, label));
@@ -830,10 +846,17 @@ fn check_outputs<'a>(
                 "{line}行目: {shown}: このステップが読んでいる DB の表には、書けません（いったん work に書いてから、次のステップで DB に書きます）"
             )));
         }
-        if path == parquet && (parquet.with_extension("vds").exists() || parquet.with_extension("ysgio").exists()) {
+        if file.is_none() && path == parquet && (parquet.with_extension("vds").exists() || parquet.with_extension("ysgio").exists()) {
             return Err(plan_err(format!(
                 "{line}行目: {shown}: 同じ名前の定義（.vds・.ysgio）があるので、書き出せません"
             )));
+        }
+        // 同じ CSV には、同じ書き方（区切り・文字コードなど）でだけ、何か所からでも書ける
+        if let Some(target) = crate::csv_out::target(&path) {
+            if csv_defs.iter().any(|(i, def)| *i == id && *def != target.def) {
+                return Err(plan_err(format!("{line}行目: {shown}: 同じ CSV に書く OUTPUT どうしで、書き方（encoding=・delimiter= など）が違います（同じ書き方にそろえます）")));
+            }
+            csv_defs.push((id.clone(), target.def.clone()));
         }
         let is_output = label != "GROUPBY";
         if let Some((_, earlier_output, j)) = out_ids.iter().find(|(i, ..)| *i == id) {

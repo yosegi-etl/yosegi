@@ -3,7 +3,7 @@
 // 実行中は、ステップの状態・今している作業（参照データの表を作っている／入力の行を処理している）・書いた行数を重ねる。
 // 今の作業位置は、枠を太くする: 表を作っている間はそのデータセット、行を処理している間はステップ
 import { tx } from "./i18n";
-import { PARQUET_ICON, shownName } from "./grid";
+import { isCsvFile, PARQUET_ICON, shownName } from "./grid";
 import { ENV_ICON, FOLDER_ICON, isBuiltin, sysKindNow } from "./tree";
 
 /** Rust 側の flow_script が返すステップ（ui/src-tauri/src/lib.rs の FlowStep） */
@@ -284,7 +284,7 @@ export function createFlow(
       let node = data.get(key);
       if (!node) {
         // sys（システム仮想データセット）は、ライブラリの枠でまとめない（箱に、区分の印と sys.for のような名前を出す）
-        const framed = !isBuiltin(key);
+        const framed = !isBuiltin(key) && !isCsvFile(name);
         node = { kind: "data", key, label: name, sub: "", column, y: place(column, from, framed ? name.slice(0, Math.max(0, name.indexOf("."))) : ""), virtual: isBuiltin(key), bind };
         data.set(key, node);
         nodes.push(node);
@@ -312,7 +312,7 @@ export function createFlow(
     if (merged) {
       // 左の列を、ライブラリごとにまとめて上から並べる（ライブラリは、初めて出てきた順。バインド変数の箱（ライブラリ名.@名前）も、そのライブラリの枠に入れる）
       const left = nodes.filter((n) => n.kind === "data" && n.column === 0);
-      const library = (n: Node) => (n.virtual ? "" : n.label.slice(0, Math.max(0, n.label.indexOf("."))));
+      const library = (n: Node) => (n.virtual || isCsvFile(n.label) ? "" : n.label.slice(0, Math.max(0, n.label.indexOf("."))));
       const names = [...new Set(left.map((n) => library(n).toLowerCase()))].sort((a, b) => Number(a === "") - Number(b === ""));
       let at = PAD;
       for (const name of names) {
@@ -472,9 +472,9 @@ export function createFlow(
             ? real
               ? tx(`\nバインド変数の今の値: {0}\nダブルクリックで、中身を開きます`, real)
               : tx("\nデータセット型のバインド変数です。実行すると、今の値（データセットの名前）が分かります")
-            : tx("\nダブルクリックで、中身を開きます。右クリックで、プロパティを見られます"));
+            : isCsvFile(n.label) ? tx("\nCSV のファイルに直接書きます。中身は、実行した後の「出力」のタブで見られます") : tx("\nダブルクリックで、中身を開きます。右クリックで、プロパティを見られます"));
         // バインド変数の箱は、指しているデータセット（実行して分かった後だけ）
-        const target = n.bind ? real : n.label;
+        const target = n.bind ? real : isCsvFile(n.label) ? undefined : n.label;
         // マウスを乗せたときに出す説明と、行数・列を調べるデータセット
         g.dataset.tip = tip;
         g.dataset.name = target ?? "";
@@ -504,7 +504,7 @@ export function createFlow(
       }
       // データセットの箱の左上に、種類の印（Parquet は寄せ木の絵と「Parquet」、ほかは [CSV] のような文字。今あるデータセットだけ）。
       // 箱の高さは増やさない: 行が多いときは、名前と重なってもよい（利用者の決め）
-      const kind = n.kind === "data" && !n.bind ? kinds.get(n.key) : undefined;
+      const kind = n.kind === "data" && !n.bind ? (isCsvFile(n.label) ? "CSV" : kinds.get(n.key)) : undefined;
       if (kind === "Parquet") {
         g.append(svg("image", { href: PARQUET_ICON, x: 8, y: 6, width: 14, height: 14 }));
         g.append(svg("text", { x: 25, y: 17, class: "kind" }, "Parquet"));
