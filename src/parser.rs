@@ -342,14 +342,12 @@ pub struct Script {
     pub steps: Vec<Program>,
 }
 
-/// ライブラリに書いてよいこと（LIB_W ／ LIB_A。ただの LIB は読むだけ。リファレンス 4章）
+/// ライブラリに書いてよいこと（LIB_W。ただの LIB は読むだけ。リファレンス 4章）
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Access {
     /// 読むだけ
     #[default]
     Read,
-    /// APPEND で後ろに足せる（OUTPUT で置き換えることはできない）
-    Append,
     /// OUTPUT で書ける・APPEND で足せる
     Write,
 }
@@ -370,9 +368,9 @@ pub struct Libname {
     pub endpoint: Option<String>,
     /// CSV: フォルダの CSV をデータセットとして読むライブラリの、CSV の読み方（列は書かない。全部の列を文字列として読む）
     pub csv: Option<CsvDef>,
-    /// CSV_W ／ CSV_A: 書くときの文字コード（encoding=。書かなければ UTF-8）
+    /// CSV_W: 書くときの文字コード（encoding=。書かなければ UTF-8）
     pub csv_encoding: Option<CsvOutEncoding>,
-    /// ODBC ／ ODBC_A ／ ODBC_W: DB の表をデータセットとして読み書きするライブラリの、つなぎ方（path は、表示用に、接続の文字列か「env=名前」）
+    /// ODBC ／ ODBC_W: DB の表をデータセットとして読み書きするライブラリの、つなぎ方（path は、表示用に、接続の文字列か「env=名前」）
     pub odbc: Option<OdbcLib>,
     /// HIVE: フォルダの下の「名前」のフォルダ（中は 列=値 のフォルダに分けた Parquet）を、データセットとして読むライブラリ
     pub hive: bool,
@@ -1949,15 +1947,15 @@ impl Parser {
     }
 
     /// LIB ライブラリ名 'フォルダ名';
-    /// 次が LIB の文か（LIB ／ LIB_A ／ LIB_W ／ CSV ／ ODBC ／ ODBC_A ／ ODBC_W。ステップの外で見る）
+    /// 次が LIB の文か（LIB ／ LIB_W ／ CSV ／ ODBC ／ ODBC_W。ステップの外で見る）
     fn is_library(&self) -> bool {
-        ["LIB", "LIB_W", "LIB_A", "CSV", "CSV_A", "CSV_W", "ODBC", "ODBC_A", "ODBC_W", "HIVE", "HIVE_A", "HIVE_W", "EXCEL"].iter().any(|k| self.is_keyword(k))
+        ["LIB", "LIB_W", "CSV", "CSV_W", "ODBC", "ODBC_W", "HIVE", "HIVE_W", "EXCEL"].iter().any(|k| self.is_keyword(k))
     }
 
     /// CSV 名前 'フォルダ' [delimiter=… header=no start=n quote=… null=…];
     /// フォルダの CSV（名前.csv）を、データセットとして読むライブラリ。全部の列を文字列として読む（リファレンス 14章）
     ///
-    /// CSV_W ｜ CSV_A 名前 'フォルダ' [encoding=… delimiter=… header=no quote=… null=…];
+    /// CSV_W 名前 'フォルダ' [encoding=… delimiter=… header=no quote=… null=…];
     /// 書ける CSV のライブラリ。値は、文字にしたものをそのまま書く。読むときは、どの列も文字列（parser=text に固定）
     fn parse_libcsv(&mut self, name: String, path: String, access: Access) -> Result<Libname, ParseError> {
         if path.to_ascii_lowercase().starts_with("s3://") {
@@ -1966,11 +1964,10 @@ impl Parser {
         let writes = access != Access::Read;
         let stmt = match access {
             Access::Read => "CSV",
-            Access::Append => "CSV_A",
             Access::Write => "CSV_W",
         };
         let help = if writes { CSV_OUT_OPTIONS_HELP } else { CSV_OPTIONS_HELP };
-        // 何も書かなければ、どの列も文字列で読む（parser=text。読むだけの CSV も、CSV_W・CSV_A と同じ。利用者の決め 2026-12-27）。
+        // 何も書かなければ、どの列も文字列で読む（parser=text。読むだけの CSV も、CSV_W と同じ。利用者の決め 2026-12-27）。
         // 型を推測するのは parser=auto、行を丸ごと読むのは parser=self
         let mut def = CsvDef::text();
         let mut encoding = None;
@@ -1992,7 +1989,7 @@ impl Parser {
                 return Err(self.error_at(&t, format!("{stmt} の文に start= は書けません（書く CSV は、1 行目から始まります）")));
             }
             if !writes && w == "encoding" {
-                return Err(self.error_at(&t, "CSV の文に encoding= は書けません（読むときの文字コードは、自動で見分けます。encoding= は、書くときの CSV_W・CSV_A に書きます）"));
+                return Err(self.error_at(&t, "CSV の文に encoding= は書けません（読むときの文字コードは、自動で見分けます。encoding= は、書くときの CSV_W に書きます）"));
             }
             self.next();
             let value = self.next();
@@ -2057,7 +2054,7 @@ impl Parser {
         Ok(Libname { name, path, access: Access::Read, csv: Some(def), ..Default::default() })
     }
 
-    /// ODBC ｜ ODBC_A ｜ ODBC_W 名前 '接続の文字列' [schema=スキーマ]; ／ … 名前 env='環境変数の名前' [schema=スキーマ];
+    /// ODBC ｜ ODBC_W 名前 '接続の文字列' [schema=スキーマ]; ／ … 名前 env='環境変数の名前' [schema=スキーマ];
     /// DB の表が、そのままデータセットになる（リファレンス 16章）。列と型は、DB に聞く
     fn parse_libodbc(&mut self, name: String, access: Access) -> Result<Libname, ParseError> {
         let mut lib = OdbcLib::default();
@@ -2107,17 +2104,16 @@ impl Parser {
         Ok(Libname { name, path, access, odbc: Some(lib), ..Default::default() })
     }
 
-    /// LIB ｜ LIB_W ｜ LIB_A 名前 '場所' [S3 のオプション];
-    /// 書いてよいこと（LIB_W: OUTPUT と APPEND ／ LIB_A: APPEND だけ）は、文の名前で決まる。LIB は読むだけ（リファレンス 4章）
+    /// LIB ｜ LIB_W 名前 '場所' [S3 のオプション];
+    /// 書いてよいことは、文の名前で決まる。LIB は読むだけ（リファレンス 4章）
     fn parse_libname(&mut self) -> Result<Libname, ParseError> {
         self.check_semi()?;
-        let head = self.next(); // LIB ／ LIB_W ／ LIB_A ／ CSV
-        let is_csv = matches!(&head.kind, TokenKind::Word(w) if ["CSV", "CSV_A", "CSV_W"].iter().any(|k| same_keyword(w, k)));
-        let is_hive = matches!(&head.kind, TokenKind::Word(w) if ["HIVE", "HIVE_A", "HIVE_W"].iter().any(|k| same_keyword(w, k)));
-        let is_odbc = matches!(&head.kind, TokenKind::Word(w) if ["ODBC", "ODBC_A", "ODBC_W"].iter().any(|k| same_keyword(w, k)));
+        let head = self.next(); // LIB ／ LIB_W ／ CSV
+        let is_csv = matches!(&head.kind, TokenKind::Word(w) if ["CSV", "CSV_W"].iter().any(|k| same_keyword(w, k)));
+        let is_hive = matches!(&head.kind, TokenKind::Word(w) if ["HIVE", "HIVE_W"].iter().any(|k| same_keyword(w, k)));
+        let is_odbc = matches!(&head.kind, TokenKind::Word(w) if ["ODBC", "ODBC_W"].iter().any(|k| same_keyword(w, k)));
         let access = match &head.kind {
             TokenKind::Word(w) if same_keyword(w, "LIB_W") || same_keyword(w, "ODBC_W") || same_keyword(w, "CSV_W") || same_keyword(w, "HIVE_W") => Access::Write,
-            TokenKind::Word(w) if same_keyword(w, "LIB_A") || same_keyword(w, "ODBC_A") || same_keyword(w, "CSV_A") || same_keyword(w, "HIVE_A") => Access::Append,
             _ => Access::Read,
         };
         let name = self.expect_name("ライブラリ名")?;
@@ -2166,12 +2162,7 @@ impl Parser {
             let w = w.to_ascii_lowercase();
             // 書いてよいことは、文の名前で決める（後ろに書くと、前に読んだ LIB の意味が変わってしまうため）
             if w == "write" || w == "append" {
-                let stmt = match (is_hive, w == "write") {
-                    (false, true) => "LIB_W",
-                    (false, false) => "LIB_A",
-                    (true, true) => "HIVE_W",
-                    (true, false) => "HIVE_A",
-                };
+                let stmt = if is_hive { "HIVE_W" } else { "LIB_W" };
                 return Err(self.error_at(&t, format!("書いてよいライブラリは、文の名前を {stmt} にします（例: {stmt} {name} 'フォルダ';）")));
             }
             if !is_s3 {
@@ -4100,7 +4091,7 @@ fn describe(t: &Token) -> String {
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// CSV の読み方と書き方（CSV ／ CSV_A ／ CSV_W の文）
+// CSV の読み方と書き方（CSV ／ CSV_W の文）
 
 /// CSV の列の型
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -4200,7 +4191,7 @@ pub(crate) const EXCEL_OPTIONS_HELP: &str = "parser=text / auto・start=読み�
 /// CSV に書けるオプションの案内
 pub(crate) const CSV_OPTIONS_HELP: &str = "parser=text / auto / self・delimiter=区切り・header=no・start=行番号・quote=引用符・null=NULL とみなす文字・filter='名前の形.拡張子'";
 
-/// CSV_W・CSV_A に書けるオプションの案内
+/// CSV_W に書けるオプションの案内
 pub(crate) const CSV_OUT_OPTIONS_HELP: &str = "encoding=utf8 / utf8_bom / sjis・delimiter=区切り・header=no・quote=引用符・null=NULL のときに書く文字";
 
 /// encoding= の値（書くときの文字コード）
@@ -5144,12 +5135,12 @@ RUN; /* 最後 */";
         assert!(e.message.contains("S3 の場所"), "{e}");
         let e = parse("LIB a 's3://b' public;\nSTREAM x; RUN;").unwrap_err();
         assert!(e.message.contains("anonymous・region="), "{e}");
-        // 書いてよいこと: LIB_W / LIB_A（フォルダにも S3 にも）。大文字小文字は区別しない
-        let p = parse("LIB_W a 'D:/x';\nlib_a b 'D:/y';\nLIB_W c 's3://d' region=us-west-2;\nLIB_W d 'D:/z';\nlib_w e 'D:/z';\nLIB_A f 'D:/z';\nLIB g 'D:/z';\nlib_a h 'D:/z';\nSTREAM a.t; RUN;").unwrap();
-        assert_eq!(p.libnames.iter().map(|l| l.access).collect::<Vec<_>>(), [Access::Write, Access::Append, Access::Write, Access::Write, Access::Write, Access::Append, Access::Read, Access::Append]);
+        // 書いてよいこと: LIB_W（フォルダにも S3 にも）。大文字小文字は区別しない
+        let p = parse("LIB_W a 'D:/x';\nLIB_W c 's3://d' region=us-west-2;\nlib_w e 'D:/z';\nLIB g 'D:/z';\nSTREAM a.t; RUN;").unwrap();
+        assert_eq!(p.libnames.iter().map(|l| l.access).collect::<Vec<_>>(), [Access::Write, Access::Write, Access::Write, Access::Read]);
         // DB のライブラリ: 場所は、接続の文字列か env=。ROOT があっても、場所は変えない
-        let p = parse("ROOT 'D:/r';\nODBC a 'DSN=x';\nODBC_A b env='X' schema=S;\nodbc_w c env=X;\nSTREAM a.t; RUN;").unwrap();
-        assert_eq!(p.libnames.iter().map(|l| (l.path.as_str(), l.access)).collect::<Vec<_>>(), [("DSN=x", Access::Read), ("env=X", Access::Append), ("env=X", Access::Write)]);
+        let p = parse("ROOT 'D:/r';\nODBC a 'DSN=x';\nODBC b env='X' schema=S;\nodbc_w c env=X;\nSTREAM a.t; RUN;").unwrap();
+        assert_eq!(p.libnames.iter().map(|l| (l.path.as_str(), l.access)).collect::<Vec<_>>(), [("DSN=x", Access::Read), ("env=X", Access::Read), ("env=X", Access::Write)]);
         assert_eq!(p.libnames[1].odbc.as_ref().unwrap().schema.as_deref(), Some("S"));
         let p = parse("LIB_W m 's3://b/x' endpoint='http://localhost:9000/';\nSTREAM m.t; RUN;").unwrap();
         assert_eq!(p.libnames[0].endpoint.as_deref(), Some("http://localhost:9000"));
@@ -5157,8 +5148,7 @@ RUN; /* 最後 */";
             ("LIB a 's3://b' endpoint=localhost;", "引用符で囲んで"),
             ("LIB a 's3://b' endpoint='localhost:9000';", "http:// か https://"),
             ("LIB a 'D:/x' write;", "書いてよいライブラリは、文の名前を LIB_W にします（例: LIB_W a 'フォルダ';）"),
-            ("LIB_A a 'D:/x' write;", "文の名前を LIB_W にします"),
-            ("LIB a 's3://b' region=us-west-2 append;", "文の名前を LIB_A にします（例: LIB_A a 'フォルダ';）"),
+            ("LIB a 's3://b' region=us-west-2 append;", "文の名前を LIB_W にします（例: LIB_W a 'フォルダ';）"),
             ("LIB a 'D:/x' anonymous;", "S3 の場所"),
         ] {
             let e = parse(&format!("{src}\nSTREAM a.t; RUN;")).unwrap_err();

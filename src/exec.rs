@@ -662,7 +662,7 @@ fn take_notes(pandora: &mut Pandora, line: usize, stmt: &str) {
     }
 }
 
-/// CSV_W ／ CSV_A のライブラリに、文字でない列を文字にして書いたことを、その文の出来事として箱に入れる（どの列を、どんな形で書いたか）
+/// CSV_W のライブラリに、文字でない列を文字にして書いたことを、その文の出来事として箱に入れる（どの列を、どんな形で書いたか）
 fn note_converted(pandora: &mut Pandora, line: usize, stmt: &str, path: &Path) {
     for n in crate::csv_out::take_converted(path) {
         pandora.add_count(line, stmt, &format!("列「{}」（{}）を、文字にして書きました（{}）", n.column, n.ty, n.form), n.count, n.example);
@@ -3371,7 +3371,7 @@ async fn seed_append_step(program: &Program, libs: &Libraries, work: &WorkDir) -
     };
     // 足す先の列（ファイルに書いてある形のまま）
     let target: SchemaRef = if let Some((def, csv)) = csv_target {
-        // CSV: 今ある見出しの列（見出しの無い書き方なら 列1・列2…）。どの列も文字列（CSV_W・CSV_A で読むときと同じ）
+        // CSV: 今ある見出しの列（見出しの無い書き方なら 列1・列2…）。どの列も文字列（CSV_W で読むときと同じ）
         let names = crate::csv::header_columns(&csv, &def).map_err(&at)?;
         Arc::new(Schema::new(names.iter().map(|n| datafusion::arrow::datatypes::Field::new(n, DataType::Utf8, true)).collect::<Vec<_>>()))
     } else if let Some((s3, member)) = libs.hive_remote(&fe.dataset) {

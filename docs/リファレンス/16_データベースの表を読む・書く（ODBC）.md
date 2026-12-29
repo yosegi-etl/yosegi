@@ -51,7 +51,6 @@ ODBC 売上DB env='売上DB_接続';
 
 ```text
 ODBC 名前 '接続の文字列';             読むだけ
-ODBC_A 名前 '接続の文字列';            行を足すことだけができる（APPEND 表; … INSERT;）
 ODBC_W 名前 '接続の文字列';            行を足す・OUTPUT・MODIFY・ERASE で書ける
 ```
 
@@ -74,7 +73,7 @@ RUN;
 
 | 書き方 | 動き | 要るライブラリ |
 |---|---|---|
-| 行を足すステップ（`APPEND 表; … INSERT;`） | 行を足します（SQL の INSERT） | `ODBC_A` か `ODBC_W` |
+| 行を足すステップ（`APPEND 表; … INSERT;`） | 行を足します（SQL の INSERT） | `ODBC_W` |
 | `OUTPUT` | 表の行をすべて消してから、行を書きます（DELETE → INSERT。置き換え） | `ODBC_W` |
 
 **表は、先に DB の側で作っておきます。** このエンジンは、表を作りません。
@@ -82,7 +81,7 @@ RUN;
 ### 行を足す
 
 ```text
-ODBC_A 庫 'DSN=売上DB';
+ODBC_W 庫 'DSN=売上DB';
 
 APPEND 庫.stock;           ← 表 stock と同じ列の、空の 1 行から始まる。1 回だけ回る
    品 = 'りんご';

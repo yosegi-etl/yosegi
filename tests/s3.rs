@@ -285,7 +285,7 @@ fn files_under(dir: &str) -> Vec<String> {
     out
 }
 
-/// S3 にある、HIVE 形式の Parquet（HIVE・HIVE_A・HIVE_W の場所が s3://…）
+/// S3 にある、HIVE 形式の Parquet（HIVE・HIVE_W の場所が s3://…）
 #[tokio::test(flavor = "multi_thread")]
 async fn s3_の_hive() {
     set_keys();
@@ -345,16 +345,14 @@ async fn s3_の_hive() {
 
     // ---- 書く ----
     let take_log = || std::mem::take(&mut shared.lock().unwrap().log);
-    // 読むだけのライブラリには、書けない。HIVE_A は、置き換えられない
+    // 読むだけのライブラリには、書けない
     const ADD: &str = "APPEND 遠く.売上;\n   番号 = 7;\n   年 = '2027';\n   地域 = '東京';\n   INSERT;\nRUN;";
     let err = run_src("", ADD).await.unwrap_err();
-    assert!(err.contains("ライブラリ「遠く」は読むだけのライブラリです。行を足すには、HIVE_A 遠く"), "{err}");
-    let err = run_src("_A", &step(1, "OUTPUT 遠く.売上;")).await.unwrap_err();
-    assert!(err.contains("行を足すことだけができます（HIVE_A）"), "{err}");
+    assert!(err.contains("ライブラリ「遠く」は読むだけのライブラリです。行を足すには、HIVE_W 遠く"), "{err}");
     let before = keys();
     take_log();
     // 足す: 今あるキーの分け方で、新しいオブジェクトを上げるだけ。次のステップで読める
-    let stats = run_src("_A", &format!("{ADD}\n{}", check("遠く.売上 where=(年 = '2027')"))).await.unwrap();
+    let stats = run_src("_W", &format!("{ADD}\n{}", check("遠く.売上 where=(年 = '2027')"))).await.unwrap();
     assert!(stats.iter().any(|s| s.starts_with("INSERT 遠く.売上: 1 行を足しました（HIVE 形式の Parquet。フォルダ 1 個にファイルを足しました）") && s.ends_with("→ s3://b/置き場/売上")), "{stats:?}");
     assert_eq!(read("確認.csv"), "番号,年,地域 1,2027,東京 3,2027,osaka 5,2027,東京 7,2027,東京");
     let after = keys();
@@ -366,7 +364,7 @@ async fn s3_の_hive() {
     // 分け方を変えては、書けない。読んでいるデータセットには、足せない
     let err = run_src("_W", &step(1, "OUTPUT 遠く.売上 partition=(年);")).await.unwrap_err();
     assert!(err.contains("partition=(年) が、今あるフォルダの分け方と違います（今あるフォルダは、年 地域 で分けてあります"), "{err}");
-    let err = run_src("_A", "APPEND 遠く.売上;\n   FOREACH 遠く.売上 keep=(番号 年 地域);\n      INSERT;\n   END;\nRUN;").await.unwrap_err();
+    let err = run_src("_W", "APPEND 遠く.売上;\n   FOREACH 遠く.売上 keep=(番号 年 地域);\n      INSERT;\n   END;\nRUN;").await.unwrap_err();
     assert!(err.contains("このステップが読んでいるデータセットには、行を足せません"), "{err}");
     // 初めて書くデータセット: partition= が要る
     let err = run_src("_W", &step(2, "OUTPUT 遠く.新規;")).await.unwrap_err();
@@ -410,17 +408,17 @@ async fn s3_の_hive() {
     assert!(err.contains("データセットが、まだありません"), "{err}");
     // S3 の HIVE: 新しいオブジェクトを上げるだけ
     let before = keys();
-    let stats = run_src("_A", &format!("APPEND 遠く.売上;\n   FOREACH sys.for keep=(i -> n) rows=2;\n      番号 = n + 20;\n      年 = '2026';\n      地域 = '東京';\n      INSERT;\n   END;\nRUN;\n{}", check("遠く.売上"))).await.unwrap();
+    let stats = run_src("_W", &format!("APPEND 遠く.売上;\n   FOREACH sys.for keep=(i -> n) rows=2;\n      番号 = n + 20;\n      年 = '2026';\n      地域 = '東京';\n      INSERT;\n   END;\nRUN;\n{}", check("遠く.売上"))).await.unwrap();
     assert!(stats.iter().any(|s| s.starts_with("INSERT 遠く.売上: 2 行を足しました（HIVE 形式の Parquet。フォルダ 1 個にファイルを足しました）") && s.ends_with("→ s3://b/置き場/売上")), "{stats:?}");
     assert_eq!(read("確認.csv"), "番号,年,地域 1,2027,東京 2,2026,東京 21,2026,東京 22,2026,東京");
     let after = keys();
     assert!(before.iter().all(|k| after.contains(k)), "{after:?}");
     let added: Vec<&String> = after.iter().filter(|k| !before.contains(k)).collect();
     assert!(added.len() == 1 && added[0].starts_with("置き場/売上/年=2026/地域=東京/part-"), "{added:?}");
-    let err = run_src("_A", "APPEND 遠く.無い2;\n   番号 = 1;\n   INSERT;\nRUN;").await.unwrap_err();
+    let err = run_src("_W", "APPEND 遠く.無い2;\n   番号 = 1;\n   INSERT;\nRUN;").await.unwrap_err();
     assert!(err.contains("データセットが、まだありません（探した場所: s3://b/置き場/無い2/）"), "{err}");
     let err = run_src("", "APPEND 遠く.売上;\n   番号 = 1;\n   INSERT;\nRUN;").await.unwrap_err();
-    assert!(err.contains("HIVE_A 遠く"), "{err}");
+    assert!(err.contains("HIVE_W 遠く"), "{err}");
 
     // 手元の work に、上げるためのフォルダが残っていない
     assert!(files_under(&dir).iter().all(|f| !f.contains("_s3hive_")), "{:?}", files_under(&dir));
@@ -463,17 +461,14 @@ async fn s3_に書き出す_足す() {
     assert!(shared.lock().unwrap().objects.contains_key("置き場/小.parquet"));
     take_log();
 
-    // 行を足す（小さいオブジェクト）: 降ろして、足す分とまとめて送り直す。LIB_A でも足せる
+    // 行を足す（小さいオブジェクト）: 降ろして、足す分とまとめて送り直す。
     let add = |rows: usize, stmt: &str| format!("APPEND 遠く.小;\n   FOREACH sys.for keep=i rows={rows};\n      {stmt}\n   END;\nRUN;");
-    let stats = run_src("_A", &format!("{}\n{check}", add(2, "INSERT;"))).await.unwrap();
+    let stats = run_src("_W", &format!("{}\n{check}", add(2, "INSERT;"))).await.unwrap();
     assert!(stats.iter().any(|s| s.starts_with("INSERT 遠く.小: 2 行を足しました") && s.ends_with("→ s3://b/置き場/小.parquet")), "{stats:?}");
     assert_eq!(read("確認.csv"), "i 1 2 3 1 2 ");
     assert!(!take_log().iter().any(|l| l.starts_with("PUT copy")));
-    // append の印では、置き換えられない
-    let err = run_src("_A", &step(1, "OUTPUT 遠く.小;")).await.unwrap_err();
-    assert!(err.contains("行を足すことだけができます"), "{err}");
     // まだ無いオブジェクトには、足せない（作らない）。0 行なら触れない（どちらも、オブジェクトはそのまま）
-    let err = run_src("_A", "APPEND 遠く.新;\n   i = 1;\n   INSERT;\nRUN;").await.unwrap_err();
+    let err = run_src("_W", "APPEND 遠く.新;\n   i = 1;\n   INSERT;\nRUN;").await.unwrap_err();
     assert!(err.contains("データセットが、まだありません"), "{err}");
     assert!(!shared.lock().unwrap().objects.contains_key("置き場/新.parquet"));
     let before = shared.lock().unwrap().objects["置き場/小.parquet"].clone();
@@ -495,7 +490,7 @@ async fn s3_に書き出す_足す() {
     assert!(old.len() > 5 * 1024 * 1024, "{}", old.len());
     take_log();
     let more = "APPEND 遠く.大;\n   FOREACH sys.for keep=i rows=10;\n      k = 7;\n      x = i;\n      y = i;\n      INSERT;\n   END;\nRUN;";
-    run_src("_A", more).await.unwrap();
+    run_src("_W", more).await.unwrap();
     let log = take_log();
     assert_eq!(log[..2], ["POST uploads".to_string(), format!("PUT copy 0-{}", old.len() - 1)], "{log:?}");
     assert!(log[2].starts_with("PUT part ") && log[3] == "POST complete 2 parts" && log.len() == 4, "{log:?}");
@@ -510,27 +505,27 @@ async fn s3_に書き出す_足す() {
     // 行を足すステップ（APPEND データセット; … INSERT; … RUN;。リファレンス 6章）: 列の形は、S3 のオブジェクトの目次から決める
     run_src("_W", &format!("{}\n{check}", step(3, "OUTPUT 遠く.小;"))).await.unwrap();
     take_log();
-    let stats = run_src("_A", &format!("APPEND 遠く.小;\n   i = 10;\n   INSERT;\n   FOREACH sys.for keep=(i -> n) rows=2;\n      i = n + 10;\n      INSERT;\n   END;\nRUN;\n{check}")).await.unwrap();
+    let stats = run_src("_W", &format!("APPEND 遠く.小;\n   i = 10;\n   INSERT;\n   FOREACH sys.for keep=(i -> n) rows=2;\n      i = n + 10;\n      INSERT;\n   END;\nRUN;\n{check}")).await.unwrap();
     assert!(stats.iter().any(|s| s.starts_with("INSERT 遠く.小: 3 行を足しました（版 2 ができます") && s.ends_with("→ s3://b/置き場/小.parquet")), "{stats:?}");
     assert_eq!(read("確認.csv"), "i 1 2 3 10 11 12 ");
     // もう一度足すと、版 3
-    let stats = run_src("_A", &format!("APPEND 遠く.小;\n   i = 20;\n   INSERT;\nRUN;\n{check}")).await.unwrap();
+    let stats = run_src("_W", &format!("APPEND 遠く.小;\n   i = 20;\n   INSERT;\nRUN;\n{check}")).await.unwrap();
     assert!(stats.iter().any(|s| s.starts_with("INSERT 遠く.小: 1 行を足しました（版 3 ができます")), "{stats:?}");
     assert_eq!(read("確認.csv"), "i 1 2 3 10 11 12 20 ");
     // INSERT を通らなければ、オブジェクトに触れない
     let before = shared.lock().unwrap().objects["置き場/小.parquet"].clone();
-    run_src("_A", "APPEND 遠く.小;\n   i = 1;\n   IF i > 9 THEN INSERT;\nRUN;").await.unwrap();
+    run_src("_W", "APPEND 遠く.小;\n   i = 1;\n   IF i > 9 THEN INSERT;\nRUN;").await.unwrap();
     assert_eq!(shared.lock().unwrap().objects["置き場/小.parquet"], before);
     // 誤り: まだ無いオブジェクト・読むだけのライブラリ・型の違う値
-    let err = run_src("_A", "APPEND 遠く.無い;\n   i = 1;\n   INSERT;\nRUN;").await.unwrap_err();
+    let err = run_src("_W", "APPEND 遠く.無い;\n   i = 1;\n   INSERT;\nRUN;").await.unwrap_err();
     assert!(err.contains("データセットが、まだありません（探した場所: s3://b/置き場/無い.parquet）"), "{err}");
     let err = run_src("", "APPEND 遠く.小;\n   i = 1;\n   INSERT;\nRUN;").await.unwrap_err();
     assert!(err.contains("ライブラリ「遠く」は読むだけのライブラリです"), "{err}");
-    run_src("_A", "APPEND 遠く.小;\n   i = 'a';\n   INSERT;\nRUN;").await.unwrap_err();
+    run_src("_W", "APPEND 遠く.小;\n   i = 'a';\n   INSERT;\nRUN;").await.unwrap_err();
     // 大きいオブジェクトにも足せる（前からある部分は、S3 の中でそのまま使う）
     let old = shared.lock().unwrap().objects["置き場/大.parquet"].clone();
     take_log();
-    run_src("_A", "APPEND 遠く.大;\n   i = 0;\n   k = 8;\n   x = 1;\n   y = 1;\n   INSERT;\nRUN;").await.unwrap();
+    run_src("_W", "APPEND 遠く.大;\n   i = 0;\n   k = 8;\n   x = 1;\n   y = 1;\n   INSERT;\nRUN;").await.unwrap();
     let log = take_log();
     assert!(log.iter().any(|l| l == &format!("PUT copy 0-{}", old.len() - 1)), "{log:?}");
     let new = shared.lock().unwrap().objects["置き場/大.parquet"].clone();

@@ -3654,7 +3654,7 @@ async fn 進み具合を数える() {
     assert_eq!(s.aliases, [("@出力".to_string(), vec!["o".to_string()])]);
 }
 
-/// CSV_W ／ CSV_A のライブラリ: 定義ファイル無しで、フォルダの CSV に書く（リファレンス 14章）
+/// CSV_W のライブラリ: 定義ファイル無しで、フォルダの CSV に書く（リファレンス 14章）
 #[tokio::test]
 async fn csv_w_で書く() {
     let tmp = WorkDir::create(None).unwrap();
@@ -3719,9 +3719,9 @@ async fn csv_w_で書く() {
     run_src(format!("CSV_W 帳票 '{dir}' encoding=sjis;\n{rows}   OUTPUT 帳票.sjis keep=(メモ);\nRUN;")).await.unwrap();
     assert_eq!(std::fs::read(format!("{dir}/sjis.csv")).unwrap(), b"\x83\x81\x83\x82\r\n\x82\xa0\x82\xe8\r\n\r\n");
 
-    // CSV_A: 今あるファイルに、行を足すだけ（初めは、CSV_W の OUTPUT で作る）。GROUPBY も書ける
+    // 今あるファイルに、行を足す（初めは、CSV_W の OUTPUT で作る）。GROUPBY も書ける
     run_src(format!("CSV_W 帳票 '{dir}';\n{rows}   OUTPUT 帳票.ログ keep=(メモ);\nRUN;")).await.unwrap();
-    let (stats, _) = run_src(format!("CSV_A 帳票 '{dir}';\nAPPEND 帳票.ログ;\n   メモ = '足した';\n   INSERT;\nRUN;")).await.unwrap();
+    let (stats, _) = run_src(format!("CSV_W 帳票 '{dir}';\nAPPEND 帳票.ログ;\n   メモ = '足した';\n   INSERT;\nRUN;")).await.unwrap();
     assert_eq!(read("ログ.csv"), "メモ\r\nあり\r\n\r\n足した\r\n");
     assert!(stats.iter().any(|s| s.contains("CSV。今あるファイルの後ろに足しました")), "{stats:?}");
     let (_, boxed) = run_src(format!("CSV_W 帳票 '{dir}';\n{rows}   GROUPBY 帳票.集計 key=名前 sum=金額;\nRUN;")).await.unwrap();
@@ -3731,8 +3731,7 @@ async fn csv_w_で書く() {
     // 書けない書き方
     for (src, want) in [
         (format!("CSV 帳票 '{dir}';\n{rows}   OUTPUT 帳票.x;\nRUN;"), "ライブラリ「帳票」は読むだけのライブラリです。書き出すには、CSV_W 帳票 'フォルダ'; と書きます"),
-        (format!("CSV 帳票 '{dir}';\nAPPEND 帳票.月次;\n   名前 = 'x';\n   INSERT;\nRUN;"), "行を足すには、CSV_A 帳票 'フォルダ'; と書きます（CSV_W でも足せます）"),
-        (format!("CSV_A 帳票 '{dir}';\n{rows}   OUTPUT 帳票.x;\nRUN;"), "行を足すことだけができます（CSV_A）。OUTPUT で置き換えるには、CSV_W にします"),
+        (format!("CSV 帳票 '{dir}';\nAPPEND 帳票.月次;\n   名前 = 'x';\n   INSERT;\nRUN;"), "行を足すには、CSV_W 帳票 'フォルダ'; と書きます"),
         (format!("CSV_W 帳票 '{dir}';\nAPPEND 帳票.月次;\n   FOREACH 帳票.月次 keep=名前;\n      INSERT;\n   END;\nRUN;"), "このステップが読んでいるデータセットには、行を足せません"),
         (format!("CSV_W 帳票 '{dir}' encoding=sjis;\n{rows}   名前 = '😀';\n   OUTPUT 帳票.x keep=(名前);\nRUN;"), "Shift_JIS（encoding=sjis）では書けない文字「😀」があります（encoding=utf8_bom にすると"),
         (format!("CSV_W 帳票 '{dir}/無い';\n{rows}   OUTPUT 帳票.x;\nRUN;"), "CSV_W 帳票: フォルダが存在しません"),
@@ -3743,7 +3742,7 @@ async fn csv_w_で書く() {
     assert!(!std::path::Path::new(&format!("{dir}/x.csv")).exists());
     for (src, want) in [
         ("CSV_W 帳票 'd' parser=auto;", "CSV_W の文に parser= は書けません"),
-        ("CSV_A 帳票 'd' start=2;", "CSV_A の文に start= は書けません"),
+        ("CSV_W 帳票 'd' start=2;", "CSV_W の文に start= は書けません"),
         ("CSV 帳票 'd' encoding=sjis;", "CSV の文に encoding= は書けません"),
         ("CSV_W 帳票 'd' encoding=euc;", "encoding= には utf8 / utf8_bom（Excel で開ける UTF-8）/ sjis（Shift_JIS）を書きます（「euc」があります）"),
         ("CSV_W 帳票 'd' split=3;", "CSV_W の文に「split=」は書けません（書けるのは、encoding=utf8 / utf8_bom / sjis・"),
@@ -3828,20 +3827,19 @@ async fn 後ろに足す() {
     run_src(&format!("{}\nAPPEND work.a;\n   i = 2;\n   INSERT;\nRUN;\nSTREAM work.a;\n   OUTPUT 字.確認;\nRUN;", step(1, "OUTPUT work.a;"))).await.unwrap();
     assert_eq!(read("確認.csv"), "i\r\n1\r\n2\r\n");
 
-    // ---- ライブラリに書いてよいこと（LIB_W ／ LIB_A。無ければ読むだけ） ----
+    // ---- ライブラリに書いてよいこと（LIB_W。無ければ読むだけ） ----
     const ADD: &str = "APPEND 別.蓄積;\n   i = 7;\n   INSERT;\nRUN;";
     let with = |mark: &str, body: &str| format!("LIB{mark} 別 '{dir}';\n{body}");
     for (mark, body, want) in [
         ("", step(1, "OUTPUT 別.x;"), "4行目: OUTPUT 別.x: ライブラリ「別」は読むだけのライブラリです。書き出すには、LIB_W 別 'フォルダ'; と書きます"),
         ("", step(1, "GROUPBY 別.x key=i;"), "ライブラリ「別」は読むだけのライブラリです。書き出すには"),
-        ("", ADD.to_string(), "3行目: APPEND 別.蓄積: ライブラリ「別」は読むだけのライブラリです。行を足すには、LIB_A 別 'フォルダ'; と書きます"),
-        ("_A", step(1, "OUTPUT 別.x;"), "ライブラリ「別」は、行を足すことだけができます（LIB_A）"),
+        ("", ADD.to_string(), "3行目: APPEND 別.蓄積: ライブラリ「別」は読むだけのライブラリです。行を足すには、LIB_W 別 'フォルダ'; と書きます"),
     ] {
         let err = run_src(&with(mark, &body)).await.unwrap_err().to_string();
         assert!(err.contains(want), "{mark} {body}\n{err}");
     }
     assert!(!std::path::Path::new(&format!("{dir}/x.parquet")).exists());
-    run_src(&with("_A", ADD)).await.unwrap();
+    run_src(&with("_W", ADD)).await.unwrap();
     run_src(&with("_W", &format!("{ADD}\n{}", step(1, "OUTPUT 別.y;")))).await.unwrap();
     assert_eq!(rows_of("帳票.蓄積").await, "i 1 2 1 2 3 7 7 ");
 
@@ -3876,7 +3874,7 @@ async fn hive_形式は_フォルダの名前の順に読む() {
     }
 }
 
-/// HIVE 形式の Parquet（HIVE_W・HIVE_A のライブラリ）: 分ける列の値ごとのフォルダに書く。INSERT は足し、OUTPUT は置き換える
+/// HIVE 形式の Parquet（HIVE_W のライブラリ）: 分ける列の値ごとのフォルダに書く。INSERT は足し、OUTPUT は置き換える
 #[tokio::test]
 async fn hive_形式の_parquet() {
     let tmp = WorkDir::create(None).unwrap();
@@ -3978,7 +3976,7 @@ async fn hive_形式の_parquet() {
     for (stmt, want) in [
         ("OUTPUT 蓄.誤り partition=(無い);", "6行目: 蓄.誤り: 分ける列「無い」が、書き出す行にありません（ある列: 番号 年 月 名前）"),
         ("OUTPUT 蓄.誤り partition=(番号 年 月 名前);", "書き出す列が、分ける列だけです"),
-        ("OUTPUT 置.誤り partition=(年);", "データセット「置.誤り」: partition= は、HIVE のライブラリ（HIVE_W ／ HIVE_A）のデータセットに書くときにだけ書けます"),
+        ("OUTPUT 置.誤り partition=(年);", "データセット「置.誤り」: partition= は、HIVE のライブラリ（HIVE_W）のデータセットに書くときにだけ書けます"),
         ("GROUPBY 字.誤り key=年 partition=(年);", "partition= は、HIVE のライブラリ"),
     ] {
         let err = run_src(&step(1, stmt)).await.unwrap_err();
@@ -4029,7 +4027,6 @@ async fn hive_形式の_parquet() {
     // 書けない・無い・文の誤り
     for (src, want) in [
         (format!("HIVE 読 '{dir}';\nSTREAM sys.for keep=i rows=1;\n   OUTPUT 読.蓄積;\nRUN;"), "ライブラリ「読」は読むだけのライブラリです。書き出すには、HIVE_W 読 'フォルダ'; と書きます"),
-        (format!("HIVE_A 足 '{dir}';\nSTREAM sys.for keep=i rows=1;\n   OUTPUT 足.蓄積;\nRUN;"), "ライブラリ「足」は、行を足すことだけができます（HIVE_A）。OUTPUT で置き換えるには、HIVE_W にします"),
         ("STREAM sys.for keep=i rows=1;\n   OUTPUT 蓄.x partition=();\nRUN;".to_string(), "partition=( ) の中に名前がありません"),
         (hive("STREAM 蓄.無い;\n   OUTPUT work.x;\nRUN;"), "ライブラリ「蓄」は HIVE のライブラリなので、フォルダ「無い」を読みます"),
         (format!("HIVE 蓄 '{dir}' write;\nSTREAM 蓄.蓄積;\n   OUTPUT work.x;\nRUN;"), "HIVE の文に「write」は書けません"),
@@ -4066,8 +4063,8 @@ async fn hive_形式の_parquet() {
     assert_eq!(parts("蓄積"), [("年=2026/月=11".to_string(), 1), ("年=2026/月=12".to_string(), 1)]);
     run_src(&step(5, "n = 1;\n   GROUPBY 蓄.集計 key=(年 月) sum=n partition=(年);")).await.unwrap();
     assert_eq!(parts("集計"), [("年=2026".to_string(), 1)]);
-    // HIVE_A は、足すことだけ
-    run_src(&format!("HIVE_A 足 '{dir}';\nAPPEND 足.蓄積;\n   年 = '2026';\n   月 = '11';\n   n = 1;\n   INSERT;\nRUN;")).await.unwrap();
+    // 今あるフォルダに足す
+    run_src(&format!("HIVE_W 足 '{dir}';\nAPPEND 足.蓄積;\n   年 = '2026';\n   月 = '11';\n   n = 1;\n   INSERT;\nRUN;")).await.unwrap();
     assert_eq!(parts("蓄積"), [("年=2026/月=11".to_string(), 2), ("年=2026/月=12".to_string(), 1)]);
 }
 
@@ -4077,7 +4074,7 @@ async fn csv_に行を足す_insert() {
     let tmp = WorkDir::create(None).unwrap();
     let dir = tmp.path().to_str().unwrap().replace('\\', "/");
     let run_src = |body: &str| {
-        let src = format!("CSV_A 帳 '{dir}'; CSV_A 無 '{dir}' header=no delimiter=tab null='-'; CSV 読 '{dir}';\n{body}");
+        let src = format!("CSV_W 帳 '{dir}'; CSV_W 無 '{dir}' header=no delimiter=tab null='-'; CSV 読 '{dir}';\n{body}");
         async move {
             let mut stats = Vec::new();
             run_script(&parse_script(&src).unwrap(), &RunOptions { threads: 1, ..RunOptions::default() }, &mut |e| {
@@ -4121,10 +4118,10 @@ async fn csv_に行を足す_insert() {
     let err = run_src("APPEND 帳.空;\n   a = '1';\n   INSERT;\nRUN;").await.unwrap_err();
     assert!(err.contains("列がありません"), "{err}");
     let err = run_src("APPEND 読.ログ;\n   番号 = '9';\n   INSERT;\nRUN;").await.unwrap_err();
-    assert!(err.contains("CSV_A"), "{err}");
+    assert!(err.contains("CSV_W"), "{err}");
 }
 
-/// DB の表の読み書き（ODBC ／ ODBC_A ／ ODBC_W）。SQLite の ODBC ドライバーが入っている PC でだけ、DB に書く所まで確かめる
+/// DB の表の読み書き（ODBC ／ ODBC_W）。SQLite の ODBC ドライバーが入っている PC でだけ、DB に書く所まで確かめる
 #[tokio::test]
 async fn db_の表に書く() {
     let tmp = WorkDir::create(None).unwrap();
@@ -4166,9 +4163,8 @@ async fn db_の表に書く() {
         ("ODBC_W e 'Driver={YOSEGI 無いドライバー};Database=x';", "APPEND e.t;", "DB につなげません"),
         ("ODBC_W e 'DSN=x';", "APPEND e.a-b;", ""),
         // 読むだけ・足すだけのライブラリ
-        ("ODBC e 'DSN=x';", "APPEND e.t;", "ライブラリ「e」は読むだけのライブラリです。行を足すには、ODBC_A e '接続の文字列'; と書きます（ODBC_W でも足せます）"),
+        ("ODBC e 'DSN=x';", "APPEND e.t;", "ライブラリ「e」は読むだけのライブラリです。行を足すには、ODBC_W e '接続の文字列'; と書きます"),
         ("ODBC e 'DSN=x';", "OUTPUT e.t;", "書き出すには、ODBC_W e '接続の文字列'; と書きます"),
-        ("ODBC_A e 'DSN=x';", "OUTPUT e.t;", "行を足すことだけができます（ODBC_A）。OUTPUT で置き換えるには、ODBC_W にします"),
     ] {
         // APPEND は、ステップの頭に書く文（行を足すステップ）
         let body = if stmt.starts_with("APPEND") { format!("{stmt}\n   番号 = 1;\n   INSERT;\nRUN;") } else { step(1, stmt) };
@@ -4224,7 +4220,7 @@ async fn db_の表に書く() {
     assert!(err.contains("値を入れた列がありません"), "{err}");
     run_src("APPEND 庫.nothing;\n   a = 1;\n   INSERT;\nRUN;").await.unwrap_err();
     let err = run_src(&format!("ODBC 読 '{connection}';\nAPPEND 読.stock;\n   数 = 1;\n   INSERT;\nRUN;")).await.unwrap_err();
-    assert!(err.contains("ODBC_A"), "{err}");
+    assert!(err.contains("ODBC_W"), "{err}");
     query("DROP TABLE stock");
 
     // 途中で失敗したら、取り消す（キーが重なる 1〜3 の前に、4 を送っても、4 は残らない）
@@ -4398,7 +4394,7 @@ RUN;")).await.unwrap();
         assert!(err.contains(want), "{body}\n{err}");
     }
     // 読むだけ・足すだけのライブラリでは、変更できない（ODBC_W が要る）
-    let no_write = format!("ODBC_A 足 '{connection}';\nSTREAM sys.for keep=(i -> 受注番号) rows=1;\n   枝番 = 1;\n   額 = 1.0;\n   MODIFY 足.受注 key=(受注番号 枝番);\nRUN;");
+    let no_write = format!("ODBC 足 '{connection}';\nSTREAM sys.for keep=(i -> 受注番号) rows=1;\n   枝番 = 1;\n   額 = 1.0;\n   MODIFY 足.受注 key=(受注番号 枝番);\nRUN;");
     let err = run_script(&parse_script(&no_write).unwrap(), &RunOptions { threads: 1, ..RunOptions::default() }, &mut |_| {}).await.map(|_| ()).unwrap_err().to_string();
     assert!(err.contains("ODBC_W"), "{err}");
     // key= は必ず書く。modify という名前の変数には、代入できる
@@ -4452,7 +4448,7 @@ RUN;")).await.unwrap();
     assert_eq!(rows, "NULL,2026-12-24 7,NULL");
 }
 
-/// ほかの道具（DataFusion）が Spark と同じ形で分けて書いたフォルダに、HIVE_W・HIVE_A で足す・置き換える
+/// ほかの道具（DataFusion）が Spark と同じ形で分けて書いたフォルダに、HIVE_W で足す・置き換える
 #[tokio::test]
 async fn ほかの道具が分けて書いたフォルダに足す() {
     use datafusion::dataframe::DataFrameWriteOptions;
@@ -4482,7 +4478,7 @@ async fn ほかの道具が分けて書いたフォルダに足す() {
     let written = files();
     eprintln!("DataFusion が書いたもの: {written:?}");
     let run_src = |body: &str| {
-        let src = format!("LIB_W 置 '{dir}'; HIVE_W 蓄 '{dir}'; HIVE_A 足 '{dir}';\n{body}");
+        let src = format!("LIB_W 置 '{dir}'; HIVE_W 蓄 '{dir}'; HIVE_W 足 '{dir}';\n{body}");
         async move {
             let mut stats = Vec::new();
             run_script(&parse_script(&src).unwrap(), &RunOptions { threads: 1, ..RunOptions::default() }, &mut |e| {
@@ -4551,7 +4547,7 @@ async fn ほかの道具が分けて書いたフォルダに足す() {
     // 読む: 分けた列がフォルダの名前から戻る。_SUCCESS と .crc は読まない
     run_src("STREAM 蓄.売上;\n   OUTPUT 置.読んだ keep=(番号 名前 年 月);\nRUN;").await.unwrap();
     assert_eq!(rows_of("読んだ").await, "1,n1,2026,11 2,n2,2026,12 3,n3,2026,11 4,n4,2026,12");
-    // 足す（HIVE_A）: 今あるフォルダの分け方で、今ある月と、新しい年月に足す。分ける列は、文字列で入れる
+    // 足す（HIVE_W）: 今あるフォルダの分け方で、今ある月と、新しい年月に足す。分ける列は、文字列で入れる
     let stats = run_src("APPEND 足.売上;\n   FOREACH sys.for keep=(i -> n) rows=2;\n      番号 = n + 4;\n      名前 = 'n' || str(番号);\n      年 = str(2026 + 番号 - 5);\n      月 = str(12 - 11 * (番号 - 5));\n      INSERT;\n   END;\nRUN;").await.unwrap();
     assert!(stats.iter().any(|s| s.contains("2 行を足しました（HIVE 形式の Parquet。フォルダ 2 個にファイルを足しました）")), "{stats:?}");
     // 前からあったものは、そのまま（増えたのは、新しいファイル 2 個だけ）

@@ -195,9 +195,9 @@ pub struct Libraries {
     remotes: HashMap<String, S3Lib>,
     /// CSV を読むライブラリの、CSV の読み方（キーは小文字にそろえたライブラリ名）
     csv: HashMap<String, crate::parser::CsvDef>,
-    /// CSV_W ／ CSV_A のライブラリの、書くときの文字コード
+    /// CSV_W のライブラリの、書くときの文字コード
     csv_encoding: HashMap<String, crate::parser::CsvOutEncoding>,
-    /// DB のライブラリ（ODBC ／ ODBC_A ／ ODBC_W）の、つなぎ方（キーは小文字にそろえたライブラリ名）
+    /// DB のライブラリ（ODBC ／ ODBC_W）の、つなぎ方（キーは小文字にそろえたライブラリ名）
     odbc: HashMap<String, crate::parser::OdbcLib>,
     /// HIVE 形式の Parquet を読むライブラリ（HIVE。小文字にそろえたライブラリ名）
     hive: std::collections::HashSet<String>,
@@ -316,7 +316,7 @@ impl Libraries {
             let _ = std::fs::create_dir_all(work.join(&bind));
         }
         folders.insert(bind.clone(), work.join(&bind));
-        access.insert(bind.clone(), crate::parser::Access::Append);
+        access.insert(bind.clone(), crate::parser::Access::Write);
         for lib in libnames {
             let key = lib.name.to_lowercase();
             if key == bind {
@@ -375,7 +375,6 @@ impl Libraries {
                     "{} {}: フォルダが存在しません: {}",
                     match (&lib.csv, lib.access) {
                         (Some(_), crate::parser::Access::Write) => "CSV_W",
-                        (Some(_), crate::parser::Access::Append) => "CSV_A",
                         (Some(_), crate::parser::Access::Read) => "CSV",
                         (None, _) if lib.hive => "HIVE",
                         (None, _) => "LIB",
@@ -395,7 +394,7 @@ impl Libraries {
     }
 
     /// データセット名（1レベル名 or ライブラリ名.データセット名）から Parquet ファイルのパスを求める
-    /// 出力先 dataset に書いてよいか（OUTPUT は write、APPEND は append か write の付いたライブラリにだけ。work はいつでも書ける）。
+    /// 出力先 dataset に書いてよいか（_W の付いたライブラリにだけ。append は、行を足すステップか。work はいつでも書ける）。
     /// shown は、エラーに出す文（「OUTPUT 結果.明細」）
     pub fn check_access(&self, dataset: &str, append: bool, shown: &str) -> Result<()> {
         use crate::parser::Access;
@@ -408,20 +407,13 @@ impl Libraries {
         if self.is_excel(lib) {
             return Err(plan_err(format!("{shown}: ライブラリ「{lib}」は Excel を読むライブラリなので、書けません（EXCEL のライブラリは、読むだけです）")));
         }
-        // 文の名前と、その後ろに書くもの（フォルダのライブラリか、DB のライブラリか）
-        let (a, w, place) = if self.is_odbc(lib) { ("ODBC_A", "ODBC_W", "接続の文字列") } else if self.is_csv(lib) { ("CSV_A", "CSV_W", "フォルダ") } else if self.is_hive(lib) { ("HIVE_A", "HIVE_W", "フォルダ") } else { ("LIB_A", "LIB_W", "フォルダ") };
-        match (access, append) {
-            (Access::Write, _) | (Access::Append, true) => Ok(()),
-            (Access::Read, true) => Err(plan_err(format!(
-                "{shown}: ライブラリ「{lib}」は読むだけのライブラリです。行を足すには、{a} {lib} '{place}'; と書きます（{w} でも足せます）"
-            ))),
-            (Access::Read, false) => Err(plan_err(format!(
-                "{shown}: ライブラリ「{lib}」は読むだけのライブラリです。書き出すには、{w} {lib} '{place}'; と書きます"
-            ))),
-            (Access::Append, false) => Err(plan_err(format!(
-                "{shown}: ライブラリ「{lib}」は、行を足すことだけができます（{a}）。OUTPUT で置き換えるには、{w} にします"
-            ))),
+        if *access == Access::Write {
+            return Ok(());
         }
+        // 文の名前と、その後ろに書くもの（フォルダのライブラリか、DB のライブラリか）
+        let (w, place) = if self.is_odbc(lib) { ("ODBC_W", "接続の文字列") } else if self.is_csv(lib) { ("CSV_W", "フォルダ") } else if self.is_hive(lib) { ("HIVE_W", "フォルダ") } else { ("LIB_W", "フォルダ") };
+        let what = if append { "行を足す" } else { "書き出す" };
+        Err(plan_err(format!("{shown}: ライブラリ「{lib}」は読むだけのライブラリです。{what}には、{w} {lib} '{place}'; と書きます")))
     }
 
     pub fn resolve(&self, dataset: &str) -> Result<PathBuf> {
@@ -447,7 +439,7 @@ impl Libraries {
             // 手元の work に書き終えてから、S3 に上げる（upload_staged）
             if self.access.get(&lib.to_lowercase()).is_none_or(|a| *a == crate::parser::Access::Read) {
                 return Err(plan_err(format!(
-                    "データセット「{dataset}」: ライブラリ「{lib}」は読むだけの S3 のライブラリです（書き出すには、LIB_W か LIB_A と書きます）"
+                    "データセット「{dataset}」: ライブラリ「{lib}」は読むだけの S3 のライブラリです（書き出すには、LIB_W と書きます）"
                 )));
             }
             return Ok(self.folders[WORK].join(format!("_s3_{}_{member}.parquet", lib.to_lowercase())));
@@ -563,7 +555,7 @@ impl Libraries {
         Ok(Some(dir))
     }
 
-    /// DB のライブラリ（ODBC ／ ODBC_A ／ ODBC_W）か
+    /// DB のライブラリ（ODBC ／ ODBC_W）か
     pub fn is_odbc(&self, lib: &str) -> bool {
         self.odbc.contains_key(&lib.to_lowercase())
     }
@@ -654,14 +646,14 @@ impl Libraries {
         crate::db_out::target_for_modify(&table, key, erase)?.ok_or_else(|| plan_err(ONLY.to_string()))
     }
 
-    /// 書き出し先のファイル。ふつうは Parquet（resolve と同じ）。CSV のライブラリ（CSV_W ／ CSV_A）なら、フォルダの CSV。同じ名前の定義（.ysgio）が、HIVE 形式の Parquet の定義なら、
+    /// 書き出し先のファイル。ふつうは Parquet（resolve と同じ）。CSV のライブラリ（CSV_W）なら、フォルダの CSV。同じ名前の定義（.ysgio）が、HIVE 形式の Parquet の定義なら、
     /// その定義で決まる CSV（src/csv_out.rs。定義を読み直して覚える）
     pub fn output_path(&self, dataset: &str, append: bool, partition: &[String]) -> Result<PathBuf> {
         if let Some(table) = self.db_member(dataset)? {
             return crate::db_out::target_for(&table, append)?.ok_or_else(|| plan_err(format!("データセット「{dataset}」: DB の表として書けません")));
         }
         let parquet = self.resolve(dataset)?;
-        // HIVE_W ／ HIVE_A のライブラリ: フォルダ「名前」の下に、列の値ごとのフォルダに分けて書く
+        // HIVE_W のライブラリ: フォルダ「名前」の下に、列の値ごとのフォルダに分けて書く
         if let Some((lib, member)) = dataset.split_once('.').filter(|(lib, _)| self.is_hive(lib)) {
             let remote = self.remotes.get(&lib.to_lowercase());
             let list = |names: &[String]| names.join(" ");
@@ -714,9 +706,9 @@ impl Libraries {
             return Ok(folder);
         }
         if !partition.is_empty() {
-            return Err(plan_err(format!("データセット「{dataset}」: partition= は、HIVE のライブラリ（HIVE_W ／ HIVE_A）のデータセットに書くときにだけ書けます")));
+            return Err(plan_err(format!("データセット「{dataset}」: partition= は、HIVE のライブラリ（HIVE_W）のデータセットに書くときにだけ書けます")));
         }
-        // CSV_W ／ CSV_A のライブラリ: フォルダの「名前.csv」に、文字にして書く
+        // CSV_W のライブラリ: フォルダの「名前.csv」に、文字にして書く
         if let Some((lib, _)) = dataset.split_once('.') {
             let key = lib.to_lowercase();
             if let Some(def) = self.csv.get(&key) {

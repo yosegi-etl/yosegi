@@ -37,7 +37,7 @@ export interface Editing {
   path: string;
   /** 文に書いてあるオプション（名前は小文字, 値） */
   options: [string, string][];
-  /** 文の種類（odbc・odbc-append・odbc-write など。DB のライブラリは、文の名前をそのまま残す） */
+  /** 文の種類（odbc・odbc-write など。DB のライブラリは、文の名前をそのまま残す） */
   kind?: string;
 }
 
@@ -486,8 +486,8 @@ export function askOdbcLibrary(folder: string, used: string[], edit?: Editing): 
     cancel,
   );
 
-  // 文の名前: 足すときは ODBC（読むだけ）。プロパティから開いたときは、今の文の名前（ODBC・ODBC_A・ODBC_W）のまま
-  const keyword = edit?.kind === "odbc-append" ? "ODBC_A" : edit?.kind === "odbc-write" ? "ODBC_W" : "ODBC";
+  // 文の名前: 足すときは ODBC（読むだけ）。プロパティから開いたときは、今の文の名前（ODBC・ODBC_W）のまま
+  const keyword = edit?.kind === "odbc-write" ? "ODBC_W" : "ODBC";
   /** 今の欄の、つなぎ先（文に書く形）。決まっていなければ空 */
   const place = () => (method.value === "dsn" ? (dsn.value ? quoted(`DSN=${dsn.value}`) : "") : method.value === "env" ? (env.value.trim() ? `env=${quoted(env.value.trim())}` : "") : text.value.trim() ? quoted(text.value.trim()) : "");
   /** 今の欄から作る、ライブラリの文 */
@@ -622,13 +622,13 @@ export function askOdbcLibrary(folder: string, used: string[], edit?: Editing): 
   });
 }
 
-/** Parquet のフォルダのライブラリ（LIB ／ LIB_A ／ LIB_W）の設定のウインドウ。「追加」を押したら、ライブラリの文を返す（閉じたら null）。
+/** Parquet のフォルダのライブラリ（LIB ／ LIB_W）の設定のウインドウ。「追加」を押したら、ライブラリの文を返す（閉じたら null）。
  * 右の表は、フォルダの中の Parquet の一覧と、選んだものの先頭の行 */
 export function askParquetLibrary(folder: string, used: string[], edit?: Editing): Promise<string | null> {
   return askFolderLibrary(false, folder, used, edit);
 }
 
-/** HIVE のライブラリ（HIVE ／ HIVE_A ／ HIVE_W。HIVE 形式の Parquet のフォルダが、データセット）の設定のウインドウ。構成は Parquet と同じ */
+/** HIVE のライブラリ（HIVE ／ HIVE_W。HIVE 形式の Parquet のフォルダが、データセット）の設定のウインドウ。構成は Parquet と同じ */
 export function askHiveLibrary(folder: string, used: string[], edit?: Editing): Promise<string | null> {
   return askFolderLibrary(true, folder, used, edit);
 }
@@ -638,7 +638,7 @@ function askFolderLibrary(hive: boolean, folder: string, used: string[], edit?: 
   const name = el("input", { type: "text", placeholder: tx("例: 売上") });
   const place = el("input", { type: "text", placeholder: tx("例: データ/売上") });
   const pick = el("button", { type: "button", textContent: tx("選択…") });
-  const access = el("select", {}, el("option", { value: word, textContent: tx("読み取り専用（{0}）", word) }), el("option", { value: `${word}_A`, textContent: tx("行を足すことだけ（{0}）", `${word}_A`) }), el("option", { value: `${word}_W`, textContent: tx("書き込みできる（{0}）", `${word}_W`) }));
+  const access = el("select", {}, el("option", { value: word, textContent: tx("読み取り専用（{0}）", word) }), el("option", { value: `${word}_W`, textContent: tx("書き込みできる（{0}）", `${word}_W`) }));
   const sampleFile = el("select", {});
   const sampleCount = el("span", { className: "count" });
   const sample = el("div", { className: "sample" });
@@ -768,7 +768,7 @@ function askFolderLibrary(hive: boolean, folder: string, used: string[], edit?: 
     dialog.showModal();
     if (edit) {
       [name.value, name.disabled, place.value] = [edit.name, true, edit.path];
-      access.value = edit.kind?.endsWith("write") ? `${word}_W` : edit.kind?.endsWith("append") ? `${word}_A` : word;
+      access.value = edit.kind?.endsWith("write") ? `${word}_W` : word;
     }
     update();
   });

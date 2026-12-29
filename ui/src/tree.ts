@@ -15,7 +15,7 @@ interface Library {
   written: string;
   /** 書いてよいこと（ただの LIB は read = 読み取り専用） */
   /** csv は、CSV を読むライブラリ（CSV。読むだけ）。odbc… は、DB のライブラリ（ODBC は読むだけ・ODBC_A・ODBC_W） */
-  access: "read" | "write" | "append" | "csv" | "csv-append" | "csv-write" | "excel" | "hive" | "hive-append" | "hive-write" | "odbc" | "odbc-append" | "odbc-write";
+  access: "read" | "write" | "csv" | "csv-write" | "excel" | "hive" | "hive-write" | "odbc" | "odbc-write";
 }
 
 /** ツリーからドラッグしているデータセット（lib.member）を渡すときの種類の名前 */
@@ -113,7 +113,7 @@ export function createTree(container: HTMLElement, context: () => { source: stri
     node.querySelector("summary")!.prepend(icon(readOnly ? LOCKED_FOLDER_ICON : FOLDER_ICON));
     // 名前の横は、ROOT の分を省いた場所（LIB に書いたまま）。フルパスと、書けるかどうかは、マウスを置くと出る
     if (lib.path) {
-      const can = { read: tx("読み取り専用（書くには、LIB_W か LIB_A と書きます）"), write: tx("書き込みできます（LIB_W）"), append: tx("行を足すことだけできます（LIB_A）"), csv: tx("CSV を読むライブラリ。フォルダの CSV を読みます（読むだけ。書くには、CSV_W か CSV_A と書きます）"), excel: tx("Excel のファイルを読むライブラリ（EXCEL）。中のシートとテーブルが、データセットです（読むだけ）"), "csv-append": tx("CSV のライブラリ（CSV_A）。フォルダの CSV を読み、行を足すことができます"), "csv-write": tx("CSV のライブラリ（CSV_W）。フォルダの CSV を読み書きできます"), hive: tx("HIVE 形式の Parquet を読むライブラリ（HIVE）。下のフォルダが、データセットです（読むだけ。書くには、HIVE_W か HIVE_A と書きます）"), "hive-append": tx("HIVE 形式の Parquet のライブラリ（HIVE_A）。下のフォルダを読み、行を足すことができます"), "hive-write": tx("HIVE 形式の Parquet のライブラリ（HIVE_W）。下のフォルダを読み書きできます"), odbc: tx("DB のライブラリ（ODBC）。DB の表を読みます（読むだけ。書くには、ODBC_W か ODBC_A と書きます）"), "odbc-append": tx("DB のライブラリ（ODBC_A）。DB の表を読み、行を足すことができます"), "odbc-write": tx("DB のライブラリ（ODBC_W）。DB の表を読み書きできます") }[lib.access];
+      const can = { read: tx("読み取り専用（書くには、LIB_W と書きます）"), write: tx("書き込みできます（LIB_W）"), csv: tx("CSV を読むライブラリ。フォルダの CSV を読みます（読むだけ。書くには、CSV_W と書きます）"), excel: tx("Excel のファイルを読むライブラリ（EXCEL）。中のシートとテーブルが、データセットです（読むだけ）"), "csv-write": tx("CSV のライブラリ（CSV_W）。フォルダの CSV を読み書きできます"), hive: tx("HIVE 形式の Parquet を読むライブラリ（HIVE）。下のフォルダが、データセットです（読むだけ。書くには、HIVE_W と書きます）"), "hive-write": tx("HIVE 形式の Parquet のライブラリ（HIVE_W）。下のフォルダを読み書きできます"), odbc: tx("DB のライブラリ（ODBC）。DB の表を読みます（読むだけ。書くには、ODBC_W と書きます）"), "odbc-write": tx("DB のライブラリ（ODBC_W）。DB の表を読み書きできます") }[lib.access];
       node.querySelector("summary")!.title = `${lib.path}\n${can}`;
     }
     // フォルダのライブラリは、右クリックで、エクスプローラーで開ける
@@ -131,8 +131,8 @@ export function createTree(container: HTMLElement, context: () => { source: stri
       ];
       // CSV と Excel のライブラリは、プロパティで、インポート設定のウインドウが開く（ライブラリの文を直す）
       if (lib.access === "csv" || lib.access === "excel") items.push([tx("プロパティ…"), () => addLibrary(lib.access as "csv" | "excel", lib.name)]);
-      // Parquet のフォルダのライブラリ（LIB・LIB_A・LIB_W）も、プロパティ（work などの、文の無いライブラリには出さない）
-      if (!lib.note && !work && ["read", "write", "append"].includes(lib.access)) items.push([tx("プロパティ…"), () => addLibrary("parquet", lib.name)]);
+      // Parquet のフォルダのライブラリ（LIB・LIB_W）も、プロパティ（work などの、文の無いライブラリには出さない）
+      if (!lib.note && !work && ["read", "write"].includes(lib.access)) items.push([tx("プロパティ…"), () => addLibrary("parquet", lib.name)]);
       if (lib.access.startsWith("hive")) items.push([tx("プロパティ…"), () => addLibrary("hive", lib.name)]);
       // 「新しい定義（.ysgio）を作る…」は、いったんメニューから外した（利用者の指定。ウインドウ askNewDef は vds.ts に残してある）
       summary.title += tx("\n右クリックで、エクスプローラーで開けます");

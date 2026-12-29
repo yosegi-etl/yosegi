@@ -1,4 +1,4 @@
-//! CSV の書き出し（CSV_W ／ CSV_A のライブラリのデータセットを出力先にした OUTPUT・APPEND・GROUPBY。リファレンス 14.5）。
+//! CSV の書き出し（CSV_W のライブラリのデータセットを出力先にした OUTPUT・APPEND・GROUPBY。リファレンス 14.5）。
 //!
 //! - 出力先の名前から、書き出す CSV の場所（フォルダ/名前.csv）を決めて、書き方を覚える（[`target_for_lib`]）。
 //! - 書き出し役（src/output.rs の OutputWriter）は、場所から書き方を引く（[`target`]）
@@ -29,7 +29,7 @@ fn file_name(path: &Path) -> String {
     path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-/// CSV の書き方（CSV_W ／ CSV_A の文のオプション）
+/// CSV の書き方（CSV_W の文のオプション）
 #[derive(Debug, Clone, PartialEq)]
 pub struct CsvOutDef {
     pub encoding: CsvOutEncoding,
@@ -87,7 +87,7 @@ pub fn target(path: &Path) -> Option<Arc<Target>> {
     targets.iter().find(|(p, _)| std::fs::canonicalize(p).is_ok_and(|c| c == same)).map(|(_, t)| t.clone())
 }
 
-/// CSV_W ／ CSV_A のライブラリのデータセット dataset の書き出し先 path（フォルダ/名前.csv）を覚える。
+/// CSV_W のライブラリのデータセット dataset の書き出し先 path（フォルダ/名前.csv）を覚える。
 /// def は、そのライブラリの CSV の書き方（区切り・見出し・引用符・NULL のときの文字）
 pub fn target_for_lib(path: &Path, dataset: &str, def: &CsvDef, encoding: CsvOutEncoding, append: bool) {
     let def = CsvOutDef { encoding, header: def.header, delimiter: def.delimiter, quote: def.quote, null: def.null.clone().unwrap_or_default() };

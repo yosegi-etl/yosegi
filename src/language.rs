@@ -5,7 +5,7 @@
 pub const KEYWORDS: &[&str] = &[
     "ROOT", "LIB", "STREAM", "RUN", "LIVE", "LOOKUP", "FOREACH", "IN", "OF", "DO", "END", "IF", "THEN", "ELSE", "AND", "OR", "NOT", "IS",
     "NULL", "OUTPUT", "APPEND", "INSERT", "MODIFY", "UPDATE", "DELETE", "ERASE", "GROUPBY", "RECALL", "DATASET", "BIND",
-    "LIB_W", "LIB_A", "CSV", "CSV_A", "CSV_W", "ODBC", "ODBC_A", "ODBC_W", "HIVE", "HIVE_A", "HIVE_W", "EXCEL",
+    "LIB_W", "CSV", "CSV_W", "ODBC", "ODBC_W", "HIVE", "HIVE_W", "EXCEL",
     // 短い形（parser::SHORT_KEYWORDS）
     "STRM", "OUTP", "LKUP", "FORE", "APND", "UPDT", "DELT", "ERAS", "RECL", "MDFY", "GPBY",
 ];
@@ -684,9 +684,9 @@ pub fn replace_library(src: &str, name: &str, statement: &str) -> Option<String>
     Some(format!("{}{statement}{}", &src[..old.start], &src[old.end..]))
 }
 
-/// 文の頭 i が LIB の文（LIB ／ LIB_W ／ LIB_A ／ CSV ／ ODBC ／ ODBC_A ／ ODBC_W。短い形でもよい）なら、
-/// (ライブラリ名のトークンの位置, 書いてよいこと "read"・"write"・"append"。CSV は "csv" ＝ CSV を読むだけ。
-/// 書ける CSV は "csv-append"・"csv-write"。DB のライブラリは "odbc"（読むだけ）・"odbc-append"・"odbc-write")
+/// 文の頭 i が LIB の文（LIB ／ LIB_W ／ CSV ／ ODBC ／ ODBC_W。短い形でもよい）なら、
+/// (ライブラリ名のトークンの位置, 書いてよいこと "read"・"write"。CSV は "csv" ＝ CSV を読むだけ。
+/// 書ける CSV は "csv-write"。DB のライブラリは "odbc"（読むだけ）・"odbc-write")
 pub(crate) fn library_stmt(toks: &[(usize, Lex<'_>)], i: usize) -> Option<(usize, &'static str)> {
     let word = |at: usize| match toks.get(at) {
         Some((_, Lex::Word(w))) => Some(*w),
@@ -699,26 +699,18 @@ pub(crate) fn library_stmt(toks: &[(usize, Lex<'_>)], i: usize) -> Option<(usize
         Some((i + 1, "read"))
     } else if crate::parser::same_keyword(first, "LIB_W") {
         Some((i + 1, "write"))
-    } else if crate::parser::same_keyword(first, "LIB_A") {
-        Some((i + 1, "append"))
     } else if crate::parser::same_keyword(first, "CSV") {
         Some((i + 1, "csv"))
-    } else if crate::parser::same_keyword(first, "CSV_A") {
-        Some((i + 1, "csv-append"))
     } else if crate::parser::same_keyword(first, "CSV_W") {
         Some((i + 1, "csv-write"))
     } else if crate::parser::same_keyword(first, "EXCEL") {
         Some((i + 1, "excel"))
     } else if crate::parser::same_keyword(first, "HIVE") {
         Some((i + 1, "hive"))
-    } else if crate::parser::same_keyword(first, "HIVE_A") {
-        Some((i + 1, "hive-append"))
     } else if crate::parser::same_keyword(first, "HIVE_W") {
         Some((i + 1, "hive-write"))
     } else if crate::parser::same_keyword(first, "ODBC") {
         Some((i + 1, "odbc"))
-    } else if crate::parser::same_keyword(first, "ODBC_A") {
-        Some((i + 1, "odbc-append"))
     } else if crate::parser::same_keyword(first, "ODBC_W") {
         Some((i + 1, "odbc-write"))
     } else {
@@ -799,7 +791,7 @@ pub(crate) fn csv_libs(toks: &[(usize, Lex<'_>)]) -> Vec<Option<crate::parser::C
             out.push(None);
             continue;
         }
-        // 読むだけの CSV も、書ける CSV_W・CSV_A も、何も書かなければ parser=text（どの列も文字列）
+        // 読むだけの CSV も、書ける CSV_W も、何も書かなければ parser=text（どの列も文字列）
         let mut def = crate::parser::CsvDef::text();
         // EXCEL のライブラリ（Excel のファイルの中のシート・テーブルを読む）
         if kind == "excel" {
@@ -821,7 +813,7 @@ pub(crate) fn csv_libs(toks: &[(usize, Lex<'_>)]) -> Vec<Option<crate::parser::C
                 j += 3;
                 continue;
             }
-            if kind != "csv-write" && kind != "csv-append" || !matches!(name.as_str(), "parser" | "start" | "encoding" | "filter") {
+            if kind != "csv-write" || !matches!(name.as_str(), "parser" | "start" | "encoding" | "filter") {
                 let _ = crate::parser::set_csv_option(&mut def, &name, &value);
             }
             j += 3;
@@ -1231,7 +1223,7 @@ pub struct LibraryInfo {
     pub note: Option<String>,
     /// LIB の文に書いたままの場所（ROOT を足す前。ツリーには、こちらを出す。work・sys は空）
     pub written: String,
-    /// 書いてよいこと: "read"（読むだけ。ただの LIB）・"write"・"append"。work は "write"、sys は "read"
+    /// 書いてよいこと: "read"（読むだけ。ただの LIB）・"write"。work は "write"、sys は "read"
     pub access: &'static str,
 }
 

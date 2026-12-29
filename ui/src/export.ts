@@ -47,7 +47,6 @@ const kindOf = (access: string) => (Object.keys(KINDS) as Kind[]).find((k) => KI
 /** 出力先に選べない理由（選べるなら空） */
 function blocked(lib: Library): string {
   if (lib.access.startsWith("hive")) return tx("HIVE は、まだ選べません");
-  if (lib.access.endsWith("append")) return tx("行を足すことだけできます");
   if (!kindOf(lib.access)) return tx("読み取り専用");
   // S3 のライブラリの note は「中身は出しません」なので、書くのには差し支えない
   return lib.note && !lib.written.toLowerCase().startsWith("s3://") ? lib.note : "";
