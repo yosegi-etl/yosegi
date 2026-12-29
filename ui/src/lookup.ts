@@ -64,7 +64,7 @@ function shownCode(snippet: string): string {
 
 /** ウインドウの下の 2 つの欄（データの見本・挿入するコード）。refresh を呼ぶと、今の選び方でコードを出し直す。
  * reload は、見本を読み直す（condition があれば、それに合う行）。条件に誤りがあれば、その説明を返す（見本は前のまま） */
-function previewPart<Choice>(preview: Preview<Choice>, current: () => Choice | null) {
+export function previewPart<Choice>(preview: Preview<Choice>, current: () => Choice | null) {
   const data = el("div", { className: "preview-data" }, el("div", { className: "hint", textContent: tx("読んでいます…") }));
   const code = el("pre", { className: "preview-code" });
   let reading = 0;
@@ -103,7 +103,7 @@ function previewPart<Choice>(preview: Preview<Choice>, current: () => Choice | n
   return { dataNodes, codeNodes, refresh, reload };
 }
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
   const e = Object.assign(document.createElement(tag), props);
   e.append(...children);
   return e;

@@ -22,7 +22,7 @@ interface Library {
 export const DATASET_DRAG = "application/x-etl-dataset";
 
 /** ツリーを作る。context は今のスクリプトと、相対パスの基準のフォルダ。open は、データセットをダブルクリックしたとき */
-export function createTree(container: HTMLElement, context: () => { source: string; folder: string }, open: (dataset: string, version?: number) => void, addLibrary: (kind: "excel" | "csv" | "odbc" | "parquet" | "hive", name?: string) => void = () => {}) {
+export function createTree(container: HTMLElement, context: () => { source: string; folder: string }, open: (dataset: string, version?: number) => void, addLibrary: (kind: "excel" | "csv" | "odbc" | "parquet" | "hive", name?: string) => void = () => {}, exportDataset: (dataset: string) => void = () => {}) {
   const opened = new Set<string>(); // 開いている項目（作り直しても開いたままにする）
   let shown = ""; // 今出しているライブラリの一覧（変わったときだけ作り直す）
   let seq = 0; // 古い答えが後から届いても使わないための番号
@@ -297,6 +297,7 @@ export function createTree(container: HTMLElement, context: () => { source: stri
       showMenu(e.clientX, e.clientY, [
         [tx("中身を開く"), () => open(dataset)],
         copyName(dataset, true),
+        ...(isBuiltin(dataset) || bindName ? [] : [[tx("エクスポート…"), () => exportDataset(dataset)] as [string, () => void]]),
         [tx("プロパティ…"), () => showProperties(dataset, context(), open)],
         ...(bindName ? [[tx("初期化"), () => resetBind(bindName)] as [string, () => void]] : []),
       ]);

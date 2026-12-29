@@ -14,7 +14,8 @@ import { registerDrop } from "./drop";
 import { createTablesView } from "./tables";
 import { createTabs } from "./tabs";
 import { createBindLog } from "./bindlog";
-import { createTree } from "./tree";
+import { createTree, isBuiltin } from "./tree";
+import { askExport, type ExportChoice } from "./export";
 import { askCsvLibrary, askExcelLibrary, askOdbcLibrary, askParquetLibrary, askHiveLibrary, type Editing } from "./libdef";
 import { createFlow, type FlowStep, type Progress } from "./flow";
 import { copyName, showMenu } from "./vds";
@@ -148,7 +149,25 @@ const tree = createTree($("#tree"), context, (d, v) => tabs.open(d, v), async (k
   editor.setPosition({ lineNumber: Math.max(line, 1), column: 1 });
   editor.revealLine(Math.max(line, 1));
   editor.focus();
-});
+}, (dataset) => void exportDataset(dataset));
+/** データセットの右クリック →「エクスポート…」: 出力先を選んでもらい、書き出しのコードを差し込む（Ctrl+Z で戻せる） */
+async function exportDataset(dataset: string) {
+  const model = editor.getModel()!;
+  const at = context();
+  const made = (c: ExportChoice) => invoke<{ text: string; line: number; code: string }>("export_code", { source: model.getValue(), folder: at.folder, statement: c.statement, dataset, target: c.target });
+  const rows = () => invoke<{ columns: string[]; numeric: boolean[]; rows: (string | null)[][] }>("preview_dataset", { source: at.source, folder: at.folder, dataset });
+  const choice = await askExport(dataset, at, rows, async (c) => (await made(c)).code);
+  if (!choice) return;
+  const edit = await made(choice).catch(() => null);
+  if (!edit) return;
+  tabs.showScript();
+  editor.pushUndoStop();
+  editor.executeEdits("export", [{ range: model.getFullModelRange(), text: edit.text }]);
+  editor.pushUndoStop();
+  editor.setPosition({ lineNumber: edit.line, column: 1 });
+  editor.revealLineInCenter(edit.line);
+  editor.focus();
+}
 // データセットのタブを見ているときにドラッグを始めたら、落とす先のスクリプトを出す
 $("#tree").addEventListener("dragstart", () => setTimeout(tabs.showScript));
 $("#tree-refresh").addEventListener("click", () => tree.reload());
@@ -419,6 +438,7 @@ const flow = createFlow($("#flow-pane"), {
     showMenu(x, y, [
       [tx("中身を開く"), () => tabs.open(dataset)],
       copyName(dataset, true),
+      ...(isBuiltin(dataset) || /^bind\./i.test(dataset) ? [] : [[tx("エクスポート…"), () => void exportDataset(dataset)] as [string, () => void]]),
       [tx("プロパティ…"), () => showProperties(dataset, context(), (d, v) => tabs.open(d, v))],
     ]),
   // ステップにマウスを乗せたときに出すコード: 始めの行から、RUN; か LIVE; で閉じる行まで（長ければ、初めの 40 行）。編集欄と同じ色を付ける

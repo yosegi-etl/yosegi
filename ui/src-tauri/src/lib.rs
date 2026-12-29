@@ -1655,6 +1655,43 @@ fn with_library(source: String, statement: String) -> String {
     language::with_library(&source, &statement)
 }
 
+/// エクスポートのコードを差し込んだスクリプト（エディタの「エクスポート…」）
+#[derive(Serialize)]
+struct ExportEdit {
+    /// 差し込んだ後のスクリプトの全部
+    text: String,
+    /// 差し込んだステップの行（1 から）
+    line: usize,
+    /// 差し込むコード（ウインドウに出す。新しいライブラリの文と、ステップ）
+    code: String,
+}
+
+/// データセット dataset を target（ライブラリ.名前）に書き出すコードを、スクリプトに差し込む。
+/// statement は、新しく足すライブラリの文（今あるライブラリに書くなら None）。差し込んだ結果に誤りがあれば、その説明
+#[tauri::command(async)]
+fn export_code(source: String, folder: String, statement: Option<String>, dataset: String, target: String, work: State<'_, WorkState>) -> Result<ExportEdit, String> {
+    let (text, line) = language::with_export(&source, statement.as_deref(), &dataset, &target);
+    // 新しく足す出力先のフォルダが無ければ、ここで知らせる（実行したときのエラーを、先に）
+    if statement.as_deref().is_some_and(|s| !s.starts_with("ODBC")) {
+        let lib = target.split('.').next().unwrap_or_default();
+        let found = language::libraries(&text, Places { base: Path::new(folder.trim()), work: work.path().as_deref() }).into_iter().find(|l| l.name.eq_ignore_ascii_case(lib));
+        if let Some(l) = found.filter(|l| l.note.as_deref() == Some("フォルダが見つかりません")) {
+            return Err(format!("フォルダ「{}」がありません（先に作っておきます。「選択…」の画面でも作れます）", l.written));
+        }
+    }
+    let step = language::export_step(&dataset, &target);
+    // 差し込んだ文（ライブラリの文と、ステップの 3 行）の誤りだけを見る（前からある誤りは、ここでは出さない）
+    let lib_line = statement.as_deref().and_then(|s| text.lines().position(|l| l == s)).map(|n| n + 1);
+    if let Some(d) = language::check(&text).into_iter().find(|d| !d.warning && (Some(d.line) == lib_line || (line..line + 3).contains(&d.line))) {
+        return Err(d.message);
+    }
+    let code = match &statement {
+        Some(s) => format!("{s}\n\n{step}"),
+        None => step,
+    };
+    Ok(ExportEdit { text, line, code })
+}
+
 /// スクリプトの最初の ROOT の文のフォルダを folder にしたスクリプト（無ければ足す）
 #[tauri::command]
 fn with_root(source: String, folder: String) -> String {
@@ -2013,6 +2050,7 @@ pub fn run() {
             excel_sample,
             excel_entries,
             with_library,
+            export_code,
             library_statement,
             odbc_sources,
             reset_bind,

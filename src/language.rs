@@ -592,6 +592,31 @@ pub fn with_library(src: &str, statement: &str) -> String {
     }
 }
 
+/// データセット dataset の全部の行を、target（ライブラリ.名前）に書き出すステップ（エディタの「エクスポート…」）
+pub fn export_step(dataset: &str, target: &str) -> String {
+    format!("STREAM {};\n   OUTPUT {};\nRUN;\n", written_name(dataset), written_name(target))
+}
+
+/// スクリプトに、エクスポートのコードを差し込んだスクリプトと、差し込んだステップの行（1 から）。
+/// statement（新しく足すライブラリの文。無ければ None）は、今あるライブラリの文の次の行に。ステップは、いちばん最後に
+pub fn with_export(src: &str, statement: Option<&str>, dataset: &str, target: &str) -> (String, usize) {
+    let newline = if src.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut text = match statement {
+        Some(s) => with_library(src, s),
+        None => src.to_string(),
+    };
+    // 最後の行の後ろに、空の行を 1 つあけて足す
+    let kept = text.trim_end().len();
+    text.truncate(kept);
+    if !text.is_empty() {
+        text += newline;
+        text += newline;
+    }
+    let line = text.matches('\n').count() + 1;
+    text += &export_step(dataset, target).replace('\n', newline);
+    (text, line)
+}
+
 /// ライブラリ lib のデータセットの名前。並べられなければ、その理由（エディタの、DB のインポート設定: つないで、表の一覧を出す）
 pub fn members_checked<'a>(src: &str, places: impl Into<Places<'a>>, lib: &str) -> Result<Vec<String>, String> {
     catalog_for(&lex(src, src.len()).0, places.into()).members_checked(lib)
@@ -1477,6 +1502,22 @@ pub fn written_name(dataset: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn エクスポートのコードを差し込む() {
+        // 今あるライブラリに書く: ステップを、最後に足す
+        let (text, line) = with_export("LIB_W 出 'out';\nSTREAM a.b;\n   OUTPUT work.c;\nRUN;\n\n\n", None, "work.c", "出.c");
+        assert_eq!(text, "LIB_W 出 'out';\nSTREAM a.b;\n   OUTPUT work.c;\nRUN;\n\nSTREAM work.c;\n   OUTPUT 出.c;\nRUN;\n");
+        assert_eq!(line, 6);
+        // 新しい出力先: ライブラリの文は、今あるライブラリの文の次の行に
+        let (text, line) = with_export("LIB a 'in';\nSTREAM a.b;\n   OUTPUT work.c;\nRUN;", Some("CSV_W 出力 'データ/出力';"), "work.c", "出力.月次 集計");
+        assert_eq!(text, "LIB a 'in';\nCSV_W 出力 'データ/出力';\nSTREAM a.b;\n   OUTPUT work.c;\nRUN;\n\nSTREAM work.c;\n   OUTPUT 出力.'月次 集計';\nRUN;\n");
+        assert_eq!(line, 7);
+        assert!(check(&text).iter().all(|d| d.warning), "{:?}", check(&text));
+        // 空のスクリプト、改行が CRLF のスクリプト
+        assert_eq!(with_export("", Some("LIB_W 出力 'out';"), "見本.顧客", "出力.顧客"), ("LIB_W 出力 'out';\n\nSTREAM 見本.顧客;\n   OUTPUT 出力.顧客;\nRUN;\n".to_string(), 3));
+        assert_eq!(with_export("STREAM a.b;\r\nRUN;\r\n", None, "a.b", "w.b").0, "STREAM a.b;\r\nRUN;\r\n\r\nSTREAM a.b;\r\n   OUTPUT w.b;\r\nRUN;\r\n");
+    }
 
     /// 部分実行でも、バインド変数の宣言（ステップの外の BIND）は残る
     #[test]
