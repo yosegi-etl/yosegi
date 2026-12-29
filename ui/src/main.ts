@@ -183,6 +183,10 @@ async function insertExport(from: ExportSource, made: (c: ExportChoice) => Promi
 // データセットのタブを見ているときにドラッグを始めたら、落とす先のスクリプトを出す
 $("#tree").addEventListener("dragstart", () => setTimeout(tabs.showScript));
 $("#tree-refresh").addEventListener("click", () => tree.reload());
+$("#tree-add").addEventListener("click", (e) => {
+  const at = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  tree.addMenu(at.left, at.bottom + 2);
+});
 // 下のステータスバーの左端に、スクリプトのファイルのフォルダ。その右に、ルートフォルダ（相対パスの基準。ROOT の文で変えてあるときだけ出す）
 const folderEl = $("#folder");
 const rootEl = $<HTMLButtonElement>("#root");

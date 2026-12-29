@@ -98,9 +98,10 @@ dialog.ask-line .foot { display: flex; justify-content: flex-end; gap: 8px; marg
 #tree-splitter, #debug-splitter, #steps-splitter { width: 5px; background: var(--split); cursor: col-resize; flex: none; }
 #tree-splitter:hover, #tree-splitter.dragging, #debug-splitter:hover, #debug-splitter.dragging, #steps-splitter:hover, #steps-splitter.dragging { background: var(--split-hover); }
 .tree-head { display: flex; justify-content: space-between; align-items: center; padding: 4px 8px; background: var(--wis-head); border-bottom: 1px solid var(--wis-line); }
-/* ライブラリの更新のボタン: 藤色の、回る矢印の印（枠は無し。乗せると薄い藤色） */
-#tree-refresh { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: none; border-radius: 4px; background: none; color: #6a5aa8; cursor: pointer; }
-#tree-refresh:hover { background: var(--wis-hover); color: #4d4275; }
+/* ライブラリの追加（＋）と更新（回る矢印）のボタン: 藤色の印（枠は無し。乗せると薄い藤色） */
+.tree-head .buttons { display: flex; gap: 2px; }
+#tree-refresh, #tree-add { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: none; border-radius: 4px; background: none; color: #6a5aa8; cursor: pointer; }
+#tree-refresh:hover, #tree-add:hover { background: var(--wis-hover); color: #4d4275; }
 #tree-refresh:active svg { transform: rotate(60deg); }
 #tree-refresh svg { transition: transform 0.15s; }
 #debug-pane .tree-head { background: var(--wis-head); border-bottom-color: var(--wis-line); }
@@ -111,7 +112,8 @@ dialog.ask-line .foot { display: flex; justify-content: flex-end; gap: 8px; marg
 #tree .tree-data { flex: 7 1 0; }
 #tree .tree-system { flex: 3 1 0; border-top: 1px solid var(--wis-line); }
 #tree .tree-list > hr { border: 0; border-top: 1px dashed var(--wis-line); margin: 4px 2px; }
-#tree .tree-section-head { flex: none; padding: 2px 8px; font-size: 11px; color: #777; background: var(--wis-soft); border-bottom: 1px solid var(--wis-hover); }
+/* 下の段の見出し（システム）。上の段の見出し（データ）は、index.html の .tree-head と同じ見た目 */
+#tree .tree-section-head { flex: none; padding: 4px 8px; line-height: 22px; background: var(--wis-head); border-bottom: 1px solid var(--wis-line); }
 #tree .tree-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 4px; }
 #tree > .note { padding: 4px; }
 #tree summary { cursor: pointer; padding: 1px 4px; }

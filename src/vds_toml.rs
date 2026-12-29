@@ -105,7 +105,13 @@ impl<'a> Doc<'a> {
     }
 }
 
-/// .ysgio が埋め込みの定義か（中身は確かめない）
+/// .ysgio の種類（type = の値）。読めない・知らない種類なら None（ほかの中身は確かめない）
+pub fn def_kind(src: &str) -> Option<String> {
+    let d = Doc::read(src).ok()??;
+    d.kind().ok().map(str::to_string)
+}
+
+/// 文の埋め込みの定義（type = "embedding"）か
 pub fn is_embed_def(src: &str) -> bool {
     matches!(Doc::read(src), Ok(Some(d)) if d.doc.get("type").and_then(Item::as_str) == Some("embedding"))
 }

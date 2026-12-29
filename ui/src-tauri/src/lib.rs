@@ -1395,9 +1395,9 @@ fn list_datasets(source: String, folder: String, library: String, work: State<'_
     etl_engine::language::members(&source, Places { base: Path::new(folder.trim()), work: work.path().as_deref() }, &library)
 }
 
-/// ライブラリの定義（.ysgio と .vds）: 仮想データセットの定義のファイルの名前（拡張子つき）と、
+/// ライブラリの定義（.ysgio と .vds）の仮想データセット: (名前, 種類)。種類は vds・api・embedding（読めない定義は空）
 #[tauri::command(async)]
-fn list_definitions(source: String, folder: String, library: String, work: State<'_, WorkState>) -> Vec<String> {
+fn list_definitions(source: String, folder: String, library: String, work: State<'_, WorkState>) -> Vec<(String, String)> {
     let work = work.path();
     etl_engine::language::virtual_members(&source, Places { base: Path::new(folder.trim()), work: work.as_deref() }, &library)
 }

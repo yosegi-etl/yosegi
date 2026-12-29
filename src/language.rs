@@ -1301,7 +1301,7 @@ pub fn sizes<'a>(src: &str, places: impl Into<Places<'a>>, lib: &str) -> Vec<cra
 }
 
 /// ユーザ仮想データセット（.vds）と、仮想データセットになる定義（.ysgio）の、ファイルの名前（拡張子つき。ツリーで、名前に拡張子を付けて見分ける）
-pub fn virtual_members<'a>(src: &str, places: impl Into<Places<'a>>, lib: &str) -> Vec<String> {
+pub fn virtual_members<'a>(src: &str, places: impl Into<Places<'a>>, lib: &str) -> Vec<(String, String)> {
     catalog_for(&lex(src, src.len()).0, places.into()).virtual_members(lib)
 }
 

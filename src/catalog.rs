@@ -141,11 +141,17 @@ impl Catalog {
     }
 
     /// ユーザ仮想データセット（.vds）と、CSV の取り込み・書き出しでない定義（.ysgio）の名前（ツリーで、定義のファイルの印を付ける）
-    /// 返すのは、定義のファイルの名前（拡張子つき。「祝日.vds」「埋め込み.ysgio」）
-    pub fn virtual_members(&self, lib: &str) -> Vec<String> {
+    /// 返すのは、(名前, 種類)。種類は vds・api・embedding（.ysgio の type =）。読めない定義は空
+    pub fn virtual_members(&self, lib: &str) -> Vec<(String, String)> {
         let Some(libraries) = self.libraries.as_ref().filter(|_| self.has_library(lib) && !lib.eq_ignore_ascii_case(SYS)) else { return Vec::new() };
         let file = |name: String| match libraries.resolve_input(&format!("{lib}.{name}")) {
-            Ok(Member::Vds(path)) => path.file_name().map(|f| f.to_string_lossy().into_owned()),
+            Ok(Member::Vds(path)) => {
+                let kind = match path.extension() {
+                    Some(e) if e.eq_ignore_ascii_case("vds") => "vds".to_string(),
+                    _ => std::fs::read_to_string(&path).ok().and_then(|text| crate::vds_toml::def_kind(&text)).unwrap_or_default(),
+                };
+                Some((name, kind))
+            }
             _ => None,
         };
         self.members(lib).into_iter().filter_map(file).collect()
@@ -342,7 +348,7 @@ mod tests {
         assert_eq!(c.columns("c.得意先_東"), [("コード".to_string(), "文字列".to_string()), ("名_前".to_string(), "文字列".to_string())]);
         assert!(!c.columns("m.祝日").is_empty());
         assert!(c.sizes("c").is_empty() && c.sizes("m").is_empty(), "CSV と仮想データセットに Row Group は無い");
-        assert_eq!(c.virtual_members("m"), ["祝日.vds"]);
+        assert_eq!(c.virtual_members("m"), [("祝日".to_string(), "vds".to_string())]);
         assert!(c.virtual_members("c").is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }

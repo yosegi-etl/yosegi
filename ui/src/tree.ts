@@ -46,16 +46,17 @@ export function createTree(container: HTMLElement, context: () => { source: stri
       const nodes = await Promise.all(libraries.map(libraryNode));
       if (mine !== seq) return;
       bindsChanged = false;
-      // 2段に分ける（利用者の指定）: 上に「データライブラリ」（work、線、利用者のライブラリ）、
-      // そのすぐ下に「システムライブラリ」（sys）。どちらも中身の分だけの高さで、上に詰める
+      // 2段に分ける（利用者の指定）: 上に「データ」（work、線、利用者のライブラリ）、
+      // そのすぐ下に「組み込み」（sys）。どちらも中身の分だけの高さで、上に詰める
       const named = (name: string) => (lib: Library) => lib.name.toLowerCase() === name;
-      const section = (cls: string, title: string, ...picks: ((lib: Library) => boolean)[]) => {
+      const section = (cls: string, title: string, about: string, ...picks: ((lib: Library) => boolean)[]) => {
         const old = container.querySelector(`:scope > .${cls} > .tree-list`);
         const box = document.createElement("div");
         box.className = `tree-section ${cls}`;
         const head = document.createElement("div");
         head.className = "tree-section-head";
         head.textContent = title;
+        head.title = about;
         const list = document.createElement("div");
         list.className = "tree-list";
         // まとまり（picks）の間に、線を引く（空のまとまりには引かない）
@@ -64,30 +65,19 @@ export function createTree(container: HTMLElement, context: () => { source: stri
           if (part.length && list.childElementCount) list.append(document.createElement("hr"));
           list.append(...part);
         }
-        box.append(head, list);
+        // 上の段の見出しは、ボタンと並ぶので、index.html にある
+        box.append(...(title ? [head] : []), list);
         return { box, list, top: old?.scrollTop ?? 0 };
       };
       const sections = [
-        section("tree-data", tx("データライブラリ"), (lib) => named("work")(lib) || named("bind")(lib), (lib) => !named("work")(lib) && !named("bind")(lib) && !named("sys")(lib)),
-        section("tree-system", tx("システムライブラリ (仮想データセット)"), named("sys")),
+        section("tree-data", "", "", (lib) => named("work")(lib) || named("bind")(lib), (lib) => !named("work")(lib) && !named("bind")(lib) && !named("sys")(lib)),
+        section("tree-system", tx("組み込み"), tx("初めからある仮想データセット（sys）"), named("sys")),
       ];
-      // 「データライブラリ」の何もない所を右クリックすると、ライブラリの定義を足すメニューが出る（利用者の指定）。
-      // Excel と CSV は、設定のウインドウが開く。ほかの種類は、まだメニューだけ（選んでも、何も起きない）
+      // 「データ」の何もない所を右クリックすると、見出しの「＋」と同じメニューが出る
       sections[0].box.addEventListener("contextmenu", (e) => {
         if (e.target instanceof Element && e.target.closest("details, summary")) return;
         e.preventDefault();
-        showMenu(e.clientX, e.clientY, [
-          [
-            tx("インポート設定の追加"),
-            [
-              [tx("Parquet のフォルダ（LIB）…"), () => addLibrary("parquet")],
-              [tx("CSV のフォルダ（CSV）…"), () => addLibrary("csv")],
-              [tx("Excel のファイル（EXCEL）…"), () => addLibrary("excel")],
-              [tx("HIVE 形式の Parquet（HIVE）…"), () => addLibrary("hive")],
-              [tx("DB の表（ODBC）…"), () => addLibrary("odbc")],
-            ],
-          ],
-        ]);
+        addMenu(e.clientX, e.clientY);
       });
       container.replaceChildren(...sections.map((s) => s.box));
       for (const s of sections) s.list.scrollTop = s.top;
@@ -95,6 +85,17 @@ export function createTree(container: HTMLElement, context: () => { source: stri
     } catch (e) {
       if (mine === seq) container.replaceChildren(note(tx("ライブラリを読めませんでした: ") + String(e)));
     }
+  }
+
+  /** ライブラリの文を足すメニュー（見出しの「＋」と、何もない所の右クリック） */
+  function addMenu(x: number, y: number) {
+    showMenu(x, y, [
+      [tx("Parquet のフォルダ（LIB）…"), () => addLibrary("parquet")],
+      [tx("CSV のフォルダ（CSV）…"), () => addLibrary("csv")],
+      [tx("Excel のファイル（EXCEL）…"), () => addLibrary("excel")],
+      [tx("HIVE 形式の Parquet（HIVE）…"), () => addLibrary("hive")],
+      [tx("DB の表（ODBC）…"), () => addLibrary("odbc")],
+    ]);
   }
 
   async function libraryNode(lib: Library): Promise<HTMLElement> {
@@ -193,9 +194,9 @@ export function createTree(container: HTMLElement, context: () => { source: stri
   async function libraryContents(lib: Library): Promise<HTMLElement[]> {
     if (lib.note) return [note(lib.note)];
     const names = await invoke<string[]>("list_datasets", { ...context(), library: lib.name });
-    const virtuals = await invoke<string[]>("list_definitions", { ...context(), library: lib.name }).catch((): string[] => []);
-    // 仮想データセットの定義: 名前（小文字）→ 定義のファイルの名前（祝日.vds・埋め込み.ysgio）
-    const virtualFile = new Map(virtuals.map((file) => [file.replace(/\.[^.]*$/, "").toLowerCase(), file]));
+    const virtuals = await invoke<[string, string][]>("list_definitions", { ...context(), library: lib.name }).catch((): [string, string][] => []);
+    // 仮想データセットの定義: 名前（小文字）→ 種類（vds・api・embedding。読めない定義は空）
+    const virtualFile = new Map(virtuals.map(([name, kind]) => [name.toLowerCase(), kind]));
     const datasets = names;
     // 版のあるデータセット（UPDATE・DELETE で更新したもの。リファレンス 7章）には、印を付ける:
     // ほかの道具からは最初の姿（版 1）しか見えないので、このエンジンでだけ正しく読めることを知らせる
@@ -213,11 +214,11 @@ export function createTree(container: HTMLElement, context: () => { source: stri
       const full = `${lib.name}.${name}`;
       const table = tables.get(full.toLowerCase());
       const version = versions.get(full.toLowerCase());
-      // 定義（.vds・.ysgio）の仮想データセットは、印を付けず、名前に拡張子を付けて見分ける（sys は定義のファイルが無いので、名前だけ）
+      // 定義（.vds・.ysgio）の仮想データセットは、スクリプトに書く名前で出し、印と、右の種類で見分ける
       const vds = lib.name.toLowerCase() !== "sys" ? virtualFile.get(name.toLowerCase()) : undefined;
       // sys の中は、スクリプトに書く形（sys.dfor）で出す（上の「sys」の項目を無くしたため）
       const by = partitions.get(full.toLowerCase());
-      const node = datasetNode(full, vds ? vds : lib.name.toLowerCase() === "sys" ? full : name, table !== undefined ? (table ? tx("テーブル") : tx("シート")) : by === undefined ? "" : by.length ? `partition=(${by.join(" ")})` : tx("分けていません"));
+      const node = datasetNode(full, lib.name.toLowerCase() === "sys" ? full : name, vds !== undefined ? (DEF_KINDS[vds]?.label ?? tx("定義")) : table !== undefined ? (table ? tx("テーブル") : tx("シート")) : by === undefined ? "" : by.length ? `partition=(${by.join(" ")})` : tx("分けていません"));
       // 行を足しただけ（INSERT）のデータセットは、ふつうの Parquet と同じ（印は付けない。まとめ直しも要らない）
       if (version === undefined || onlyInserted.has(full.toLowerCase())) return [name, node];
       return [
@@ -259,7 +260,11 @@ export function createTree(container: HTMLElement, context: () => { source: stri
       n.querySelector("summary")!.prepend(mark);
       return n;
     };
-    return Promise.all([...files.map((name) => withIcon(dataset(name)[1])), ...definitions.map((name) => dataset(name)[1])]);
+    return Promise.all([...files.map((name) => withIcon(dataset(name)[1])), ...definitions.map(async (name) => {
+      const n = await dataset(name)[1];
+      n.querySelector("summary")!.prepend(icon(DEF_KINDS[virtualFile.get(name.toLowerCase())!]?.icon ?? PAGE_ICON));
+      return n;
+    })]);
   }
 
   async function datasetNode(dataset: string, name: string, about = ""): Promise<HTMLElement> {
@@ -347,6 +352,7 @@ export function createTree(container: HTMLElement, context: () => { source: stri
   return {
     /** スクリプトが変わったとき: LIB が変わっていれば作り直す */
     update: () => refresh(false),
+    addMenu,
     /** フォルダを読み直して作り直す */
     reload: () => refresh(true),
   };
@@ -396,6 +402,17 @@ const PAGE_ICON = PAGE("#8a70c0", "#e6e0f5") + '<path d="M5 8h6M5 10.2h6M5 12.4h
 export const ENV_ICON =
   '<rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="#fff" stroke="#8a70c0"/>' +
   '<path d="M4 6.2l2.4 1.9L4 10" fill="none" stroke="#8a70c0" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 10.6h3.6" stroke="#8a70c0" stroke-width="1.2" stroke-linecap="round"/>';
+
+/** API の定義の印: 雲（Web から読む） */
+const API_ICON =
+  '<path d="M4.6 12.5a3 3 0 0 1-.4-5.97 4 4 0 0 1 7.7.5 2.75 2.75 0 0 1-.4 5.47z" fill="#e6e0f5" stroke="#8a70c0" stroke-linejoin="round"/><path d="M8 7.6v3.2M6.6 9.6L8 11l1.4-1.4" fill="none" stroke="#8a70c0" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>';
+
+/** 定義の種類（list_definitions の返す種類）ごとの、印と、名前の右に出す言葉 */
+const DEF_KINDS: Record<string, { icon: string; label: string }> = {
+  api: { icon: API_ICON, label: "API" },
+  embedding: { icon: PAGE_ICON, label: tx("埋め込み") },
+  vds: { icon: PAGE_ICON, label: ".vds" },
+};
 
 /** sys の区分（エンジンの virtual_ds::GROUPS の名前）ごとの印 */
 const SYS_ICONS: Record<string, string> = { "日付・時刻": CALENDAR_ICON, データ: PAGE_ICON, システム: ENV_ICON };
