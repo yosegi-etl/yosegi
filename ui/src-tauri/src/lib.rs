@@ -1666,25 +1666,73 @@ struct ExportEdit {
     code: String,
 }
 
+/// 新しく足す出力先のフォルダが無ければ、知らせる（実行したときのエラーを、先に）
+fn check_new_folder(text: &str, folder: &str, statement: Option<&str>, target: &str, work: &WorkState) -> Result<(), String> {
+    if statement.is_none_or(|s| s.starts_with("ODBC")) {
+        return Ok(());
+    }
+    let lib = target.split('.').next().unwrap_or_default();
+    let found = language::libraries(text, Places { base: Path::new(folder.trim()), work: work.path().as_deref() }).into_iter().find(|l| l.name.eq_ignore_ascii_case(lib));
+    match found.filter(|l| l.note.as_deref() == Some("フォルダが見つかりません")) {
+        Some(l) => Err(format!("フォルダ「{}」がありません（先に作っておきます。「選択…」の画面でも作れます）", l.written)),
+        None => Ok(()),
+    }
+}
+
+/// 差し込んだ文（ライブラリの文と、lines の行）に誤りがあれば、その説明（前からある誤りは、ここでは出さない）
+fn check_inserted(text: &str, statement: Option<&str>, lines: std::ops::Range<usize>) -> Result<(), String> {
+    let lib_line = statement.and_then(|s| text.lines().position(|l| l == s)).map(|n| n + 1);
+    match language::check(text).into_iter().find(|d| !d.warning && (Some(d.line) == lib_line || lines.contains(&d.line))) {
+        Some(d) => Err(d.message),
+        None => Ok(()),
+    }
+}
+
+/// ステップの右クリック →「エクスポート設定…」のウインドウに出すもの（insert::StepExport）
+#[derive(Serialize)]
+struct StepExport {
+    variables: Vec<StreamColumn>,
+    complete: bool,
+    grouped: bool,
+    taken: Vec<String>,
+    name: String,
+}
+
+/// line 行目は、「エクスポート設定…」を使えるステップの中か（右クリックのメニューに出すか）
+#[tauri::command]
+fn in_step(source: &str, line: usize) -> bool {
+    insert::in_closed_step(source, line)
+}
+
+/// line 行目を含むステップの変数など
+#[tauri::command(async)]
+fn step_export(source: String, folder: String, line: usize, work: State<'_, WorkState>) -> Option<StepExport> {
+    let work = work.path();
+    let s = insert::step_export(&source, line, Places { base: Path::new(folder.trim()), work: work.as_deref() })?;
+    let variables = s.variables.into_iter().map(|(name, ty, writable)| StreamColumn { name, ty, writable }).collect();
+    Some(StepExport { variables, complete: s.complete, grouped: s.grouped, taken: s.taken, name: s.name })
+}
+
+/// line 行目を含むステップの RUN; の前に、target へ書き出す OUTPUT を差し込む。
+/// names は、drop が false なら書き出す変数、true なら除く変数（空なら全部を書き出す）
+#[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
+fn step_export_code(source: String, folder: String, line: usize, statement: Option<String>, target: String, names: Vec<String>, drop: bool, work: State<'_, WorkState>) -> Result<ExportEdit, String> {
+    let (text, line, output) = insert::with_step_output(&source, line, statement.as_deref(), &target, &names, drop).ok_or("差し込むステップが見つかりません")?;
+    check_new_folder(&text, &folder, statement.as_deref(), &target, &work)?;
+    check_inserted(&text, statement.as_deref(), line..line + 1)?;
+    let code = statement.map_or(output.clone(), |s| format!("{s}\n\n{output}"));
+    Ok(ExportEdit { text, line, code })
+}
+
 /// データセット dataset を target（ライブラリ.名前）に書き出すコードを、スクリプトに差し込む。
 /// statement は、新しく足すライブラリの文（今あるライブラリに書くなら None）。差し込んだ結果に誤りがあれば、その説明
 #[tauri::command(async)]
 fn export_code(source: String, folder: String, statement: Option<String>, dataset: String, target: String, work: State<'_, WorkState>) -> Result<ExportEdit, String> {
     let (text, line) = language::with_export(&source, statement.as_deref(), &dataset, &target);
-    // 新しく足す出力先のフォルダが無ければ、ここで知らせる（実行したときのエラーを、先に）
-    if statement.as_deref().is_some_and(|s| !s.starts_with("ODBC")) {
-        let lib = target.split('.').next().unwrap_or_default();
-        let found = language::libraries(&text, Places { base: Path::new(folder.trim()), work: work.path().as_deref() }).into_iter().find(|l| l.name.eq_ignore_ascii_case(lib));
-        if let Some(l) = found.filter(|l| l.note.as_deref() == Some("フォルダが見つかりません")) {
-            return Err(format!("フォルダ「{}」がありません（先に作っておきます。「選択…」の画面でも作れます）", l.written));
-        }
-    }
+    check_new_folder(&text, &folder, statement.as_deref(), &target, &work)?;
     let step = language::export_step(&dataset, &target);
-    // 差し込んだ文（ライブラリの文と、ステップの 3 行）の誤りだけを見る（前からある誤りは、ここでは出さない）
-    let lib_line = statement.as_deref().and_then(|s| text.lines().position(|l| l == s)).map(|n| n + 1);
-    if let Some(d) = language::check(&text).into_iter().find(|d| !d.warning && (Some(d.line) == lib_line || (line..line + 3).contains(&d.line))) {
-        return Err(d.message);
-    }
+    check_inserted(&text, statement.as_deref(), line..line + 3)?;
     let code = match &statement {
         Some(s) => format!("{s}\n\n{step}"),
         None => step,
@@ -2051,6 +2099,9 @@ pub fn run() {
             excel_entries,
             with_library,
             export_code,
+            in_step,
+            step_export,
+            step_export_code,
             library_statement,
             odbc_sources,
             reset_bind,

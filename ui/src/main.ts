@@ -15,7 +15,7 @@ import { createTablesView } from "./tables";
 import { createTabs } from "./tabs";
 import { createBindLog } from "./bindlog";
 import { createTree, isBuiltin } from "./tree";
-import { askExport, type ExportChoice } from "./export";
+import { askExport, type ExportChoice, type ExportSource, type StepExport } from "./export";
 import { askCsvLibrary, askExcelLibrary, askOdbcLibrary, askParquetLibrary, askHiveLibrary, type Editing } from "./libdef";
 import { createFlow, type FlowStep, type Progress } from "./flow";
 import { copyName, showMenu } from "./vds";
@@ -154,15 +154,27 @@ const tree = createTree($("#tree"), context, (d, v) => tabs.open(d, v), async (k
 async function exportDataset(dataset: string) {
   const model = editor.getModel()!;
   const at = context();
-  const made = (c: ExportChoice) => invoke<{ text: string; line: number; code: string }>("export_code", { source: model.getValue(), folder: at.folder, statement: c.statement, dataset, target: c.target });
+  const made = (c: ExportChoice) => invoke<ExportEdit>("export_code", { source: model.getValue(), folder: at.folder, statement: c.statement, dataset, target: c.target });
   const rows = () => invoke<{ columns: string[]; numeric: boolean[]; rows: (string | null)[][] }>("preview_dataset", { source: at.source, folder: at.folder, dataset });
-  const choice = await askExport(dataset, at, rows, async (c) => (await made(c)).code);
+  await insertExport({ dataset, rows }, made);
+}
+/** ステップの右クリック →「エクスポート設定…」: 変数と出力先を選んでもらい、line 行目を含むステップの RUN; の前に OUTPUT を差し込む */
+async function exportStep(line: number) {
+  const model = editor.getModel()!;
+  const at = context();
+  const step = await invoke<StepExport | null>("step_export", { source: at.source, folder: at.folder, line });
+  if (!step) return;
+  await insertExport({ step }, (c) => invoke<ExportEdit>("step_export_code", { source: model.getValue(), folder: at.folder, line, statement: c.statement, target: c.target, names: c.names, drop: c.drop }));
+}
+type ExportEdit = { text: string; line: number; code: string };
+async function insertExport(from: ExportSource, made: (c: ExportChoice) => Promise<ExportEdit>) {
+  const choice = await askExport(from, context(), async (c) => (await made(c)).code);
   if (!choice) return;
   const edit = await made(choice).catch(() => null);
   if (!edit) return;
   tabs.showScript();
   editor.pushUndoStop();
-  editor.executeEdits("export", [{ range: model.getFullModelRange(), text: edit.text }]);
+  editor.executeEdits("export", [{ range: editor.getModel()!.getFullModelRange(), text: edit.text }]);
   editor.pushUndoStop();
   editor.setPosition({ lineNumber: edit.line, column: 1 });
   editor.revealLineInCenter(edit.line);
@@ -1092,7 +1104,7 @@ placeRunButtons();
 updateRunButtons();
 
 // エディタ本体の右クリック: 切り取り・コピー・貼り付け。行番号の左は、止める点の条件（debug.ts）
-editor.onContextMenu((e) => {
+editor.onContextMenu(async (e) => {
   if (e.target.type === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN) return;
   // 選んだ範囲の外なら、押した所へカーソルを移す
   const at = e.target.position;
@@ -1107,10 +1119,14 @@ editor.onContextMenu((e) => {
   const copy = command(tx("コピー"), "editor.action.clipboardCopyAction");
   // デバッグの間は書き換えられないので、コピーだけ
   const readOnly = editor.getOption(monaco.editor.EditorOption.readOnly);
+  // STREAM から RUN; までの行なら、そのステップの書き出しも
+  const line = at?.lineNumber;
+  const inStep = !readOnly && line !== undefined && (await invoke<boolean>("in_step", { source: editor.getValue(), line }).catch(() => false));
+  const exporting: [string, () => void][] = inStep ? [[tx("エクスポート設定…"), () => void exportStep(line)]] : [];
   showMenu(
     e.event.browserEvent.clientX,
     e.event.browserEvent.clientY,
-    readOnly ? [copy] : [command(tx("切り取り"), "editor.action.clipboardCutAction"), copy, command(tx("貼り付け"), "editor.action.clipboardPasteAction")],
+    readOnly ? [copy] : [command(tx("切り取り"), "editor.action.clipboardCutAction"), copy, command(tx("貼り付け"), "editor.action.clipboardPasteAction"), ...exporting],
   );
 });
 

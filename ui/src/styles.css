@@ -241,6 +241,9 @@ details[open] > summary::before { transform: rotate(45deg); margin-bottom: 3px; 
 .vds .db-note { white-space: pre-wrap; margin: 4px 0; }
 .vds .left { font-size: 13px; }
 .vds .columns { max-height: 30vh; overflow: auto; border: 1px solid var(--wis-line); padding: 4px; min-height: 30px; margin-top: 6px; }
+.export .columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); max-height: 22vh; margin-top: 0; }
+.export h3 label { font-weight: normal; color: #222; font-size: 12px; }
+.export .hint.note { color: #8a5a00; }
 .vds .column-row { display: grid; grid-template-columns: 1fr 150px 1fr 28px; gap: 6px; margin: 2px 0; }
 .vds .column-row input, .vds .column-row select { font: inherit; min-width: 0; }
 .vds .column-buttons { display: flex; gap: 8px; margin: 6px 0 2px; }

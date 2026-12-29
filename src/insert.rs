@@ -129,6 +129,91 @@ pub fn stream_columns<'a>(src: &str, dataset: &str, places: impl Into<Places<'a>
     columns.into_iter().map(|(name, ty)| (name.clone(), ty, writable(&name))).collect()
 }
 
+/// ステップの右クリック →「エクスポート設定…」のウインドウに出すもの
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StepExport {
+    /// ステップの終わり（RUN; の前）で使える変数: (名前, 型。分からなければ空, スクリプトに書ける名前か)
+    pub variables: Vec<(String, String, bool)>,
+    /// 変数を全部調べられたか（まだ実行していない work のデータセットなどを読むステップは、false）
+    pub complete: bool,
+    /// GROUPBY のあるステップか（足す OUTPUT は、集計する前の行を書く）
+    pub grouped: bool,
+    /// もう読み書きしているデータセット（同じ名前には書かせない。2 回書くと、行が重なる）
+    pub taken: Vec<String>,
+    /// STREAM で読むデータセットの名前（ライブラリ名なし。出力の名前の初めの値）
+    pub name: String,
+}
+
+/// line 行目を含む STREAM のステップの、文と、RUN; / LIVE; の位置。ステップの外・閉じていないステップなら None
+fn closed_step<'t, 'a>(src: &str, toks: &'t [Tok<'a>], line: usize) -> Option<(Vec<Stmt<'t, 'a>>, usize)> {
+    let end_line = |at: usize| src[..at].matches('\n').count() + 1;
+    let step = steps(src).into_iter().find(|s| s.line <= line && line <= end_line(s.range.end))?;
+    let stmts: Vec<Stmt> = toks
+        .split_inclusive(|(_, t)| *t == Lex::Sym(';'))
+        .map(|t| Stmt { start: t[0].0, end: 0, toks: t })
+        .filter(|s| step.range.contains(&s.start))
+        .collect();
+    let last = stmts.last().filter(|s| s.first_is("RUN") || s.first_is("LIVE"))?.start;
+    stmts[0].first_is("STREAM").then_some((stmts, last))
+}
+
+/// line 行目は、「エクスポート設定…」を使えるステップの中か
+pub fn in_closed_step(src: &str, line: usize) -> bool {
+    closed_step(src, &lex(src, src.len()).0, line).is_some()
+}
+
+/// line 行目を含むステップの、「エクスポート設定…」のウインドウに出すもの
+pub fn step_export<'a>(src: &str, line: usize, places: impl Into<Places<'a>>) -> Option<StepExport> {
+    let (toks, _) = lex(src, src.len());
+    let catalog = catalog_for(&toks, places.into());
+    let (stmts, _) = closed_step(src, &toks, line)?;
+    let variables = variables_of(stmts.iter().map(|s| s.toks), &catalog).into_iter().map(|(name, ty)| (name.clone(), ty, writable(&name))).collect();
+    let (mut complete, mut taken) = (true, Vec::new());
+    for s in &stmts {
+        let reads = s.first_is("STREAM") || s.first_is("LOOKUP") || s.first_is("FOREACH");
+        let writes = s.first_is("OUTPUT") || s.first_is("GROUPBY");
+        let values = s.first_is("FOREACH") && matches!(s.toks.get(2), Some((_, Lex::Word(w))) if w.eq_ignore_ascii_case("in"));
+        if let (true, Some(dataset)) = ((reads && !values) || writes, dataset_of(s.toks)) {
+            // keep= の無い読み込みで列が分からなければ、変数はほかにもあるかもしれない
+            complete &= !reads || pairs_of(s.toks, "keep").is_some() || !catalog.columns(&dataset).is_empty();
+            taken.push(dataset);
+        }
+    }
+    let name = taken.first().map(|d| d.split_once('.').map_or(d.as_str(), |(_, m)| m).trim_end_matches(':').to_string()).unwrap_or_default();
+    let grouped = stmts.iter().any(|s| s.first_is("GROUPBY"));
+    Some(StepExport { variables, complete, grouped, taken, name })
+}
+
+/// ステップの RUN; の前に OUTPUT を足したスクリプトと、OUTPUT の行（1 から）、足した文。
+/// statement は、新しく足すライブラリの文。names は、drop が false なら書き出す変数、true なら除く変数（空なら、どちらも書かない＝全部）
+pub fn with_step_output(src: &str, line: usize, statement: Option<&str>, target: &str, names: &[String], drop: bool) -> Option<(String, usize, String)> {
+    let (toks, _) = lex(src, src.len());
+    let (_, at) = closed_step(src, &toks, line)?;
+    let option = match names {
+        [] => String::new(),
+        [one] => format!(" {}={one}", if drop { "drop" } else { "keep" }),
+        _ => format!(" {}=({})", if drop { "drop" } else { "keep" }, names.join(" ")),
+    };
+    let output = format!("OUTPUT {}{option};", written_name(target));
+    let newline = if src.contains("\r\n") { "\r\n" } else { "\n" };
+    let head = src[..at].rfind('\n').map_or(0, |n| n + 1);
+    let indent = &src[head..at];
+    // RUN; が行の頭にあれば、その前の行に。同じ行にほかの文があれば、行を分けて入れる
+    let (cut, added) = if indent.trim().is_empty() {
+        (head, format!("{indent}   {output}{newline}"))
+    } else {
+        (at, format!("{newline}   {output}{newline}"))
+    };
+    let before = src[..cut].matches('\n').count() + 1 + usize::from(cut == at && cut != head);
+    let text = format!("{}{added}{}", &src[..cut], &src[cut..]);
+    let Some(statement) = statement else { return Some((text, before, output)) };
+    // ライブラリの文を足すと、それより下の OUTPUT は 1 行下がる
+    let whole = crate::language::with_library(&text, statement);
+    let same = text.bytes().zip(whole.bytes()).take_while(|(a, b)| a == b).count();
+    let moved = usize::from(same < cut + added.len());
+    Some((whole, before + moved, output))
+}
+
 /// スクリプトに書ける名前か
 pub(crate) fn writable(name: &str) -> bool {
     crate::parser::parse(&format!("STREAM a.b keep={name}; RUN;")).is_ok_and(|p| p.stream.var == [name])
@@ -375,6 +460,31 @@ mod tests {
         assert!(s.starts_with("  /* 顧客ID から 全部の列 を取得 */\n  foreach 売上.顧客マスタ "), "{s}");
         let s = snippet(LookupChoice { foreach: true, vars: pairs(&[("顧客名", "")]), ..Default::default() });
         assert!(s.starts_with("  /* 売上.顧客マスタ から 顧客名 を取得 */\n  foreach 売上.顧客マスタ "), "{s}");
+    }
+
+    #[test]
+    fn ステップに_output_を足す() {
+        let src = "LIB 売上 'data';\nSTREAM 売上.売上明細;\n   倍 = 売上 * 2;\n   GROUPBY work.計 key=顧客ID sum=倍;\nRUN;\n\nSTREAM work.計;\nRUN;\n";
+        let base = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let f = step_export(src, 2, base).unwrap();
+        let names: Vec<&str> = f.variables.iter().map(|(n, ..)| n.as_str()).collect();
+        assert!(["顧客ID", "売上", "倍"].iter().all(|n| names.contains(n)), "{names:?}");
+        assert_eq!((f.grouped, f.name.as_str(), f.taken), (true, "売上明細", vec!["売上.売上明細".to_string(), "work.計".to_string()]));
+        // STREAM の行から RUN; の行まで。間の空の行・ライブラリの文は、ステップの外
+        assert_eq!((1..=8).map(|l| in_closed_step(src, l)).collect::<Vec<_>>(), [false, true, true, true, true, false, true, true]);
+        // まだ作っていない work を読むなら、変数が全部は分からない
+        assert!(!step_export(src, 7, base).unwrap().complete);
+
+        let names = ["顧客ID".to_string(), "倍".to_string()];
+        let (text, line, _) = with_step_output(src, 3, Some("CSV_W 出 'out';"), "出.明細", &names, false).unwrap();
+        assert_eq!(text.lines().nth(line - 1), Some("   OUTPUT 出.明細 keep=(顧客ID 倍);"));
+        assert_eq!((text.lines().nth(1), text.lines().nth(line)), (Some("CSV_W 出 'out';"), Some("RUN;")));
+        let (text, line, _) = with_step_output(src, 8, None, "出.月次 集計", &[], false).unwrap();
+        assert_eq!((line, text.lines().nth(7)), (8, Some("   OUTPUT 出.'月次 集計';")));
+        // RUN; の前に文があるとき・改行が CRLF のとき・閉じていないとき
+        assert_eq!(with_step_output("STREAM a.b; RUN;", 1, None, "w.c", &names[..1], true).unwrap(), ("STREAM a.b; \n   OUTPUT w.c drop=顧客ID;\nRUN;".to_string(), 2, "OUTPUT w.c drop=顧客ID;".to_string()));
+        assert_eq!(with_step_output("STREAM a.b;\r\nRUN;\r\n", 1, None, "w.c", &[], false).unwrap().0, "STREAM a.b;\r\n   OUTPUT w.c;\r\nRUN;\r\n");
+        assert_eq!(with_step_output("STREAM a.b;\n x = 1;\n", 1, None, "w.c", &[], false), None);
     }
 
     #[test]

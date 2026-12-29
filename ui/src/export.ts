@@ -3,13 +3,28 @@
 // 作ったコードは、呼んだ側がエディタに差し込む（書き出しはスクリプトに残り、実行すると書き出される）
 import { tx } from "./i18n";
 import { invoke } from "@tauri-apps/api/core";
-import { el, previewPart } from "./lookup";
+import { el, previewPart, type Preview } from "./lookup";
 
 /** 選んだ出力先。statement は、新しく足すライブラリの文（今あるライブラリに書くなら null）。target は「ライブラリ.名前」 */
 export interface ExportChoice {
   statement: string | null;
   target: string;
+  /** ステップの変数を選んだとき: drop が false なら書き出す変数、true なら除く変数（空なら全部） */
+  names: string[];
+  drop: boolean;
 }
+
+/** ステップの変数など（ui/src-tauri/src/lib.rs の StepExport） */
+export interface StepExport {
+  variables: { name: string; ty: string; writable: boolean }[];
+  complete: boolean;
+  grouped: boolean;
+  taken: string[];
+  name: string;
+}
+
+/** 何を書き出すか: データセットの全部の行（rows は見本）か、ステップの 1 行ずつ */
+export type ExportSource = { dataset: string; rows: Preview<ExportChoice>["rows"] } | { step: StepExport };
 
 /** 書けるライブラリ（list_libraries が返すもののうち、使うもの） */
 interface Library {
@@ -47,14 +62,49 @@ function field(label: string, input: HTMLElement, hint = ""): HTMLElement {
   return row;
 }
 
+/** 書き出す変数を選ぶ欄。picked は、今の選び方（1 つも選んでいなければ null） */
+function variablesPart(step: StepExport) {
+  const checks = step.variables.map((v) => el("input", { type: "checkbox", checked: true, disabled: !v.writable }));
+  const all = el("input", { type: "checkbox", checked: true });
+  const count = el("span", { className: "hint" });
+  const show = () => {
+    const on = checks.filter((c) => c.checked).length;
+    all.checked = on === checks.length;
+    all.indeterminate = on > 0 && on < checks.length;
+    count.textContent = tx(`{0} 個中 {1} 個`, String(checks.length), String(on));
+  };
+  all.addEventListener("change", () => {
+    checks.forEach((c) => (c.checked = c.disabled || all.checked));
+    show();
+  });
+  checks.forEach((c) => c.addEventListener("change", show));
+  show();
+  const list = el("div", { className: "columns" }, ...step.variables.map((v, i) => el("div", { className: "row" }, el("label", {}, checks[i], " " + v.name, el("span", { className: "detail", textContent: v.ty })))));
+  const nodes: Node[] = [el("h3", {}, tx("書き出す変数"), el("label", {}, all, tx(" 全部")), count), list];
+  if (!step.complete) nodes.push(el("div", { className: "hint", textContent: tx("ほかにも変数があるかもしれません（読むデータセットの列が、まだ分かりません。前のステップを実行すると出ます）") }));
+  if (step.grouped) nodes.push(el("div", { className: "hint note", textContent: tx("書き出すのは、GROUPBY で集計する前の 1 行ずつです。集計の結果は、できたデータセットの右クリックから書き出せます") }));
+  const picked = (): { names: string[]; drop: boolean } | null => {
+    const names = (on: boolean) => step.variables.filter((_, i) => checks[i].checked === on).map((v) => v.name);
+    const off = names(false);
+    if (!off.length) return { names: [], drop: false };
+    // 一覧に出せない変数や、keep= に書けない名前があるときは、外した変数を drop= で書く（keep= だと、その変数が黙って消える）
+    if (!step.complete || step.variables.some((v) => !v.writable)) return { names: off, drop: true };
+    return names(true).length ? { names: names(true), drop: false } : null;
+  };
+  return { nodes, picked };
+}
+
 /** エクスポートのウインドウ。「挿入」を押したら、選んだ出力先を返す（やめたら null）。
- * folder は相対パスの基準。code は、選んだ出力先で挿入するコード（誤りがあれば、その説明を投げる） */
-export async function askExport(dataset: string, context: { source: string; folder: string }, rows: () => Promise<{ columns: string[]; numeric: boolean[]; rows: (string | null)[][] }>, code: (choice: ExportChoice) => Promise<string>): Promise<ExportChoice | null> {
+ * context.folder は相対パスの基準。code は、選んだ出力先で挿入するコード（誤りがあれば、その説明を投げる） */
+export async function askExport(from: ExportSource, context: { source: string; folder: string }, code: (choice: ExportChoice) => Promise<string>): Promise<ExportChoice | null> {
+  const step = "step" in from ? from.step : null;
+  const taken = "step" in from ? from.step.taken : [from.dataset];
+  const variables = step && variablesPart(step);
   // work・bind・sys は、出力先にしない
   const libraries = (await invoke<Library[]>("list_libraries", context).catch((): Library[] => [])).filter((l) => !["work", "bind", "sys"].includes(l.name.toLowerCase()));
   const used = ["work", "bind", "sys", "youtube", ...libraries.map((l) => l.name.toLowerCase())];
   const sources = await invoke<[string, string][]>("odbc_sources").catch((): [string, string][] => []);
-  const member = dataset.slice(dataset.indexOf(".") + 1);
+  const member = "step" in from ? from.step.name : from.dataset.slice(from.dataset.indexOf(".") + 1);
   const usable = libraries.filter((l) => !blocked(l));
 
   // 出力先: 今あるライブラリから選ぶ ／ ライブラリを追加する
@@ -93,16 +143,17 @@ export async function askExport(dataset: string, context: { source: string; fold
   /** 今の選び方（まだ決まらなければ null） */
   const choice = (): ExportChoice | null => {
     const out = name.value.trim();
-    if (!out) return null;
-    if (useOld.checked) return library.value ? { statement: null, target: `${library.value}.${out}` } : null;
+    const vars = variables ? variables.picked() : { names: [], drop: false };
+    if (!out || !vars) return null;
+    if (useOld.checked) return library.value ? { statement: null, target: `${library.value}.${out}`, ...vars } : null;
     const k = kindNow();
     const lib = libName.value.trim();
     const at = k === "odbc" ? (dsn.value ? `DSN=${dsn.value}` : "") : place.value.trim();
     if (!lib || !at) return null;
-    return { statement: `${KINDS[k].word} ${lib} ${quoted(at)};`, target: `${lib}.${out}` };
+    return { statement: `${KINDS[k].word} ${lib} ${quoted(at)};`, target: `${lib}.${out}`, ...vars };
   };
   let bad = "";
-  const shown = previewPart<ExportChoice>({ rows, code: (c) => code(c).catch(() => null) }, () => choice());
+  const shown = previewPart<ExportChoice>({ rows: "rows" in from ? from.rows : async () => ({ columns: [], numeric: [], rows: [] }), code: (c) => code(c).catch(() => null) }, () => choice());
 
   // まだ使われていないライブラリ名（出力・出力2・…）を入れておく
   const base = tx("出力");
@@ -128,9 +179,9 @@ export async function askExport(dataset: string, context: { source: string; fold
     const mine = ++seq;
     const c = choice();
     showFields();
-    const taken = useNew.checked && used.includes(libName.value.trim().toLowerCase());
-    let found = taken ? tx("既にこのライブラリ名は使用されています。") : "";
-    if (!found && c?.target.toLowerCase() === dataset.toLowerCase()) found = tx("元のデータセットと同じ名前です。別のライブラリか、別の名前にしてください");
+    const duplicate = useNew.checked && used.includes(libName.value.trim().toLowerCase());
+    let found = duplicate ? tx("既にこのライブラリ名は使用されています。") : "";
+    if (!found && c && taken.some((d) => d.toLowerCase() === c.target.toLowerCase())) found = step ? tx("このステップで、もう読み書きしている名前です。別のライブラリか、別の名前にしてください") : tx("元のデータセットと同じ名前です。別のライブラリか、別の名前にしてください");
     if (!found && c) found = await code(c).then(() => "", (e) => String(e));
     if (mine !== seq) return;
     bad = found;
@@ -148,9 +199,9 @@ export async function askExport(dataset: string, context: { source: string; fold
   const body = el(
     "form",
     { method: "dialog" },
-    el("h2", { textContent: tx(`{0} をエクスポート`, dataset) }),
-    ...shown.dataNodes,
-    el("h3", {}, tx("出力先"), el("span", { className: "hint", textContent: tx("実行すると、全部の行を書き出します") })),
+    el("h2", { textContent: "dataset" in from ? tx(`{0} をエクスポート`, from.dataset) : tx("このステップのエクスポート設定") }),
+    ...(variables ? variables.nodes : shown.dataNodes),
+    el("h3", {}, tx("出力先"), el("span", { className: "hint", textContent: step ? tx("RUN; の前まで来た行を、書き出します") : tx("実行すると、全部の行を書き出します") })),
     el("div", { className: "choices" }, el("label", {}, useOld, tx(" 今あるライブラリから選ぶ")), el("label", {}, useNew, tx(" ライブラリを追加する"))),
     libraryField,
     kindField,
