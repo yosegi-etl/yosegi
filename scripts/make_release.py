@@ -51,10 +51,10 @@ def make_samples():
     """samples.zip だけを作る（python scripts/make_release.py --samples）"""
     os.makedirs(OUT, exist_ok=True)
     with zipfile.ZipFile(os.path.join(OUT, "samples.zip"), "w", zipfile.ZIP_DEFLATED) as z:
-        for folder, _, files in os.walk(os.path.join(ROOT, "samples")):
-            for f in sorted(files):
-                path = os.path.join(folder, f)
-                z.write(path, os.path.relpath(path, ROOT))
+        # git に入っているファイルだけ（手元で試した書きかけを、配らないように）
+        listed = subprocess.run(["git", "-C", ROOT, "ls-files", "-z", "samples"], check=True, capture_output=True).stdout.decode("utf-8")
+        for name in sorted(n for n in listed.split("\0") if n):
+            z.write(os.path.join(ROOT, name), name)
         z.writestr("samples/データ/帳票/", "")  # CSV を書く例（14章）の書き出し先。空のフォルダは git に入らない
 
 
