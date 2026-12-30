@@ -12,7 +12,7 @@ STREAM yt.comments key=('動画ID' -> video_id) rows=200;
 RUN;
 ```
 
-| 欲しいもの | 使うもの | 鍵 |
+| 欲しいもの | 使うもの | `key=` のキー |
 |---|---|---|
 | 動画のコメント（最上位だけ） | [`yt.comments`](#252-コメントを読むcomments) | `video_id`（動画 ID） |
 | コメントへの返信 | [`yt.replies`](#253-返信を読むreplies) | `parent_id`（親のコメントの ID） |
