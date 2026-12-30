@@ -1,7 +1,7 @@
 //! システム仮想データセット（`sys` ライブラリ。spec §3A）。
 //!
 //! エンジンに組み込んである仮想データセット。外の定義（.vds）には頼らず、このファイルだけで完結する。
-//! 呼び出しの決まり（key=・where=・rows=・firstrow=・keep=）は、ユーザ仮想データセットと共通で、src/virtual_ds.rs が受け持つ。
+//! 呼び出しの決まり（key=・where=・rows=・row=・keep=）は、ユーザ仮想データセットと共通で、src/virtual_ds.rs が受け持つ。
 //! ここが受け持つのは「何があるか（一覧表）」「列」「行の作り方」だけ。
 //!
 //! 行の作り方は 3 通り:
@@ -31,9 +31,9 @@ pub const SYS: &str = "sys";
 pub enum SysDs {
     /// sys.for: 引数なし。列は行番号（増分 + 1）。名前は、文の keep= に書いた名前（書かなければ i の1つ）
     For,
-    /// sys.dfor: key=(基準日)。列は 基準日・日付・年・月・日・曜日 など。行の細かさ（1日・1週・1か月・四半期・1年ごと）は、文の keep= の列で決まる
+    /// sys.dfor: key=(start_date)。列は start_date・date・week_start・month_start・quarter_start・year_start。行の細かさ（1日・1週・1か月・四半期・1年ごと）は、文の keep= の列で決まる
     Date,
-    /// sys.tfor: key=(基準日時)。列は 基準日時・日時・日付・時・分・秒。行の細かさ（1秒・1分・1時間・1日ごと）は、文の keep= の列で決まる
+    /// sys.tfor: key=(start_datetime)。列は start_datetime・hour_start・minute_start・second_start。行の細かさ（1時間・1分・1秒ごと）は、文の keep= の列で決まる
     Time,
     /// さかのぼる向き（sys.desc_dfor・sys.desc_tfor。行の作り方は、進む向きと同じで、増分の符号だけが逆。base() で進む向きの種類になる）
     DateBackward,
@@ -141,8 +141,8 @@ impl SysDs {
     pub fn keep_default(&self) -> Option<&'static str> {
         match self.base() {
             SysDs::For => Some(FOR_DEFAULT),
-            SysDs::Date => Some("日付"),
-            SysDs::Time => Some("時"),
+            SysDs::Date => Some("date"),
+            SysDs::Time => Some("hour_start"),
             _ => None,
         }
     }
@@ -150,8 +150,8 @@ impl SysDs {
     /// keep= に書ける名前が決まっているもの（日付・時刻の細かさの列）は、その名前の並び（エディタが、一覧から選ぶ欄にする）。ほかは空
     pub fn keep_choices(&self) -> Vec<String> {
         match self.base() {
-            // 先頭の列は、key= の引数（基準日・基準日時）
-            SysDs::Date | SysDs::Time => self.base().columns().into_iter().skip(1).map(|c| c.name).collect(),
+            // key= の引数（start_date・start_datetime）は、細かさの列ではない
+            SysDs::Date | SysDs::Time => self.base().columns().into_iter().map(|c| c.name).filter(|name| Unit::of(name).is_some()).collect(),
             _ => Vec::new(),
         }
     }
@@ -169,7 +169,7 @@ impl SysDs {
         matches!(self.base(), SysDs::For)
     }
 
-    /// 1つの増分が必ず1行か（where= が無ければ、firstrow= 行目を直接作れる）。sys.dir・sys.file は、最初の増分で全部の行を返す
+    /// 1つの増分が必ず1行か（where= が無ければ、row= 行目を直接作れる）。sys.dir・sys.file は、最初の増分で全部の行を返す
     pub fn one_row_per_step(&self) -> bool {
         !matches!(self.base(), SysDs::Dir | SysDs::File | SysDs::Columns)
     }
@@ -230,19 +230,19 @@ impl SysDs {
             ],
             // 列は、細かさ 1 つにつき 1 つ（その区切りの始めの日時）。文の keep= に、どれか 1 つを書く
             SysDs::Time => vec![
-                col("基準日時", Kind::Timestamp.canonical_type()),
-                col("時", Kind::Timestamp.canonical_type()),
-                col("分", Kind::Timestamp.canonical_type()),
-                col("秒", Kind::Timestamp.canonical_type()),
+                col("start_datetime", Kind::Timestamp.canonical_type()),
+                col("hour_start", Kind::Timestamp.canonical_type()),
+                col("minute_start", Kind::Timestamp.canonical_type()),
+                col("second_start", Kind::Timestamp.canonical_type()),
             ],
             // 列は、細かさ 1 つにつき 1 つ（その区切りの最初の日）。文の keep= に、どれか 1 つを書く
             SysDs::Date => vec![
-                col("基準日", DataType::Date32),
-                col("日付", DataType::Date32),
-                col("週", DataType::Date32),
-                col("月", DataType::Date32),
-                col("四半期", DataType::Date32),
-                col("年", DataType::Date32),
+                col("start_date", DataType::Date32),
+                col("date", DataType::Date32),
+                col("week_start", DataType::Date32),
+                col("month_start", DataType::Date32),
+                col("quarter_start", DataType::Date32),
+                col("year_start", DataType::Date32),
             ],
         }
     }
@@ -295,17 +295,17 @@ pub enum Unit {
 }
 
 impl Unit {
-    /// 列の名前 → 細かさ（列は、細かさ 1 つにつき 1 つ）。基準日や、知らない名前は None
+    /// 列の名前 → 細かさ（列は、細かさ 1 つにつき 1 つ）。start_date や、知らない名前は None
     fn of(column: &str) -> Option<Unit> {
         Some(match column {
-            "秒" => Unit::Second,
-            "分" => Unit::Minute,
-            "時" => Unit::Hour,
-            "日付" => Unit::Day,
-            "週" => Unit::Week,
-            "月" => Unit::Month,
-            "四半期" => Unit::Quarter,
-            "年" => Unit::Year,
+            "second_start" => Unit::Second,
+            "minute_start" => Unit::Minute,
+            "hour_start" => Unit::Hour,
+            "date" => Unit::Day,
+            "week_start" => Unit::Week,
+            "month_start" => Unit::Month,
+            "quarter_start" => Unit::Quarter,
+            "year_start" => Unit::Year,
             _ => return None,
         })
     }
@@ -313,14 +313,14 @@ impl Unit {
     /// 列の名前
     fn column(&self) -> &'static str {
         match self {
-            Unit::Second => "秒",
-            Unit::Minute => "分",
-            Unit::Hour => "時",
-            Unit::Day => "日付",
-            Unit::Week => "週",
-            Unit::Month => "月",
-            Unit::Quarter => "四半期",
-            Unit::Year => "年",
+            Unit::Second => "second_start",
+            Unit::Minute => "minute_start",
+            Unit::Hour => "hour_start",
+            Unit::Day => "date",
+            Unit::Week => "week_start",
+            Unit::Month => "month_start",
+            Unit::Quarter => "quarter_start",
+            Unit::Year => "year_start",
         }
     }
 
@@ -338,7 +338,7 @@ impl Unit {
     }
 }
 
-/// sys.dfor の行: 基準日を含む区切り（日・週・月・四半期・年）から、符号つきの増分 step だけ進んだ区切りの最初の日
+/// sys.dfor の行: 始めの日を含む区切り（日・週・月・四半期・年）から、符号つきの増分 step だけ進んだ区切りの最初の日
 /// （週は月曜始まり）。その細かさの列だけに値が入る。型の範囲を超えるなら None
 fn date_row(base: i32, step: i64, unit: Unit) -> Option<Vec<Value>> {
     let by = match unit {
@@ -354,7 +354,7 @@ fn date_row(base: i32, step: i64, unit: Unit) -> Option<Vec<Value>> {
     Some(row)
 }
 
-/// sys.tfor の行: 基準日時を含む区切り（秒・分・時）から、符号つきの増分 step だけ進んだ区切りの始め（基準日時を区切りにそろえて（切り捨て）から進める。spec §3A.4）。
+/// sys.tfor の行: 始めの日時を含む区切り（秒・分・時）から、符号つきの増分 step だけ進んだ区切りの始め（始めの日時を区切りにそろえて（切り捨て）から進める。spec §3A.4）。
 /// その細かさの列だけに値が入る。型の範囲を超えるなら None
 fn time_row(base: i64, step: i64, unit: Unit) -> Option<Vec<Value>> {
     // 1増分の幅（マイクロ秒）
@@ -435,8 +435,6 @@ pub struct SysSource {
     extra: Vec<String>,
     /// ステップの始めに調べておいた、Parquet のデータセットの場所（sys.cols だけ。名前は小文字の ライブラリ.データセット）
     paths: Option<Arc<Vec<(String, std::path::PathBuf)>>>,
-    /// 文が key=(値 -> 名前) で付けた、鍵の列の名前（鍵が 1 つの種類だけ）。None なら、決まった名前（基準日 など）
-    arg_name: Option<String>,
     /// 行の細かさ（sys.dfor だけ。文の keep= に書いた列のうち、いちばん細かいもの）
     unit: Unit,
 }
@@ -445,7 +443,6 @@ impl PartialEq for SysSource {
     fn eq(&self, other: &Self) -> bool {
         self.ds == other.ds
             && self.extra == other.extra
-            && self.arg_name == other.arg_name
             && self.unit == other.unit
             && match (&self.fixed, &other.fixed) {
                 (None, None) => true,
@@ -458,7 +455,7 @@ impl PartialEq for SysSource {
 impl SysSource {
     /// 行を読んでおかない実体（コンパイルとエディタ用。列と引数が分かればよいとき）
     pub fn plain(ds: SysDs) -> Self {
-        SysSource { ds, fixed: None, extra: Vec::new(), paths: None, arg_name: None, unit: ds.default_unit() }
+        SysSource { ds, fixed: None, extra: Vec::new(), paths: None, unit: ds.default_unit() }
     }
 
     /// 文 1 つ分の実体にする: 列の名前を自由に決められる種類（sys.for）は、keep= に書いた名前が、そのまま列になる
@@ -472,7 +469,7 @@ impl SysSource {
             }
         }
         if self.ds == SysDs::Columns {
-            // 決まった列に無い名前は、列のメタデータの列（鍵の列に付けた名前は、後で決まるので、ここでは数えない）
+            // 決まった列に無い名前は、列のメタデータの列
             let fixed = self.ds.columns();
             for name in keep {
                 if !fixed.iter().any(|c| c.name == *name) && !self.extra.contains(name) {
@@ -485,10 +482,8 @@ impl SysSource {
 
     /// 文 1 つ分の実体にする（文の書き方を見て、列や向きを決める）。
     /// - keep: keep= の列の名前（with_keep）
-    /// - key_names: key=(値 -> 名前) の名前。鍵が 1 つの種類で、名前がどの列とも違えば、それを鍵の列の名前にする
-    ///   （`key=('2026-12-24'd -> 営業日)` なら、基準日の列が「営業日」という名前になる）
     /// - where_columns: where= の中に書いた名前（sys.dfor で、keep= の列より細かい列を確かめる）
-    pub fn with_statement(self, keep: &[String], key_names: &[String], where_columns: &[String]) -> std::result::Result<Self, String> {
+    pub fn with_statement(self, keep: &[String], where_columns: &[String]) -> std::result::Result<Self, String> {
         let mut s = self.with_keep(keep);
         if matches!(s.ds.base(), SysDs::Date | SysDs::Time) {
             // 行の細かさ = keep= に書いた、細かさの列（1 つだけ書ける。値は、その区切りの始め）
@@ -508,15 +503,6 @@ impl SysSource {
                 return Err(format!("where= に、列「{other}」は書けません（書けるのは、keep= に書いた列「{column}」だけです。行は「{column}」の細かさで作ります）"));
             }
         }
-        if let [name] = key_names {
-            if s.ds.n_args() == 1 && !s.ds.columns().iter().any(|c| c.name == *name) {
-                s.arg_name = Some(name.clone());
-                // 鍵の列に付けた名前は、メタデータの列ではない
-                if s.ds == SysDs::Columns {
-                    s.extra.retain(|e| e != name);
-                }
-            }
-        }
         Ok(s)
     }
 
@@ -524,9 +510,6 @@ impl SysSource {
     pub fn columns(&self) -> Vec<VColumn> {
         if self.extra.is_empty() || self.ds == SysDs::Columns {
             let mut columns = self.ds.columns();
-            if let (Some(name), Some(first)) = (&self.arg_name, columns.first_mut()) {
-                first.name = name.clone();
-            }
             // sys.cols: keep= に書いた、列のメタデータの列（文字列）
             columns.extend(self.extra.iter().map(|name| VColumn { name: name.clone(), data_type: DataType::Utf8 }));
             return columns;
@@ -561,7 +544,7 @@ impl SysSource {
             )),
             _ => None,
         };
-        Ok(SysSource { ds, fixed: fixed.map(Arc::new), extra: Vec::new(), paths, arg_name: None, unit: ds.default_unit() })
+        Ok(SysSource { ds, fixed: fixed.map(Arc::new), extra: Vec::new(), paths, unit: ds.default_unit() })
     }
 
     /// 増分 step の行を out に足す。足したら true、もう行が無ければ false。
@@ -907,17 +890,17 @@ mod tests {
         // 無いファイル・フォルダを渡したときは、わけを返す
         assert_eq!(file_rows(work.path().join("無い.txt").to_str().unwrap()).unwrap_err(), "ファイルがありません");
         assert_eq!(file_rows(work.path().to_str().unwrap()).unwrap_err(), "ファイルではなく、フォルダです");
-        // sys.cols: 決まった列のほかに、keep= に書いた名前が、列のメタデータの列になる（鍵の列に付けた名前は除く）
-        let keep: Vec<String> = ["対象", "name", "yosegi_vector_model", "無い札"].iter().map(|s| s.to_string()).collect();
-        let c = SysSource::plain(SysDs::Columns).with_statement(&keep, &["対象".into()], &[]).unwrap();
+        // sys.cols: 決まった列のほかに、keep= に書いた名前が、列のメタデータの列になる
+        let keep: Vec<String> = ["dataset", "name", "yosegi_vector_model", "無い札"].iter().map(|s| s.to_string()).collect();
+        let c = SysSource::plain(SysDs::Columns).with_statement(&keep, &[]).unwrap();
         let names: Vec<String> = c.columns().into_iter().map(|c| c.name).collect();
-        assert_eq!(names, ["対象", "no", "name", "type", "metadata", "yosegi_vector_model", "無い札"]);
+        assert_eq!(names, ["dataset", "no", "name", "type", "metadata", "yosegi_vector_model", "無い札"]);
         assert_eq!(meta_name("yosegi:vector.model"), "yosegi_vector_model");
         assert!(SysDs::Columns.finite() && SysDs::Columns.n_args() == 1 && !SysDs::Columns.calculated());
-        // 行の数が決まっている（rows= が要らない）。引数は 1 つ。文の key= で、鍵の列の名前を決められる
+        // 行の数が決まっている（rows= が要らない）。引数は 1 つ
         assert!(SysDs::File.finite() && SysDs::File.n_args() == 1 && !SysDs::File.one_row_per_step());
-        let named = SysSource::plain(SysDs::File).with_statement(&[], &["ログ".into()], &[]).unwrap();
-        assert_eq!(named.columns()[0].name, "ログ");
+        let named = SysSource::plain(SysDs::File).with_statement(&[], &[]).unwrap();
+        assert_eq!(named.columns()[0].name, "file");
         let mut out = Vec::new();
         let place = work.path().join("lf.txt");
         assert_eq!(named.generate(&[Value::Str(SmallStr::from(place.to_str().unwrap()))], 0, &mut out), Ok(true));
@@ -953,7 +936,7 @@ mod tests {
         assert_eq!(rows[0][5..], [Value::Null, Value::Null, Value::Null]);
         assert_eq!(rows[1][5..], [s("作者/モデル"), s("顧客の名前"), Value::Null]);
         // 呼び出し: ステップの始めに調べた場所から探す（大文字小文字は区別しない）。無いデータセットは、わけを返す
-        let mut source = SysSource::plain(SysDs::Columns).with_statement(&["name".into(), "label".into()], &[], &[]).unwrap();
+        let mut source = SysSource::plain(SysDs::Columns).with_statement(&["name".into(), "label".into()], &[]).unwrap();
         source.paths = Some(Arc::new(vec![("例.表".to_string(), path.clone())]));
         let mut out = Vec::new();
         assert_eq!(source.generate(&[s("例.表")], 0, &mut out), Ok(true));
@@ -1014,24 +997,21 @@ mod tests {
     }
 
     #[test]
-    fn 文の_key_で鍵の名前が決まる() {
+    fn さかのぼる向き() {
         let d = |y, m, dd| Value::Date(date::from_ymd(y, m, dd).unwrap());
-        // key=(値 -> 営業日): 鍵の列の名前が「営業日」になる。sys.desc_dfor: さかのぼる（列は、進む向きと同じ）
-        let day = ["日付".to_string()];
-        let s = SysSource::plain(SysDs::DateBackward).with_statement(&day, &["営業日".into()], &[]).unwrap();
+        // sys.desc_dfor: さかのぼる（列は、進む向きと同じ）
+        let day = ["date".to_string()];
+        let s = SysSource::plain(SysDs::DateBackward).with_statement(&day, &[]).unwrap();
         assert!(s.ds.base() == SysDs::Date && s.ds.backward() && !SysDs::Date.backward());
         assert_eq!(SysDs::DateBackward.columns().len(), SysDs::Date.columns().len());
         assert!(SysDs::DateBackward.calculated() && SysDs::DateBackward.n_args() == 1 && SysDs::DateBackward.keep_default() == SysDs::Date.keep_default());
         // sys.cols のタブには、keep の欄を出さない（決まった列を全部見せる）
         assert_eq!(SysDs::Columns.keep_default(), None);
-        assert_eq!(s.columns()[0].name, "営業日");
-        assert_eq!(s.columns()[1].name, "日付");
+        assert_eq!(s.columns()[0].name, "start_date");
+        assert_eq!(s.columns()[1].name, "date");
         let mut out = Vec::new();
         assert_eq!(s.generate(&[d(2027, 1, 1)], 1, &mut out), Ok(true));
         assert_eq!(out[0][1], d(2026, 12, 31));
-        // 決まった名前（基準日・ほかの列の名前）は、そのまま
-        assert_eq!(SysSource::plain(SysDs::Date).with_statement(&day, &["基準日".into()], &[]).unwrap().columns()[0].name, "基準日");
-        assert_eq!(SysSource::plain(SysDs::Date).with_statement(&day, &["日付".into()], &[]).unwrap().columns()[0].name, "基準日");
     }
 
     #[test]
@@ -1039,16 +1019,16 @@ mod tests {
         let d = |y, m, dd| Value::Date(date::from_ymd(y, m, dd).unwrap());
         let keep = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<String>>();
         let names: Vec<String> = SysDs::Date.columns().into_iter().map(|c| c.name).collect();
-        assert_eq!(names, ["基準日", "日付", "週", "月", "四半期", "年"]);
+        assert_eq!(names, ["start_date", "date", "week_start", "month_start", "quarter_start", "year_start"]);
         assert!(SysDs::Date.columns().iter().all(|c| Kind::of(&c.data_type) == Kind::Date));
-        assert_eq!((SysDs::Date.required_keep(), SysDs::TimeBackward.required_keep(), SysDs::For.required_keep()), (Some("日付"), Some("時"), None));
+        assert_eq!((SysDs::Date.required_keep(), SysDs::TimeBackward.required_keep(), SysDs::For.required_keep()), (Some("date"), Some("hour_start"), None));
         // エディタの keep の欄は、この並びから選ぶ（sys.for は、好きな名前を書くので空）
-        assert_eq!(SysDs::DateBackward.keep_choices(), ["日付", "週", "月", "四半期", "年"]);
-        assert_eq!(SysDs::Time.keep_choices(), ["時", "分", "秒"]);
+        assert_eq!(SysDs::DateBackward.keep_choices(), ["date", "week_start", "month_start", "quarter_start", "year_start"]);
+        assert_eq!(SysDs::Time.keep_choices(), ["hour_start", "minute_start", "second_start"]);
         assert!(SysDs::For.keep_choices().is_empty());
         // 進む・さかのぼる向きの、その列の値（ほかの細かさの列は NULL）
         let rows = |ds: SysDs, column: &str, steps: u64| -> Vec<Value> {
-            let s = SysSource::plain(ds).with_statement(&keep(&[column]), &[], &[]).unwrap();
+            let s = SysSource::plain(ds).with_statement(&keep(&[column]), &[]).unwrap();
             let at = names.iter().position(|n| n == column).unwrap();
             (0..steps)
                 .map(|step| {
@@ -1060,14 +1040,14 @@ mod tests {
                 .collect()
         };
         // 値は、その区切りの最初の日（週は月曜始まり）
-        assert_eq!(rows(SysDs::Date, "日付", 2), [d(2026, 12, 24), d(2026, 12, 25)]);
-        assert_eq!(rows(SysDs::Date, "週", 3), [d(2026, 12, 21), d(2026, 12, 28), d(2027, 1, 4)]);
-        assert_eq!(rows(SysDs::Date, "月", 3), [d(2026, 12, 1), d(2027, 1, 1), d(2027, 2, 1)]);
-        assert_eq!(rows(SysDs::Date, "四半期", 3), [d(2026, 10, 1), d(2027, 1, 1), d(2027, 4, 1)]);
-        assert_eq!(rows(SysDs::Date, "年", 2), [d(2026, 1, 1), d(2027, 1, 1)]);
-        assert_eq!(rows(SysDs::DateBackward, "日付", 2), [d(2026, 12, 24), d(2026, 12, 23)]);
-        assert_eq!(rows(SysDs::DateBackward, "月", 3), [d(2026, 12, 1), d(2026, 11, 1), d(2026, 10, 1)]);
-        assert_eq!(rows(SysDs::DateBackward, "週", 2), [d(2026, 12, 21), d(2026, 12, 14)]);
+        assert_eq!(rows(SysDs::Date, "date", 2), [d(2026, 12, 24), d(2026, 12, 25)]);
+        assert_eq!(rows(SysDs::Date, "week_start", 3), [d(2026, 12, 21), d(2026, 12, 28), d(2027, 1, 4)]);
+        assert_eq!(rows(SysDs::Date, "month_start", 3), [d(2026, 12, 1), d(2027, 1, 1), d(2027, 2, 1)]);
+        assert_eq!(rows(SysDs::Date, "quarter_start", 3), [d(2026, 10, 1), d(2027, 1, 1), d(2027, 4, 1)]);
+        assert_eq!(rows(SysDs::Date, "year_start", 2), [d(2026, 1, 1), d(2027, 1, 1)]);
+        assert_eq!(rows(SysDs::DateBackward, "date", 2), [d(2026, 12, 24), d(2026, 12, 23)]);
+        assert_eq!(rows(SysDs::DateBackward, "month_start", 3), [d(2026, 12, 1), d(2026, 11, 1), d(2026, 10, 1)]);
+        assert_eq!(rows(SysDs::DateBackward, "week_start", 2), [d(2026, 12, 21), d(2026, 12, 14)]);
         // うるう日・年またぎ
         assert_eq!(SysDs::Date.row(&[d(2028, 2, 28)], 1, false, Unit::Day).unwrap()[1], d(2028, 2, 29));
         assert_eq!(SysDs::Date.row(&[d(2028, 3, 1)], 1, true, Unit::Day).unwrap()[1], d(2028, 2, 29));
@@ -1076,16 +1056,16 @@ mod tests {
         assert!(SysDs::Date.row(&[Value::Date(i32::MAX - 4)], 20, false, Unit::Day).is_none());
         assert!(SysDs::Date.row(&[Value::Date(i32::MIN + 4)], 20, true, Unit::Day).is_none());
         assert!(SysDs::Date.row(&[d(2026, 1, 1)], u64::MAX, false, Unit::Month).is_none());
-        // keep= には、細かさの列を 1 つだけ（無い・2 つはエラー）。key= の名前を付けた列は数えない
-        for bad in [&[][..], &["日付", "月"][..], &["基準日"][..]] {
-            let e = SysSource::plain(SysDs::Date).with_statement(&keep(bad), &[], &[]).unwrap_err();
-            assert!(e.starts_with("keep= には、細かさの列を 1 つだけ書いてください（日付・週・月・四半期・年 のどれか。例: keep=日付 なら、1日ごとの行"), "{e}");
+        // keep= には、細かさの列を 1 つだけ（無い・2 つはエラー）。キーの列は数えない
+        for bad in [&[][..], &["date", "month_start"][..], &["start_date"][..]] {
+            let e = SysSource::plain(SysDs::Date).with_statement(&keep(bad), &[]).unwrap_err();
+            assert!(e.starts_with("keep= には、細かさの列を 1 つだけ書いてください（date・week_start・month_start・quarter_start・year_start のどれか。例: keep=date なら、1日ごとの行"), "{e}");
         }
-        assert!(SysSource::plain(SysDs::Date).with_statement(&keep(&["基準日", "月"]), &[], &[]).is_ok());
+        assert!(SysSource::plain(SysDs::Date).with_statement(&keep(&["start_date", "month_start"]), &[]).is_ok());
         // where= に書ける細かさの列は、keep= に書いた列だけ（ほかの名前 = 鍵の列・外の変数 は書ける）
-        let e = SysSource::plain(SysDs::Date).with_statement(&keep(&["月"]), &[], &keep(&["日付"])).unwrap_err();
-        assert_eq!(e, "where= に、列「日付」は書けません（書けるのは、keep= に書いた列「月」だけです。行は「月」の細かさで作ります）");
-        assert!(SysSource::plain(SysDs::Date).with_statement(&keep(&["月"]), &[], &keep(&["月", "基準日", "上限"])).is_ok());
+        let e = SysSource::plain(SysDs::Date).with_statement(&keep(&["month_start"]), &keep(&["date"])).unwrap_err();
+        assert_eq!(e, "where= に、列「date」は書けません（書けるのは、keep= に書いた列「month_start」だけです。行は「month_start」の細かさで作ります）");
+        assert!(SysSource::plain(SysDs::Date).with_statement(&keep(&["month_start"]), &keep(&["month_start", "start_date", "上限"])).is_ok());
     }
 
     #[test]
@@ -1093,7 +1073,7 @@ mod tests {
         let t = |s: &str| Value::Timestamp(date::parse_datetime(s).unwrap());
         for b in [SysDs::Time, SysDs::TimeBackward] {
             let names: Vec<String> = b.columns().into_iter().map(|c| c.name).collect();
-            assert_eq!(names, ["基準日時", "時", "分", "秒"]);
+            assert_eq!(names, ["start_datetime", "hour_start", "minute_start", "second_start"]);
             assert!(b.columns().iter().all(|c| Kind::of(&c.data_type) == Kind::Timestamp));
         }
         let base = t("2026-12-31 22:35:20.5");
@@ -1114,9 +1094,9 @@ mod tests {
         assert!(SysDs::Time.row(&[Value::Timestamp(i64::MIN + 10_000_000)], 20, true, Unit::Second).is_none());
         assert!(SysDs::Time.row(&[base.clone()], u64::MAX / 2, false, Unit::Hour).is_none());
         // keep= には、細かさの列を 1 つだけ
-        let e = SysSource::plain(SysDs::Time).with_statement(&[], &[], &[]).unwrap_err();
-        assert!(e.starts_with("keep= には、細かさの列を 1 つだけ書いてください（時・分・秒 のどれか。例: keep=時 なら、1時間ごとの行"), "{e}");
-        assert_eq!(SysSource::plain(SysDs::Time).with_statement(&["分".to_string()], &[], &[]).unwrap().unit, Unit::Minute);
+        let e = SysSource::plain(SysDs::Time).with_statement(&[], &[]).unwrap_err();
+        assert!(e.starts_with("keep= には、細かさの列を 1 つだけ書いてください（hour_start・minute_start・second_start のどれか。例: keep=hour_start なら、1時間ごとの行"), "{e}");
+        assert_eq!(SysSource::plain(SysDs::Time).with_statement(&["minute_start".to_string()], &[]).unwrap().unit, Unit::Minute);
     }
 
     #[test]

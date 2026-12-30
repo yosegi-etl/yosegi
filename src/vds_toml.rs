@@ -140,7 +140,7 @@ pub fn parse_embed_def(src: &str) -> Result<Option<EmbedDef>, ParseError> {
 
 /// .ysgio が API の定義（type = "api"）なら読んで返す。ほかの定義なら None（src/api.rs）
 pub fn parse_api_def(src: &str) -> Result<Option<ApiDef>, ParseError> {
-    use crate::api::{key_hosts, key_names, ApiColumn, ApiType, TYPE_NAMES};
+    use crate::api::{check_header, check_key, check_url, ApiColumn, ApiType, TYPE_NAMES};
     let Some(d) = Doc::read(src)? else { return Ok(None) };
     if d.kind()? != "api" {
         return Ok(None);
@@ -176,14 +176,9 @@ pub fn parse_api_def(src: &str) -> Result<Option<ApiDef>, ParseError> {
     let Some((url, url_span)) = get("url")? else {
         return Err(d.error(None, "API の定義には、url =（呼ぶ場所）を書きます（例: url = \"https://example.com/v1/items\"）"));
     };
-    let parsed = reqwest::Url::parse(&url).map_err(|_| d.error(url_span.clone(), "url = の値を、URL として読めません（例: url = \"https://example.com/v1/items\"）"))?;
-    let host = parsed.host_str().unwrap_or("").to_lowercase();
-    let local = matches!(host.as_str(), "localhost" | "127.0.0.1");
-    if !(parsed.scheme() == "https" || (parsed.scheme() == "http" && local)) {
-        return Err(d.error(url_span, "url = は https:// で始めます（暗号化しない通信は、この PC の中の相手 http://localhost・http://127.0.0.1 だけです）"));
-    }
-    if parsed.query().is_some() || parsed.fragment().is_some() || !parsed.username().is_empty() || parsed.password().is_some() {
-        return Err(d.error(url_span, "url = には、? より後ろと、利用者名を書きません（パラメータは params = に、キーは key = に書きます）"));
+    let host = check_url(&url).map_err(|m| d.error(url_span.clone(), m))?;
+    if url.contains(['?', '#']) {
+        return Err(d.error(url_span, "url = には、? より後ろを書きません（パラメータは params = に、キーは key = に書きます）"));
     }
 
     // key: 知っている名前だけ。送ってよい相手も決まっている
@@ -192,15 +187,8 @@ pub fn parse_api_def(src: &str) -> Result<Option<ApiDef>, ParseError> {
         (None, Some((_, span))) => return Err(d.error(span, "key_header = は、key =（「API キーの管理」に登録した名前）と一緒に書きます")),
         (Some((_, span)), None) => return Err(d.error(span, "key = を書くときは、key_header =（キーを入れる見出しの名前。例: key_header = \"X-goog-api-key\"）も書きます")),
         (Some((name, span)), Some((header, header_span))) => {
-            let Some(hosts) = key_hosts(&name) else {
-                return Err(d.error(span, format!("key = に書けるのは {} です（「API キーの管理」に登録した名前。「{name}」があります）", key_names())));
-            };
-            if !hosts.contains(&host.as_str()) {
-                return Err(d.error(span, format!("キー「{name}」を送れる相手は {} だけです（url = の相手は「{host}」）", hosts.join(" / "))));
-            }
-            if reqwest::header::HeaderName::from_bytes(header.as_bytes()).is_err() {
-                return Err(d.error(header_span, "key_header = の値を、見出しの名前として読めません（例: key_header = \"X-goog-api-key\"）"));
-            }
+            check_key(&name, &host).map_err(|m| d.error(span, m))?;
+            check_header(&header).map_err(|m| d.error(header_span, m))?;
             Some((name, header))
         }
     };
@@ -265,6 +253,7 @@ pub fn quoted(s: &str) -> String {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
             '\t' => out.push_str("\\t"),
+            c if c.is_control() => out.push_str(&format!("\\u{:04X}", c as u32)),
             c => out.push(c),
         }
     }
@@ -305,6 +294,51 @@ pub fn new_def_text(def: &NewDef) -> Result<String, String> {
     Ok(out)
 }
 
+/// API の定義の文（TOML）を作る（画面で定義を作るとき）。作った文は読み直して確かめ、誤りがあれば説明を返す
+pub fn api_def_text(def: &ApiDef, comment: &str) -> Result<String, String> {
+    let list = |words: &[&str]| format!("[{}]", words.iter().map(|w| quoted(w)).collect::<Vec<_>>().join(", "));
+    let mut out = String::new();
+    for line in comment.lines().map(str::trim_end).filter(|l| !l.is_empty()) {
+        out += &format!("# {line}\n");
+    }
+    out += &format!("type = \"api\"\nurl = {}\n", quoted(&def.url));
+    if let Some((name, header)) = &def.key {
+        out += &format!("key = {}\nkey_header = {}\n", quoted(name), quoted(header));
+    }
+    if !def.args.is_empty() {
+        out += &format!("args = [{}]\n", def.args.iter().map(|(name, param)| list(&[name, param])).collect::<Vec<_>>().join(", "));
+    }
+    if !def.params.is_empty() {
+        // 名前は、記号（[] など）が入ることがあるので、そのまま書けないものは囲む
+        let bare = |k: &str| !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'));
+        out += &format!("params = {{ {} }}\n", def.params.iter().map(|(k, v)| format!("{} = {}", if bare(k) { k.clone() } else { quoted(k) }, quoted(v))).collect::<Vec<_>>().join(", "));
+    }
+    if let Some(rows) = &def.rows {
+        out += &format!("rows = {}\n", quoted(rows));
+    }
+    if let Some((param, next)) = &def.page {
+        out += &format!("page = {}\n", list(&[param, next]));
+    }
+    out += "columns = [\n";
+    for c in &def.columns {
+        // 場所が列の名前と同じなら省く
+        let words = [c.name.as_str(), c.ty.name(), c.path.as_str()];
+        out += &format!("   {},\n", list(if c.path == c.name { &words[..2] } else { &words }));
+    }
+    out += "]\n";
+    if let Some(error) = &def.error {
+        out += &format!("error = {}\n", quoted(error));
+    }
+    if !def.errors.is_empty() {
+        out += "\n[errors]\n";
+        for (name, message) in &def.errors {
+            out += &format!("{} = {}\n", quoted(name), quoted(message));
+        }
+    }
+    parse_api_def(&out).map_err(|e| e.message)?;
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -339,6 +373,23 @@ mod tests {
         assert_eq!(parse_embed_def("type = \"api\"\n").unwrap(), None);
         // この PC の中の相手は http でもよい
         assert!(parse_api_def("type = \"api\"\nurl = \"http://127.0.0.1:8080/a\"\ncolumns = [[\"a\", \"string\"]]\n").is_ok());
+    }
+
+    /// 見本の定義を読んで書き、もう一度読むと、同じ中身になる
+    #[test]
+    fn api_の定義を書く() {
+        for name in ["videos", "comments", "replies"] {
+            let text = std::fs::read_to_string(format!("{}/samples/youtube/{name}.ysgio", env!("CARGO_MANIFEST_DIR"))).unwrap();
+            let def = parse_api_def(&text).unwrap().unwrap();
+            assert_eq!(parse_api_def(&api_def_text(&def, "説明").unwrap()).unwrap().unwrap(), def, "{name}");
+        }
+        use crate::api::{ApiColumn, ApiType};
+        let column = |name: &str, path: &str| ApiColumn { name: name.into(), ty: ApiType::Str, path: path.into() };
+        let def = ApiDef { url: "https://example.com/a".into(), args: vec![("q".into(), "q".into())], params: vec![("page[size]".into(), "a\"b\n".into())], columns: vec![column("name", "name"), column("city", "address.city")], ..ApiDef::default() };
+        let text = api_def_text(&def, "人の一覧\n").unwrap();
+        assert_eq!(text, "# 人の一覧\ntype = \"api\"\nurl = \"https://example.com/a\"\nargs = [[\"q\", \"q\"]]\nparams = { \"page[size]\" = \"a\\\"b\\u000A\" }\ncolumns = [\n   [\"name\", \"string\"],\n   [\"city\", \"string\", \"address.city\"],\n]\n");
+        assert_eq!(parse_api_def(&text).unwrap().unwrap(), def);
+        assert!(api_def_text(&ApiDef { columns: Vec::new(), ..def }, "").unwrap_err().contains("columns = には"));
     }
 
     #[test]

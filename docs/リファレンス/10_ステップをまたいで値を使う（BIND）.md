@@ -358,8 +358,8 @@ BIND ds 対象 = (m2610);
 
 /* 2026年11月から 3 か月分の名前（月.m2611・月.m2612・月.m2701）を足す */
 APPEND bind.対象;
-   FOREACH sys.dfor keep=月 key=('2026-11-01'd -> 基準日) rows=3;
-      dataset = 'm' || str(year(月) * 100 + month(月) - 200000);
+   FOREACH sys.dfor keep=month_start key=('2026-11-01'd -> start_date) rows=3;
+      dataset = 'm' || str(year(month_start) * 100 + month(month_start) - 200000);
       INSERT;
    END;
 RUN;

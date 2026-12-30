@@ -6,7 +6,7 @@
 |---|---|
 | 日付を 1 日ずつ・1 か月ずつ並べる | [`sys.dfor`](#sysdfor--sysdesc_dfor日付) |
 | 時刻を 1 時間ずつ・1 分ずつ並べる | [`sys.tfor`](#systfor--sysdesc_tfor時刻) |
-| 日付や時刻を、さかのぼって並べる | [`sys.desc_dfor`・`sys.desc_tfor`](#鍵の名前を決めるさかのぼるkey-の名前とdesc_) |
+| 日付や時刻を、さかのぼって並べる | [`sys.desc_dfor`・`sys.desc_tfor`](#さかのぼるdesc_) |
 | 1, 2, 3, … の連番を作る | [`sys.for`](#sysfor行番号) |
 | 起動するときに渡した値を受け取る | [`sys.args`](#sysargs起動時に渡した値) |
 | 環境変数を読む | [`sys.env`](#sysenv環境変数の一覧) |
@@ -19,33 +19,34 @@
 
 ## sys.dfor ／ sys.desc_dfor（日付）
 
-鍵は `基準日`（日付）です。基準日から、決まった細かさ（1日・1週・1か月・四半期・1年）で進んだ日付を、1行ずつ返します。
+キーは `start_date`（始めの日。日付）です。その日から、決まった細かさ（1日・1週・1か月・四半期・1年）で進んだ日付を、1行ずつ返します。
 
 **`keep=` に、細かさの列を 1 つだけ書きます。** 値は、その区切りの最初の日（日付の型）です。
 
 | `keep=` に書く列 | 行の細かさ | 値 |
 |---|---|---|
-| `日付` | 1日ごと | 基準日 + 増分 |
-| `週` | 1週ごと | その週の月曜日 |
-| `月` | 1か月ごと | その月の 1 日 |
-| `四半期` | 四半期ごと | その四半期の最初の日（1/1・4/1・7/1・10/1） |
-| `年` | 1年ごと | その年の 1/1 |
+| `date` | 1日ごと | `start_date` + 増分 |
+| `week_start` | 1週ごと | その週の月曜日 |
+| `month_start` | 1か月ごと | その月の 1 日 |
+| `quarter_start` | 四半期ごと | その四半期の最初の日（1/1・4/1・7/1・10/1） |
+| `year_start` | 1年ごと | その年の 1/1 |
 
-- 最初の行（増分 0）は、基準日を含む区切りです（`keep=月` なら、基準日の月の 1 日）。
-- 細かさの列を書かない・2 つ書くと、エラーです。`基準日`（鍵の列）は、一緒に書けます。
-- 列の名前は、`keep=(月 -> 月初日)` のように付け替えられます。
-- 年・月・曜日などの値は、受け取った日付から関数で求めます（`year(日付)`・`month(日付)`・`weekday(日付)`・`week(週)`・月末は `ADD_MONTHS(月, 1) - 1` など。9.4・17.3）。祝日は `暦.祝日`（18.5）で引きます。
+- 最初の行（増分 0）は、`start_date` を含む区切りです（`keep=month_start` なら、その月の 1 日）。
+- 細かさの列を書かない・2 つ書くと、エラーです。キーの列は、一緒に書けます（`keep=(start_date date)`）。
+- 列の名前は、`keep=(month_start -> 月初日)` のように付け替えられます。
+- 受け取った行の番号（1, 2, 3, …）も欲しいときは、`keep=(date counter)` と書きます（17.2）。
+- 年・月・曜日などの値は、受け取った日付から関数で求めます（`year(date)`・`month(date)`・`weekday(date)`・`week(week_start)`・月末は `ADD_MONTHS(month_start, 1) - 1` など。9.4・17.3）。祝日は `暦.祝日`（18.5）で引きます。
 
 ```etl
-STREAM sys.dfor keep=日付 key=('2026-12-31'd -> 基準日) rows=2;
-   曜日 = weekday(日付);
+STREAM sys.dfor keep=date key=('2026-12-31'd -> start_date) rows=2;
+   曜日 = weekday(date);
    OUTPUT work.結果;
 RUN;
 ```
 
 ```結果
 +------------+------+
-| 日付       | 曜日 |
+| date       | 曜日 |
 +------------+------+
 | 2026-12-31 | 5    |
 | 2027-01-01 | 6    |
@@ -53,15 +54,15 @@ RUN;
 ```
 
 ```etl
-/* 1週ごと: 基準日の週の月曜日から */
-STREAM sys.dfor keep=週 key=('2026-12-24'd -> 基準日) rows=3;
+/* 1週ごと: 始めの日の週の月曜日から */
+STREAM sys.dfor keep=week_start key=('2026-12-24'd -> start_date) rows=3;
    OUTPUT work.結果;
 RUN;
 ```
 
 ```結果
 +------------+
-| 週         |
+| week_start |
 +------------+
 | 2026-12-21 |
 | 2026-12-28 |
@@ -70,8 +71,8 @@ RUN;
 ```
 
 ```etl
-/* 1か月ごと: 基準日の月から。月末日は、翌月の 1 日の前の日 */
-STREAM sys.dfor keep=(月 -> 月初日) key=('2026-11-15'd -> 基準日) rows=3;
+/* 1か月ごと: 始めの日の月から。月末日は、翌月の 1 日の前の日 */
+STREAM sys.dfor keep=(month_start -> 月初日) key=('2026-11-15'd -> start_date) rows=3;
    月末日 = ADD_MONTHS(月初日, 1) - 1;
    OUTPUT work.結果;
 RUN;
@@ -88,49 +89,49 @@ RUN;
 ```
 
 ```etl
-STREAM sys.dfor key=('2026-12-24'd -> 基準日) rows=3;
+STREAM sys.dfor key=('2026-12-24'd -> start_date) rows=3;
    OUTPUT work.結果;
 RUN;
 ```
 
 ```結果
-エラー: 例.ysg: 1行目: STREAM sys.dfor: keep= には、細かさの列を 1 つだけ書いてください（日付・週・月・四半期・年 のどれか。例: keep=日付 なら、1日ごとの行で、値はその区切りの始めです）
+エラー: 例.ysg: 1行目: STREAM sys.dfor: keep= には、細かさの列を 1 つだけ書いてください（date・week_start・month_start・quarter_start・year_start のどれか。例: keep=date なら、1日ごとの行で、値はその区切りの始めです）
 ```
 
-`where=` に書ける細かさの列は、`keep=` に書いた列だけです（ほかの細かさの列には、値がありません）。その列を関数に渡す条件は書けます（`where=(weekday(日付) ^= 1)`）。
+`where=` に書ける細かさの列は、`keep=` に書いた列だけです（ほかの細かさの列には、値がありません）。その列を関数に渡す条件は書けます（`where=(weekday(date) ^= 1)`）。
 
 ```etl
-STREAM sys.dfor keep=月 key=('2026-12-24'd -> 基準日) where=(日付 > 基準日) rows=3;
+STREAM sys.dfor keep=month_start key=('2026-12-24'd -> start_date) where=(date > start_date) rows=3;
    OUTPUT work.結果;
 RUN;
 ```
 
 ```結果
-エラー: 例.ysg: 1行目: STREAM sys.dfor: where= に、列「日付」は書けません（書けるのは、keep= に書いた列「月」だけです。行は「月」の細かさで作ります）
+エラー: 例.ysg: 1行目: STREAM sys.dfor: where= に、列「date」は書けません（書けるのは、keep= に書いた列「month_start」だけです。行は「month_start」の細かさで作ります）
 ```
 
 ## sys.tfor ／ sys.desc_tfor（時刻）
 
-鍵は `基準日時`（日時）です。日付と同じく、**`keep=` に、細かさの列を 1 つだけ書きます**。値は、その区切りの始めの日時です。
+キーは `start_datetime`（始めの日時）です。日付と同じく、**`keep=` に、細かさの列を 1 つだけ書きます**。値は、その区切りの始めの日時です。
 
 | `keep=` に書く列 | 行の細かさ | 値 |
 |---|---|---|
-| `時` | 1時間ごと | その時の 00分00秒 |
-| `分` | 1分ごと | その分の 00秒 |
-| `秒` | 1秒ごと | 秒より細かい部分を切り捨てた日時 |
+| `hour_start` | 1時間ごと | その時の 00分00秒 |
+| `minute_start` | 1分ごと | その分の 00秒 |
+| `second_start` | 1秒ごと | 秒より細かい部分を切り捨てた日時 |
 
-- 基準日時を、その幅の区切りにそろえて（切り捨て）から進めます。最初の行は、基準日時を含む区切りです。
-- 時・分などの値は、受け取った日時から関数で求めます（`hour(時)`・`minute(分)`・`datepart(時)` など。9.5）。
+- `start_datetime` を、その幅の区切りにそろえて（切り捨て）から進めます。最初の行は、`start_datetime` を含む区切りです。
+- 時・分などの値は、受け取った日時から関数で求めます（`hour(hour_start)`・`minute(minute_start)`・`datepart(hour_start)` など。9.5）。
 
 ```etl
-STREAM sys.tfor keep=時 key=('2026-12-31 22:35:20'dt -> 基準日時) rows=3;
+STREAM sys.tfor keep=hour_start key=('2026-12-31 22:35:20'dt -> start_datetime) rows=3;
    OUTPUT work.結果;
 RUN;
 ```
 
 ```結果
 +---------------------+
-| 時                  |
+| hour_start          |
 +---------------------+
 | 2026-12-31T22:00:00 |
 | 2026-12-31T23:00:00 |
@@ -140,7 +141,7 @@ RUN;
 
 ```etl
 /* 1分ごと。列の名前を付け替える */
-STREAM sys.tfor keep=(分 -> 枠) key=('2026-12-31 23:58:20'dt -> 基準日時) rows=3;
+STREAM sys.tfor keep=(minute_start -> 枠) key=('2026-12-31 23:58:20'dt -> start_datetime) rows=3;
    OUTPUT work.結果;
 RUN;
 ```
@@ -155,14 +156,11 @@ RUN;
 +---------------------+
 ```
 
-基準日時ちょうどから始めたいときは、本体で `日時 = 基準日時 + 3600 * _STEP_;` と書くユーザ仮想データセットを作ります（18.1）。
+始めの日時ちょうどから進めたいときは、本体で `日時 = 基準日時 + 3600 * _STEP_;` と書くユーザ仮想データセットを作ります（18.1）。
 
-## 鍵の名前を決める・さかのぼる（key= の名前と、desc_）
+## さかのぼる（desc_）
 
-日付・時刻のシステム仮想データセットは、次の 2 つを決められます。
-
-- **鍵の名前**: `key=(値 -> 名前)` の右の名前は、`基準日`（`基準日時`）でなくてもかまいません。書いた名前が、鍵の列の名前になります（`key=('2026-12-24'd -> 営業日)` なら、列は `営業日`）。`sys.dir` も同じです。
-- **向き**: 向きは、**データセットの名前**で決まります。`sys.dfor`・`sys.tfor` は基準日から進み、頭に `desc_` の付いた `sys.desc_dfor`・`sys.desc_tfor` は基準日からさかのぼります。鍵・列・値の決まり方は、どちらも同じです。
+向きは、**データセットの名前**で決まります。`sys.dfor`・`sys.tfor` は始めの日（日時）から進み、頭に `desc_` の付いた `sys.desc_dfor`・`sys.desc_tfor` は、そこからさかのぼります。キー・列・値の決まり方は、どちらも同じです。
 
 | | 進む | さかのぼる |
 |---|---|---|
@@ -170,14 +168,14 @@ RUN;
 | 時刻 | `sys.tfor` | `sys.desc_tfor` |
 
 ```etl
-STREAM sys.desc_dfor key=('2026-12-24'd -> 営業日) keep=(営業日 日付) rows=3;
+STREAM sys.desc_dfor key=('2026-12-24'd -> start_date) keep=(start_date date) rows=3;
    OUTPUT work.結果;
 RUN;
 ```
 
 ```結果
 +------------+------------+
-| 営業日     | 日付       |
+| start_date | date       |
 +------------+------------+
 | 2026-12-24 | 2026-12-24 |
 | 2026-12-24 | 2026-12-23 |
@@ -185,19 +183,19 @@ RUN;
 +------------+------------+
 ```
 
-並べ替えているわけではありません。初めからその向きに行を作るので、何行あっても、求めた行数ぶんしか作りません。`where=`・`rows=`・`firstrow=` は、いつもと同じように効きます。
+並べ替えているわけではありません。初めからその向きに行を作るので、何行あっても、求めた行数ぶんしか作りません。`where=`・`rows=`・`row=` は、いつもと同じように効きます。
 
-次の例は、基準日からさかのぼって、土日を除いた3日を取ります。
+次の例は、2026-01-05 からさかのぼって、土日を除いた3日を取ります。
 
 ```etl
-STREAM sys.desc_dfor keep=日付 key=('2026-01-05'd -> 基準日) where=(weekday(日付) ^= 1 and weekday(日付) ^= 7) rows=3;
+STREAM sys.desc_dfor keep=date key=('2026-01-05'd -> start_date) where=(weekday(date) ^= 1 and weekday(date) ^= 7) rows=3;
    OUTPUT work.結果;
 RUN;
 ```
 
 ```結果
 +------------+
-| 日付       |
+| date       |
 +------------+
 | 2026-01-05 |
 | 2026-01-02 |
@@ -207,32 +205,32 @@ RUN;
 
 ```etl
 /* 1か月ごと: 月の 1 日をさかのぼる */
-STREAM sys.desc_dfor key=('2026-12-24'd -> 営業日) keep=月 rows=3;
+STREAM sys.desc_dfor key=('2026-12-24'd -> start_date) keep=month_start rows=3;
    OUTPUT work.結果;
 RUN;
 ```
 
 ```結果
-+------------+
-| 月         |
-+------------+
-| 2026-12-01 |
-| 2026-11-01 |
-| 2026-10-01 |
-+------------+
++-------------+
+| month_start |
++-------------+
+| 2026-12-01  |
+| 2026-11-01  |
+| 2026-10-01  |
++-------------+
 ```
 
-時刻は、進む向きと同じく基準日時を区切りにそろえて（切り捨て）からさかのぼります。どの行も基準日時より前（または同じ）です。
+時刻は、進む向きと同じく `start_datetime` を区切りにそろえて（切り捨て）からさかのぼります。どの行も `start_datetime` より前（または同じ）です。
 
 ```etl
-STREAM sys.desc_tfor keep=時 key=('2027-01-01 01:35:20'dt -> 基準日時) rows=3;
+STREAM sys.desc_tfor keep=hour_start key=('2027-01-01 01:35:20'dt -> start_datetime) rows=3;
    OUTPUT work.結果;
 RUN;
 ```
 
 ```結果
 +---------------------+
-| 時                  |
+| hour_start          |
 +---------------------+
 | 2027-01-01T01:00:00 |
 | 2027-01-01T00:00:00 |
@@ -253,7 +251,7 @@ RUN;
 
 ```etl
 /* 2 の段と 3 の段の、1〜3 倍 */
-STREAM sys.for keep=i firstrow=2 rows=2;
+STREAM sys.for keep=i rows=2..3;
    段 = '';
    FOREACH sys.for keep=j rows=3;
       段 = TRIM(段 || ' ' || str(i * j));
@@ -512,14 +510,14 @@ RUN;
 
 ```text
 /* フォルダの中の CSV を一覧にする */
-STREAM sys.dir key=('C:/データ/受信' -> dir) where=(not is_dir and UPPER(name) like '%.CSV');
+STREAM sys.dir key=('C:/データ/受信' -> dir) where=(not is_dir and index(UPPER(name), '.CSV') > 0);
    OUTPUT work.受信ファイル keep=(name size modified);
 RUN;
 
 /* フォルダの名前を変数で渡して、ファイルの数を数える */
 STREAM work.フォルダ一覧;
    ファイル数 = 0;
-   FOREACH sys.dir key=(場所) where=(not is_dir);
+   FOREACH sys.dir key=(場所 -> dir) where=(not is_dir);
       ファイル数 = ファイル数 + 1;
    END;
    OUTPUT work.数;

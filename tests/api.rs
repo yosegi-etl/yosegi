@@ -39,6 +39,8 @@ fn serve() -> (u16, Arc<AtomicUsize>) {
                 ("200 OK", r#"{"next":"p2","data":[{"name":"りんご","price":120,"stock":{"n":3}},{"name":"なし","price":200.5}]}"#)
             } else if has("shop=b") {
                 ("200 OK", r#"{"data":[{"name":"ぶどう","price":500,"stock":{"n":1}}]}"#)
+            } else if has("shop=text") {
+                ("403 Forbidden", "please\nwait")
             } else if has("shop=c") {
                 ("404 Not Found", r#"{"error":{"code":"notFound"}}"#)
             } else {
@@ -140,6 +142,33 @@ async fn lookup_で_1_行を引く() {
     assert_eq!(rows, ["|ぶどう|500.0|"]);
 }
 
+/// 受け取った行の番号（counter）: ページをまたいで続き、where= で絞った後の行を数え、飛ばした行も数える。呼び出しごとに 1 から
+#[tokio::test]
+async fn 受け取った行の番号はページをまたいで続く() {
+    for (stmt, want) in [
+        ("keep=(name counter) key=('a' -> shop)", vec!["|りんご|1|", "|なし|2|", "|みかん|3|"]),
+        ("keep=(name counter -> n) key=('a' -> shop) where=(price < 150)", vec!["|りんご|1|", "|みかん|2|"]),
+        ("keep=(name counter) key=('a' -> shop) rows=2..3", vec!["|なし|2|", "|みかん|3|"]),
+    ] {
+        let (rows, pandora, _) = run(&format!("STREAM t.品物 {stmt};\n   OUTPUT t.out;\nRUN;")).await.unwrap();
+        assert_eq!(rows, want, "{stmt}");
+        assert!(pandora.is_empty(), "{stmt}: {pandora:?}");
+    }
+    let body = "STREAM sys.for keep=i rows=2;
+   IF i = 1 THEN 店 = 'a';
+   ELSE 店 = 'b';
+   FOREACH t.品物 keep=(name counter) key=(店 -> shop);
+      OUTPUT t.out keep=(店 name counter);
+   END;
+RUN;";
+    let (rows, _, _) = run(body).await.unwrap();
+    assert_eq!(rows, ["|a|りんご|1|", "|a|なし|2|", "|a|みかん|3|", "|b|ぶどう|1|"]);
+    // LOOKUP の row= で 2 ページ目の行を引いても、番号はその行のもの
+    let (rows, _, calls) = run("STREAM sys.for keep=i rows=1;\n   LOOKUP t.品物 keep=(name counter) key=('a' -> shop) row=3;\n   OUTPUT t.out keep=(name counter);\nRUN;").await.unwrap();
+    assert_eq!(rows, ["|みかん|3|"]);
+    assert_eq!(calls, 2);
+}
+
 #[tokio::test]
 async fn 定義の誤りはファイル名と行を付けて知らせる() {
     let tmp = WorkDir::create(None).unwrap();
@@ -148,4 +177,24 @@ async fn 定義の誤りはファイル名と行を付けて知らせる() {
     let script = parse_script(&format!("LIB_W t '{dir}';\nSTREAM t.品物;\n   OUTPUT t.out;\nRUN;")).unwrap();
     let e = run_script(&script, &RunOptions::default(), &mut |_| {}).await.unwrap_err().message().into_owned();
     assert!(e.contains("品物.ysgio: 2行目") && e.contains("https:// で始めます"), "{e}");
+}
+
+/// 画面で定義を作るときの「試しに呼ぶ」
+#[test]
+fn 試しに呼ぶ() {
+    use etl_engine::api_try::try_api;
+    let (port, calls) = serve();
+    let url = format!("http://127.0.0.1:{port}/items");
+    let p = |a: &str, b: &str| (a.to_string(), b.to_string());
+    let places = try_api(&url, &[p("size", "2"), p("shop", "a")], None).unwrap();
+    assert_eq!((places[0].path.as_str(), places[0].rows), ("data", 2));
+    assert_eq!(places[0].columns.iter().map(|c| (c.name.as_str(), c.ty.name(), c.path.as_str())).collect::<Vec<_>>(), [("name", "string", "name"), ("price", "float", "price"), ("n", "int", "stock.n")]);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert!(try_api(&url, &[p("size", "2"), p("shop", "c")], None).unwrap_err().contains("相手が断りました（404）"));
+    // JSON でない返事で断られたら、その文を出す
+    assert_eq!(try_api(&url, &[p("size", "2"), p("shop", "text")], None).unwrap_err(), "相手が断りました（403）: please wait");
+    // キーは、決まった相手のほかへは送らない（呼ぶ前に断る）
+    let e = try_api(&url, &[], Some(("youtube", "X-goog-api-key"))).unwrap_err();
+    assert!(e.contains("キー「youtube」を送れる相手は"), "{e}");
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
 }

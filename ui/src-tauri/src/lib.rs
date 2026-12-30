@@ -192,12 +192,12 @@ fn virtual_info(source: String, folder: String, dataset: String, work: State<'_,
 }
 
 /// 仮想データセットの中身を見るためのスクリプト（今のスクリプトの後ろに、置き場のライブラリと、読んで書くステップを足したもの）と、そのステップの番号。
-/// keys は、引数ごとの (キーの名前, 式)。式が空なら渡さない（デフォルト値）。rows が無ければ rows= を書かない（行の数が決まっているもの）。
-/// 引数を渡すときは、スクリプトで使うときと同じ形にする: キーの名前の変数に値を入れて、FOREACH で引く
-/// （キーの変数の横に、仮想データセットの列が並ぶ。columns は、その列の名前）。渡す引数が無ければ、STREAM でそのまま読む。
+/// keys は、引数ごとの式。空なら渡さない（デフォルト値）。rows が無ければ rows= を書かない（行の数が決まっているもの）。
+/// 引数を渡すときは、スクリプトで使うときと同じ形にする: キーと同じ名前の変数に値を入れて、FOREACH で引く
+/// （キーの列の横に、ほかの列が並ぶ。columns は、その列の名前）。渡す引数が無ければ、STREAM でそのまま読む。
 /// condition は where= に書く（スクリプトと同じ動き: 条件に合う行を、rows= の数だけ受け取る）
 #[allow(clippy::too_many_arguments)]
-fn virtual_script(source: &str, dataset: &str, names: &[String], keys: &[(String, String)], columns: &[String], rows: Option<u64>, condition: Option<&str>, out: &Path, keep: Option<&str>) -> (String, usize) {
+fn virtual_script(source: &str, dataset: &str, names: &[String], keys: &[String], columns: &[String], rows: Option<u64>, condition: Option<&str>, out: &Path, keep: Option<&str>) -> (String, usize) {
     let rows = rows.map(|n| format!(" rows={n}")).unwrap_or_default();
     let rows = match condition.map(str::trim).filter(|c| !c.is_empty()) {
         Some(c) => format!(" where=({c}){rows}"),
@@ -205,15 +205,15 @@ fn virtual_script(source: &str, dataset: &str, names: &[String], keys: &[(String
     };
     let out = out.to_string_lossy();
     let quote = if out.contains('\'') { '"' } else { '\'' };
-    let passed: Vec<(&String, &str, &str)> = names.iter().zip(keys).filter(|(_, (_, v))| !v.trim().is_empty()).map(|(n, (k, v))| (n, if k.trim().is_empty() { n.as_str() } else { k.trim() }, v.trim())).collect();
+    let passed: Vec<(&str, &str)> = names.iter().zip(keys).map(|(n, v)| (n.as_str(), v.trim())).filter(|(_, v)| !v.is_empty()).collect();
     let keep = keep.map(str::trim).filter(|k| !k.is_empty());
     let step = if passed.is_empty() {
         // keep は、keep= で返す行が変わるもの（sys.for）で、欄に入れた名前
         let keep = keep.map(|k| format!(" keep=({k})")).unwrap_or_default();
         format!("STREAM {dataset}{keep}{rows};\n   OUTPUT _yosegi_view.rows;\nRUN;\n")
     } else {
-        let set: String = passed.iter().map(|(_, k, v)| format!("   {k} = {v};\n")).collect();
-        let key: Vec<String> = passed.iter().map(|(n, k, _)| format!("{k} -> {n}")).collect();
+        let set: String = passed.iter().map(|(n, v)| format!("   {n} = {v};\n")).collect();
+        let key: Vec<&str> = passed.iter().map(|(n, _)| *n).collect();
         format!(
             "STREAM sys.for keep=(i -> _yosegi_i) rows=1;\n{set}   FOREACH {dataset} key=({}){rows} keep=({});\n      OUTPUT _yosegi_view.rows drop=_yosegi_i;\n   END;\nRUN;\n",
             key.join(" "),
@@ -236,7 +236,7 @@ async fn view_virtual(
     folder: String,
     args: Option<String>,
     dataset: String,
-    keys: Vec<(String, String)>,
+    keys: Vec<String>,
     rows: Option<u64>,
     condition: Option<String>,
     keep: Option<String>,
@@ -1860,6 +1860,75 @@ impl NewDef {
     }
 }
 
+/// 貼った URL を分けたもの（ui/src/apidef.ts の Split）
+#[derive(serde::Serialize)]
+struct SplitReply {
+    url: String,
+    params: Vec<(String, String)>,
+    secrets: Vec<String>,
+    key: Option<(&'static str, &'static str)>,
+}
+
+/// 「Web API の定義を作る」画面: 貼った URL を、呼ぶ場所とパラメータに分ける（キーらしいものは、名前だけ返す）
+#[tauri::command]
+fn api_split_url(url: &str) -> Result<SplitReply, String> {
+    let s = etl_engine::api_try::split_url(url)?;
+    Ok(SplitReply { url: s.url, params: s.params, secrets: s.secrets, key: s.key })
+}
+
+/// 行にできる所 1 つと、その列の候補（名前, 型, 場所, 値の例）
+#[derive(serde::Serialize)]
+struct PlaceReply {
+    path: String,
+    rows: usize,
+    columns: Vec<(String, &'static str, String, String)>,
+}
+
+/// 同じ画面: 1 回だけ呼んで、行にできる所の候補を返す
+#[tauri::command(async)]
+fn api_try(url: String, params: Vec<(String, String)>, key: Option<(String, String)>) -> Result<Vec<PlaceReply>, String> {
+    let places = etl_engine::api_try::try_api(&url, &params, key.as_ref().map(|(name, header)| (name.as_str(), header.as_str())))?;
+    Ok(places.into_iter().map(|p| PlaceReply { path: p.path, rows: p.rows, columns: p.columns.into_iter().map(|c| (c.name, c.ty.name(), c.path, c.sample)).collect() }).collect())
+}
+
+/// 同じ画面で入れたもの（ui/src/apidef.ts の ApiForm）
+#[derive(serde::Deserialize)]
+struct ApiForm {
+    url: String,
+    key: Option<(String, String)>,
+    /// 読むときに渡すもの（key= で受け取る名前, パラメータ）
+    args: Vec<(String, String)>,
+    params: Vec<(String, String)>,
+    rows: String,
+    /// 列（名前, 型, 場所）
+    columns: Vec<(String, String, String)>,
+}
+
+impl ApiForm {
+    fn engine(self) -> Result<etl_engine::api::ApiDef, String> {
+        use etl_engine::api::{ApiColumn, ApiDef, ApiType};
+        let column = |(name, ty, path): (String, String, String)| match ApiType::from_name(&ty) {
+            Some(ty) => Ok(ApiColumn { name, ty, path }),
+            None => Err(format!("型「{ty}」は使えません")),
+        };
+        Ok(ApiDef {
+            url: self.url,
+            key: self.key,
+            args: self.args,
+            params: self.params,
+            rows: Some(self.rows).filter(|r| !r.is_empty()),
+            columns: self.columns.into_iter().map(column).collect::<Result<_, _>>()?,
+            ..ApiDef::default()
+        })
+    }
+}
+
+/// 同じ画面: 入れたものから作った定義の文（誤りがあれば説明）
+#[tauri::command]
+fn api_def_text(form: ApiForm) -> Result<String, String> {
+    etl_engine::vds_toml::api_def_text(&form.engine()?, "")
+}
+
 /// 定義を置くフォルダ（ライブラリのフォルダ。相対パスは folder から）と、定義の名前を確かめる
 fn new_def_place(folder: &str, library_path: &str, name: &str) -> Result<(PathBuf, String), String> {
     let name = name.trim();
@@ -1885,7 +1954,21 @@ fn new_def_text(def: NewDef) -> Result<String, String> {
 #[tauri::command(async)]
 fn create_new_def(folder: String, library_path: String, name: String, def: NewDef) -> Result<String, String> {
     let (dir, name) = new_def_place(&folder, &library_path, &name)?;
-    let text = etl_engine::vds_toml::new_def_text(&def.engine())?;
+    write_new_def(&dir, &name, &etl_engine::vds_toml::new_def_text(&def.engine())?)
+}
+
+/// 「Web API の定義を作る」画面: 定義のファイル（名前.ysgio）を、フォルダに作る。フォルダが無ければ、その 1 段だけ作る
+#[tauri::command(async)]
+fn create_api_def(folder: String, library_path: String, name: String, form: ApiForm) -> Result<String, String> {
+    let (dir, name) = new_def_place(&folder, &library_path, &name)?;
+    let text = etl_engine::vds_toml::api_def_text(&form.engine()?, "")?;
+    if !dir.exists() {
+        std::fs::create_dir(&dir).map_err(|e| format!("フォルダ「{}」を作れません: {e}", dir.display()))?;
+    }
+    write_new_def(&dir, &name, &text)
+}
+
+fn write_new_def(dir: &Path, name: &str, text: &str) -> Result<String, String> {
     let path = dir.join(format!("{name}.ysgio"));
     // create_new: もうあるファイルは決して上書きしない
     let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|e| match e.kind() {
@@ -2144,7 +2227,7 @@ pub fn run() {
             library_sample,
             replace_library,
             dataset_kinds,
-            vacuum_dataset, complete_script, hover_script, list_libraries, list_datasets, list_sizes, list_definitions, list_sys_groups, open_script, pick_folder, with_root, exit_app, read_script_file, save_script, save_script_as, confirm, set_title, script_root, new_def_text, create_new_def, list_columns, dataset_properties, list_steps, drop_dataset, insert_lookup, insert_stream])
+            vacuum_dataset, complete_script, hover_script, list_libraries, list_datasets, list_sizes, list_definitions, list_sys_groups, open_script, pick_folder, with_root, exit_app, read_script_file, save_script, save_script_as, confirm, set_title, script_root, new_def_text, create_new_def, create_api_def, api_split_url, api_try, api_def_text, list_columns, dataset_properties, list_steps, drop_dataset, insert_lookup, insert_stream])
         .manage(WorkState::default())
         .manage(ai::AiState::default())
         .manage(RunState::default())
@@ -2209,7 +2292,15 @@ mod tests {
         assert!(create_new_def(folder.clone(), ".".into(), "a b".into(), def()).unwrap_err().contains("定義の名前にできません"));
         assert!(create_new_def(folder.clone(), ".".into(), "../x".into(), def()).unwrap_err().contains("定義の名前にできません"));
         assert!(create_new_def(folder.clone(), "s3://bucket/x".into(), "売上".into(), def()).unwrap_err().contains("定義を置けません"));
-        assert!(create_new_def(folder, "".into(), "売上".into(), def()).unwrap_err().contains("定義を置けません"));
+        assert!(create_new_def(folder.clone(), "".into(), "売上".into(), def()).unwrap_err().contains("定義を置けません"));
+        // Web API の定義: 無いフォルダは 1 段だけ作る。もうあるファイルは上書きしない
+        let form = || ApiForm { url: "https://example.com/v1/items".into(), key: None, args: vec![("item".into(), "id".into())], params: Vec::new(), rows: "data".into(), columns: vec![("name".into(), "string".into(), "name".into())] };
+        let path = create_api_def(folder.clone(), "api".into(), "items".into(), form()).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(path.ends_with("items.ysgio") && text.contains("args = [[\"item\", \"id\"]]"), "{path}: {text}");
+        assert!(create_api_def(folder.clone(), "api".into(), "items".into(), form()).unwrap_err().contains("もうあります"));
+        assert!(create_api_def(folder.clone(), "no/such".into(), "items".into(), form()).unwrap_err().contains("を作れません"));
+        assert!(create_api_def(folder, "api".into(), "x".into(), ApiForm { columns: Vec::new(), ..form() }).unwrap_err().contains("columns = には"));
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -2284,7 +2375,7 @@ mod tests {
         // 列の名前を決められるもの（sys.for）: keep の欄の名前が、そのまま列になる
         assert!(virtual_script("", "sys.for", &[], &[], &[], Some(3), Some("x > 1"), &out, Some(" x 番号 ")).0.contains("STREAM sys.for keep=(x 番号) where=(x > 1) rows=3;"));
         // さかのぼる向きは、データセットの名前で決まる（sortkey= は書かない）
-        assert!(virtual_script("", "sys.desc_dfor", &["基準日".to_string()], &[("営業日".to_string(), "'2026-12-24'd".to_string())], &["日付".to_string()], Some(2), Some("日 > 1"), &out, None).0.contains("FOREACH sys.desc_dfor key=(営業日 -> 基準日) where=(日 > 1) rows=2 keep=(日付);"));
+        assert!(virtual_script("", "sys.desc_dfor", &["start_date".to_string()], &["'2026-12-24'd".to_string()], &["date".to_string()], Some(2), Some("日 > 1"), &out, None).0.contains("FOREACH sys.desc_dfor key=(start_date) where=(日 > 1) rows=2 keep=(date);"));
         let (script, step) = virtual_script(src, "sys.for", &[], &[], &[], Some(3), None, &out, None);
         assert_eq!(step, 3);
         assert!(script.ends_with("STREAM sys.for rows=3;\n   OUTPUT _yosegi_view.rows;\nRUN;\n"), "{script}");
@@ -2294,25 +2385,26 @@ mod tests {
         assert!(r.results[0].path.starts_with(&out) && !work.path().join("rows.parquet").exists());
         // 引数を渡すときは、キーの名前の変数に値を入れて FOREACH で引く（キーの変数の横に、仮想データセットの列が並ぶ）
         let info = |d: &str| language::virtual_info("", Places { base: Path::new(""), work: None }, d).unwrap();
-        let names = ["基準日".to_string()];
-        let key = |k: &str, v: &str| [(k.to_string(), v.to_string())];
-        let (script, step) = virtual_script("", "sys.dfor", &names, &key("受付日", "'2026-12-24'd"), &info("sys.dfor").2, Some(2), None, &out, Some("日付"));
-        assert!(script.contains("   受付日 = '2026-12-24'd;\n   FOREACH sys.dfor key=(受付日 -> 基準日) rows=2 keep=(日付);"), "{script}");
+        let names = ["start_date".to_string()];
+        let key = |v: &str| [v.to_string()];
+        let (script, step) = virtual_script("", "sys.dfor", &names, &key("'2026-12-24'd"), &info("sys.dfor").2, Some(2), None, &out, Some("date"));
+        assert!(script.contains("   start_date = '2026-12-24'd;\n   FOREACH sys.dfor key=(start_date) rows=2 keep=(date);"), "{script}");
         let r = go(&script, step);
         assert_eq!((r.error, r.results[0].rows), (None, 2));
-        assert_eq!(r.results[0].head.columns[..], ["受付日", "日付"]);
+        assert_eq!(r.results[0].head.columns[..], ["start_date", "date"]);
         assert_eq!(r.results[0].head.rows[1][..2], [Some("2026-12-24".to_string()), Some("2026-12-25".to_string())]);
-        // キーの名前が空なら、引数の名前を使う
-        let (script, step) = virtual_script("", "sys.dfor", &names, &key(" ", "'2026-12-24'd"), &info("sys.dfor").2, Some(1), None, &out, Some("日付"));
-        let r = go(&script, step);
-        assert_eq!((r.error, &r.results[0].head.columns[..2]), (None, &["基準日".to_string(), "日付".to_string()][..]));
         // 式が空の引数は渡さない（引数が全部空なら、STREAM でそのまま読む）
-        assert!(virtual_script("", "sys.dfor", &names, &key("受付日", ""), &[], Some(2), None, &out, None).0.contains("STREAM sys.dfor rows=2;"));
+        assert!(virtual_script("", "sys.dfor", &names, &key(""), &[], Some(2), None, &out, None).0.contains("STREAM sys.dfor rows=2;"));
         // 条件は where= として渡す: 条件に合う行を、rows= の数だけ受け取る（月曜を 3 つ。作った 3 日の中から絞るのではない）
-        let (script, step) = virtual_script("", "sys.dfor", &names, &key("受付日", "'2026-12-24'd"), &info("sys.dfor").2, Some(3), Some(" weekday(日付) = 2 "), &out, Some("日付"));
-        assert!(script.contains("key=(受付日 -> 基準日) where=(weekday(日付) = 2) rows=3 keep=("), "{script}");
+        let (script, step) = virtual_script("", "sys.dfor", &names, &key("'2026-12-24'd"), &info("sys.dfor").2, Some(3), Some(" weekday(date) = 2 "), &out, Some("date"));
+        assert!(script.contains("key=(start_date) where=(weekday(date) = 2) rows=3 keep=("), "{script}");
         let r = go(&script, step);
         assert_eq!((r.error, r.results[0].rows), (None, 3));
+        // 受け取った行の番号（counter）は、where= に合った行を数える
+        let (script, step) = virtual_script("", "sys.dfor", &names, &key("'2026-12-24'd"), &info("sys.dfor").2, Some(3), Some("weekday(date) = 2"), &out, Some("date counter"));
+        let c = go(&script, step);
+        assert_eq!(c.results[0].head.columns[..], ["start_date", "date", "counter"]);
+        assert_eq!(c.results[0].head.rows.iter().map(|row| row[2].clone().unwrap()).collect::<Vec<_>>(), ["1", "2", "3"]);
         let days: Vec<_> = r.results[0].head.rows.iter().map(|row| row[1].clone().unwrap()).collect();
         assert_eq!(days, ["2026-12-28", "2027-01-04", "2027-01-11"]);
         let (script, step) = virtual_script("", "sys.for", &[], &[], &[], Some(2), Some("mod(i, 5) = 0"), &out, None);
@@ -2321,7 +2413,7 @@ mod tests {
         // 行の数が決まっているものは、rows= を書かなければ全部の行（sys.dir は、フォルダの中身）
         std::fs::write(out.join("メモ.txt"), b"x").unwrap();
         let names = ["dir".to_string()];
-        let (script, step) = virtual_script("", "sys.dir", &names, &key("dir", &format!("'{}'", out.display())), &info("sys.dir").2, None, None, &out, None);
+        let (script, step) = virtual_script("", "sys.dir", &names, &key(&format!("'{}'", out.display())), &info("sys.dir").2, None, None, &out, None);
         let r = go(&script, step);
         assert_eq!(r.error, None);
         // この PC から読む sys なので、AI への相談用の先頭の行は読まない（画面の表は、書いたファイルから出す）

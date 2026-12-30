@@ -35,7 +35,8 @@ model2vec-rs = { version = "0.6.1", default-features = false }
 tokenizers = { version = "0.21", default-features = false, features = ["onig"] }
 # モデルの取得（object_store が使っているのと同じ版・同じ機能）と、モデルのファイルの見出しを読むため
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "stream", "http2"] }
-serde_json = "1"
+# preserve_order: 返事の中の名前を、書いてある順に出す（API の「試しに呼ぶ」の列の並び）
+serde_json = { version = "1", features = ["preserve_order"] }
 # モデルのファイルのハッシュ（ベクトルの出自。どのモデルで作ったかを、名前ではなく中身で見分ける）
 sha2 = "0.11"
 toml_edit = "0.25.22"

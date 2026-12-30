@@ -244,6 +244,16 @@ impl Catalog {
         }
     }
 
+    /// keep= で選べる列。仮想データセットなら、受け取った行の番号（counter。keep= に書いたときだけ付く）も入れる
+    pub fn choosable_columns(&self, dataset: &str) -> Vec<ColumnInfo> {
+        let mut columns = self.columns(dataset);
+        let counter = crate::virtual_ds::COUNTER;
+        if !columns.is_empty() && !columns.iter().any(|(c, _)| c == counter) && self.virtual_args(dataset).is_some() {
+            columns.push((counter.to_string(), Kind::Int.label()));
+        }
+        columns
+    }
+
     /// データセット（ライブラリ名.データセット名）の列。読めなければ空
     pub fn columns(&self, dataset: &str) -> Vec<ColumnInfo> {
         if let Ok(Some(builtin)) = resolve_sys(dataset) {
@@ -326,7 +336,7 @@ mod tests {
         assert!(c.has_library("SYS"));
         assert!(c.members("sys").contains(&"dfor".to_string()) && c.members("sys").contains(&"desc_tfor".to_string()));
         let cols = c.columns("sys.dfor");
-        assert!(cols.iter().any(|(n, t)| n == "日付" && t == "日付"), "{cols:?}");
+        assert!(cols.iter().any(|(n, t)| n == "date" && t == "日付"), "{cols:?}");
     }
 
     #[test]

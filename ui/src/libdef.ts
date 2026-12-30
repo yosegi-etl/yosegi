@@ -18,10 +18,10 @@ function field(label: string, input: HTMLElement, hint = ""): HTMLElement {
 }
 
 /** 文に書く文字列（' で囲む。中に ' があれば " で囲む） */
-const quoted = (text: string) => (text.includes("'") ? `"${text}"` : `'${text}'`);
+export const quoted = (text: string) => (text.includes("'") ? `"${text}"` : `'${text}'`);
 
 /** 文が正しいかを、エンジンに確かめてもらう（誤りがあれば、その文）。ライブラリの文だけでは「ステップが無い」と言われるので、何もしないステップを後ろに付けて確かめる */
-async function problemOf(statement: string): Promise<string> {
+export async function problemOf(statement: string): Promise<string> {
   const source = `${statement}\nSTREAM sys.for keep=i rows=1; OUTPUT _NULL_; RUN;`;
   const found = await invoke<{ line: number; message: string; warning: boolean }[]>("check_script", { source }).catch(() => []);
   return found.find((d) => !d.warning && d.line === 1)?.message ?? "";

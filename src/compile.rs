@@ -30,7 +30,7 @@ use crate::pushdown::{split_where, SplitWhere};
 use crate::pandora::show_value;
 use crate::value::{compare_origins, Kind, Origin, Value};
 use crate::sys_ds::{resolve_sys, SysDs};
-use crate::virtual_ds::{column_kind, VCall, VSource};
+use crate::virtual_ds::{column_kind, VCall, VColumn, VSource, COUNTER};
 
 /// PDV の変数1つ
 #[derive(Debug, Clone)]
@@ -494,7 +494,7 @@ pub fn compile(program: &Program, input: SourceSchema, lookup_sources: &[SourceS
         SourceSchema::Parquet(schema) => schema,
         SourceSchema::Virtual(vds) => return compile_virtual_input(program, vds, lookup_sources),
     };
-    for (given, opt) in [(!fe.key.is_empty(), "key="), (fe.rows.is_some(), "rows="), (fe.firstrow.is_some(), "firstrow=")] {
+    for (given, opt) in [(!fe.key.is_empty(), "key="), (fe.rows.is_some() || fe.firstrow.is_some(), "rows=")] {
         if given {
             return Err(at(plan_err(format!(
                 "STREAM {ds}: {opt} は、仮想データセットにだけ書けます"
@@ -634,7 +634,7 @@ fn mentioned_names(body: &[Stmt], out: &mut HashSet<String>) {
                 KeyValue::Const(c) => expr_vars(c, names),
             }
         }
-        [&s.where_, &s.rows, &s.firstrow].into_iter().flatten().for_each(|e| expr_vars(e, names));
+        [&s.where_, &s.rows, &s.firstrow, &s.rows_to].into_iter().flatten().for_each(|e| expr_vars(e, names));
         names.extend(s.var_names.iter().chain(&s.in_flag).cloned());
     };
     for stmt in stmts {
@@ -770,8 +770,8 @@ fn add_parallel_id(vars: &mut Vars, fe: &crate::parser::Stream) -> Result<Option
 
 /// STREAM が仮想データセットのときのコンパイル（リファレンス 17章）。
 /// - keep= の列が PDV の最初の変数になる（keep= が無ければ全列）
-/// - key= / where= / rows= / firstrow= には定数だけを書ける（PDV の変数はまだ無いので、変数を書くと「無い変数」のエラーになる）
-/// - 引数・where= ・rows= ・firstrow= の扱いは、LOOKUP / 内側 FOREACH と同じ（compile_virtual）
+/// - key= / where= / rows= / row= には定数だけを書ける（PDV の変数はまだ無いので、変数を書くと「無い変数」のエラーになる）
+/// - 引数・where= ・rows= ・row= の扱いは、LOOKUP / 内側 FOREACH と同じ（compile_virtual）
 fn compile_virtual_input(program: &Program, ds: VSource, lookup_sources: &[SourceSchema]) -> Result<Plan> {
     let fe = &program.stream;
     let at = |e: DataFusionError| plan_err(format!("{}行目: {}", fe.line, strip_plan(&e)));
@@ -783,10 +783,8 @@ fn compile_virtual_input(program: &Program, ds: VSource, lookup_sources: &[Sourc
         ))));
     }
     let var: Vec<String> = if fe.var.is_empty() {
-        // keep= が無ければ全部の列。列の名前は、文の書き方（key=(値 -> 名前) の名前）で決まった後のもの
-        // （文の書き方の誤りは、後ろの compile_virtual が知らせる）
-        let named = ds.clone().for_statement(&[], &statement_key_names(&fe.key), &[]).unwrap_or_else(|_| ds.clone());
-        named.columns().into_iter().map(|c| c.name).collect()
+        // keep= が無ければ全部の列
+        ds.columns().into_iter().map(|c| c.name).collect()
     } else {
         fe.var.clone()
     };
@@ -801,6 +799,7 @@ fn compile_virtual_input(program: &Program, ds: VSource, lookup_sources: &[Sourc
         order: Vec::new(),
         rows: fe.rows.clone(),
         firstrow: fe.firstrow.clone(),
+        rows_to: fe.rows_to.clone(),
         approx: None,
         line: fe.line,
     };
@@ -1245,8 +1244,11 @@ fn compile_ref(vars: &mut Vars, source: SourceSchema, spec: &Lookup, stmt_name: 
                 return Err(plan_err(format!("{stmt_name} には key= が必要です")));
             }
             let label = format!("{stmt_name} {}", spec.dataset);
+            if spec.firstrow.is_some() && stmt_name == "FOREACH" {
+                return Err(plan_err(format!("{label}: rows= に範囲（2..10）を書けるのは、仮想データセットだけです")));
+            }
             if spec.firstrow.is_some() {
-                return Err(plan_err(format!("{label}: firstrow= は仮想データセットにだけ書けます")));
+                return Err(plan_err(format!("{label}: row= は仮想データセットにだけ書けます")));
             }
             // 列の確認を先にする（key= の列名の誤りを、rows= のエラーより先に伝える）
             let (k, v, f, mut near) = compile_source(vars, &schema, spec, stmt_name)?;
@@ -1285,14 +1287,9 @@ fn compile_ref(vars: &mut Vars, source: SourceSchema, spec: &Lookup, stmt_name: 
 }
 
 /// 仮想データセットのSTREAM / LOOKUP / 内側 FOREACH をコンパイルする（spec §3A）。
-/// - key= で引数を渡す（すべて必須。名前でも位置でも渡せる）。右側は定数か PDV の変数（外周では定数だけ）
+/// - key= で引数を渡す（すべて必須。ふつうのデータセットと同じく、決まった名前のキーに対応づける）。右側は定数か PDV の変数（外周では定数だけ）
 /// - where= は作った行を絞る条件だけ。名前は仮想データセットの列を先に探し、無ければ（この文より前の）PDV の変数とする
-/// - rows= は FOREACH で必須（整数）。LOOKUP には書けない（1行）。firstrow= はどちらにも書ける（省略は 1）
-/// key=(値 -> 名前) の名前（変数だけを書いた `key=営業日` は、名前を付けていないので入れない）
-fn statement_key_names(key: &[KeyPair]) -> Vec<String> {
-    key.iter().filter(|k| !matches!(&k.value, KeyValue::Var(v) if same(v, &k.column))).map(|k| k.column.clone()).collect()
-}
-
+/// - rows= は FOREACH で必須（整数）。LOOKUP には書けない（1行）。row= はどちらにも書ける（省略は 1）
 fn compile_virtual(
     vars: &mut Vars,
     ds: VSource,
@@ -1303,15 +1300,26 @@ fn compile_virtual(
     if !spec.order.is_empty() {
         return Err(plan_err(format!("{label}: 仮想データセットには sortkey= は書けません（行は、作った順に返ります。日付・時刻をさかのぼるときは、sys.desc_dfor のように、名前が desc_ で始まるシステム仮想データセットを使います）")));
     }
-    // 文の書き方を見せて、列や向きを決めてもらう（sys.for の列の名前、key=(値 -> 名前) の名前）
-    let key_names = statement_key_names(&spec.key);
+    // 文の書き方を見せて、列や向きを決めてもらう（sys.for の列の名前、日付・時刻の細かさ）
     let mut where_columns = Vec::new();
     if let Some(w) = &spec.where_ {
         expr_vars(w, &mut where_columns);
     }
-    let ds = ds.for_statement(&spec.var, &key_names, &where_columns).map_err(|e| plan_err(format!("{label}: {e}")))?;
-    let columns = ds.columns();
+    let ds = ds.for_statement(&spec.var, &where_columns).map_err(|e| plan_err(format!("{label}: {e}")))?;
+    let mut columns = ds.columns();
     let n_cols = columns.len();
+    // 受け取った行の番号（定義に同じ名前の列があれば、ふつうの列として扱う）。並びの最後に置き、値は行を渡すときに入れる
+    if !columns.iter().any(|c| c.name == COUNTER) {
+        // where= で絞った後に数える番号なので、絞る条件には使えない
+        if where_columns.iter().any(|c| c == COUNTER) {
+            return Err(plan_err(format!(
+                "{label}: where= に、列「{COUNTER}」は書けません（where= で絞った後に、受け取った行を数える番号だからです。受け取る範囲は、STREAM・FOREACH では rows=2..10、LOOKUP では row=3 のように決めます）"
+            )));
+        }
+        if spec.var.iter().any(|c| c == COUNTER) {
+            columns.push(VColumn { name: COUNTER.into(), data_type: DataType::Int64 });
+        }
+    }
     let col_index = |name: &str| columns.iter().position(|c| c.name == name);
     let is_lookup = stmt_name == "LOOKUP";
     let n_args = ds.n_args();
@@ -1320,11 +1328,18 @@ fn compile_virtual(
     match (&spec.rows, is_lookup) {
         (Some(_), true) => {
             return Err(plan_err(format!(
-                "{label}: 仮想データセットの LOOKUP には rows= は書けません（LOOKUP はいつも1行です。何行目かは firstrow= で選びます。複数行は FOREACH ... rows=n で回します）"
+                "{label}: 仮想データセットの LOOKUP には rows= は書けません（LOOKUP はいつも1行です。何行目かは row=3 のように書きます。複数行は FOREACH ... rows=n で回します）"
+            )))
+        }
+        // rows=2..（終わりが無い）は、行の数が決まっているものだけ
+        (None, false) if spec.firstrow.is_some() && spec.rows_to.is_none() && !ds.finite() => {
+            return Err(plan_err(format!(
+                "{label}: rows= の終わりを省けるのは、行の数が決まっている仮想データセットだけです（例: rows=2..10。{} は、止めるまで行を作り続けます）",
+                spec.dataset
             )))
         }
         // 行の数が決まっているもの（sys.args）は、rows= を書かなければ全部の行
-        (None, false) if !ds.finite() => {
+        (None, false) if !ds.finite() && spec.rows_to.is_none() => {
             return Err(plan_err(format!(
                 "{label}: 仮想データセットの {stmt_name} には rows= が必要です（例: rows=3。where= に合った行をその数だけ受け取ったら止めます）"
             )))
@@ -1332,33 +1347,24 @@ fn compile_virtual(
         _ => {}
     }
 
-    // 引数は、関数呼び出しと同じく名前でも位置でも渡せる（リファレンス 17章）。
-    // key= の「列」だけの書き方（key=受付日）で、名前がデータセットのどの列とも一致しないものは、
-    // 名前で渡されなかった引数に、宣言の順で渡す（key=受付日 → key=(受付日 -> 基準日)）
-    let mut free: Vec<&str> = columns[..n_args]
-        .iter()
-        .map(|c| c.name.as_str())
-        .filter(|n| !spec.key.iter().any(|k| k.column == *n))
-        .collect();
-    free.reverse(); // 宣言の順に pop する
-    let mut keys = spec.key.clone();
-    for k in &mut keys {
-        let bare = matches!(&k.value, KeyValue::Var(v) if same(v, &k.column));
-        if !bare || col_index(&k.column).is_some() {
-            continue;
-        }
-        let Some(arg) = free.pop() else {
-            return Err(plan_err(format!(
-                "{label}: key= の「{}」を渡す引数がありません（{} の引数: {arg_names}）",
-                k.column, spec.dataset
-            )));
-        };
-        k.column = arg.to_string();
-    }
     let mut args: Vec<Option<CExpr>> = vec![None; n_args];
     let mut var_keys = Vec::new();
-    for k in &keys {
+    for k in &spec.key {
         let Some(col) = col_index(&k.column).filter(|&c| c < n_args) else {
+            // 変数の名前だけを書いた（key=受付日）が、その名前のキーは無い: どう書けばよいかを知らせる
+            if n_args > 0 && col_index(&k.column).is_none() {
+                let value = match &k.value {
+                    KeyValue::Var(v) => v.as_str(),
+                    _ => "値",
+                };
+                return Err(plan_err(format!(
+                    "{label}: 「{}」というキーはありません（{} のキー: {arg_names}）。key=({value} -> {}) のように、キーの名前を書いて渡します",
+                    k.column,
+                    spec.dataset,
+                    // まだ渡していないキー（無ければ先頭）
+                    columns[..n_args].iter().find(|c| !spec.key.iter().any(|k| k.column == c.name)).unwrap_or(&columns[0]).name
+                )));
+            }
             return Err(plan_err(format!(
                 "{label}: key= に書けるのは引数だけです（「{}」は {} の引数ではありません。引数: {arg_names}。作った行を絞るときは where= に書きます）",
                 k.column, spec.dataset
@@ -1409,19 +1415,20 @@ fn compile_virtual(
         }
     };
 
-    // rows= / firstrow=: PDV に対する整数の式（外周では定数だけ）
+    // rows= / rows=始まり..終わり / row=: PDV に対する整数の式（外周では定数だけ）
     let count = |e: &Option<Expr>, name: &str| -> Result<Option<CExpr>> {
         let Some(e) = e else { return Ok(None) };
         let pdv = |n: &str| vars.get(n).map(|s| (s, vars.vars[s].kind.clone()));
-        let (expr, kind) = compile_expr(e, &pdv).map_err(|e| plan_err(format!("{label} の {name}=: {}", strip_plan(&e))))?;
+        let (expr, kind) = compile_expr(e, &pdv).map_err(|e| plan_err(format!("{label} の {}: {}", name.trim_end(), strip_plan(&e))))?;
         if kind != Kind::Int {
-            return Err(plan_err(format!("{label} の {name}= には整数を書きます（{}になっています）", kind.label())));
+            return Err(plan_err(format!("{label} の {name}には整数を書きます（{}になっています）", kind.label())));
         }
         Ok(Some(expr))
     };
-    let rows = count(&spec.rows, "rows")?;
+    let rows = count(&spec.rows, "rows= ")?;
     let rows = if rows.is_none() && !is_lookup { Some(CExpr::Const(Value::Int(i64::MAX))) } else { rows };
-    let firstrow = count(&spec.firstrow, "firstrow")?;
+    let firstrow = count(&spec.firstrow, if is_lookup { "row= " } else { "rows= の始まり" })?;
+    let rows_to = count(&spec.rows_to, "rows= の終わり")?;
 
     // key= の PDV の変数・keep= / in= の列の確認とスロット（Parquet と同じ確認）
     let schema = Schema::new(
@@ -1437,7 +1444,7 @@ fn compile_virtual(
             })
             .collect::<Vec<_>>(),
     );
-    let plain = Lookup { key: var_keys.clone(), where_: None, rows: None, firstrow: None, ..spec.clone() };
+    let plain = Lookup { key: var_keys.clone(), where_: None, rows: None, firstrow: None, rows_to: None, ..spec.clone() };
     let (key_slots, var_slots, flag_slot, _) = compile_source(vars, &schema, &plain, stmt_name)?;
     for (k, &slot) in var_keys.iter().zip(&key_slots) {
         let col = col_index(&k.column).expect("引数の列は上で確かめた");
@@ -1471,7 +1478,7 @@ fn compile_virtual(
         .collect::<Result<Vec<_>>>()?;
 
     let var_cols: Vec<usize> = spec.var.iter().map(|v| col_index(v).expect("compile_source で確認済み")).collect();
-    let vcall = VCall { ds, args, label, line: spec.line, key_slots: key_slots.clone(), filter, filter_desc, var_cols, rows, firstrow };
+    let vcall = VCall { ds, args, label, line: spec.line, key_slots: key_slots.clone(), filter, filter_desc, var_cols, rows, firstrow, rows_to };
     Ok((key_slots, var_slots, flag_slot, Some(Box::new(vcall)), None))
 }
 
@@ -2482,7 +2489,7 @@ mod tests {
     fn 仮想データセットの呼び出し() {
         // 売上 のスロットは 1。where= は作った行の列（keep= に書いた j の 1 つ）の後ろに PDV（1 + スロット）
         let p = compile_for(
-            "STREAM d; FOREACH sys.for keep=j where=(j > 売上 and j ^= 5) firstrow=売上 rows=(売上 + 1); END; RUN;",
+            "STREAM d; FOREACH sys.for keep=j where=(j > 売上 and j ^= 5) rows=売上..(売上 + 5); END; RUN;",
             1,
         )
         .unwrap();
@@ -2491,16 +2498,16 @@ mod tests {
         assert!(v.filter.is_some());
         assert_eq!(v.filter_desc.as_deref(), Some("j > 売上 and j ^= 5"));
         assert_eq!(v.firstrow, Some(CExpr::Slot(1)));
-        assert!(v.rows.is_some());
+        assert!(v.rows_to.is_some());
         assert_eq!(v.var_cols, vec![0]);
         // j は PDV に入る
         assert!(p.vars.iter().any(|x| x.name == "j"));
-        // LOOKUP: where= と firstrow= を書ける、rows= は無い
-        let p = compile_for("STREAM d; LOOKUP sys.for keep=i in=f where=(i > 10) firstrow=3; RUN;", 1).unwrap();
+        // LOOKUP: where= と row= を書ける、rows= は無い
+        let p = compile_for("STREAM d; LOOKUP sys.for keep=i in=f where=(i > 10) row=3; RUN;", 1).unwrap();
         let v = vcall_of(&p.stmts[0]);
         assert!(v.rows.is_none() && v.filter.is_some() && v.firstrow.is_some());
         // 引数のある組み込み（sys.dfor）: key= の変数は引数になる
-        let p = compile_builtin("STREAM d;\n  日 = '2026-01-01'd;\n  LOOKUP sys.dfor keep=日付 key=(日 -> 基準日);\nRUN;", SysDs::Date, 1).unwrap();
+        let p = compile_builtin("STREAM d;\n  日 = '2026-01-01'd;\n  LOOKUP sys.dfor keep=date key=(日 -> start_date);\nRUN;", SysDs::Date, 1).unwrap();
         let v = vcall_of(&p.stmts[1]);
         assert_eq!(v.args, vec![CExpr::Slot(2)]);
         assert_eq!(v.key_slots, vec![2]);
@@ -2510,11 +2517,13 @@ mod tests {
     fn エラー_仮想データセットの呼び出し() {
         for (src, msg) in [
             ("FOREACH sys.for keep=i; END;", "FOREACH sys.for: 仮想データセットの FOREACH には rows= が必要です"),
-            ("LOOKUP sys.for keep=i rows=2;", "LOOKUP sys.for: 仮想データセットの LOOKUP には rows= は書けません（LOOKUP はいつも1行です。何行目かは firstrow= で選びます"),
+            ("LOOKUP sys.for keep=i rows=2;", "LOOKUP sys.for: 仮想データセットの LOOKUP には rows= は書けません（LOOKUP はいつも1行です。何行目かは row=3 のように書きます"),
             ("FOREACH sys.for keep=i sortkey=i rows=2; END;", "FOREACH sys.for: 仮想データセットには sortkey= は書けません"),
             ("FOREACH sys.for keep=i key=(売上 -> i) rows=2; END;", "key= に書けるのは引数だけです（「i」は sys.for の引数ではありません。引数: 。作った行を絞るときは where= に書きます）"),
             ("FOREACH sys.for keep=i rows=id; END;", "FOREACH sys.for の rows= には整数を書きます（文字列になっています）"),
-            ("FOREACH sys.for keep=i firstrow=1.5 rows=1; END;", "FOREACH sys.for の firstrow= には整数を書きます（実数になっています）"),
+            ("FOREACH sys.for keep=i rows=1.5..2; END;", "FOREACH sys.for の rows= の始まりには整数を書きます（実数になっています）"),
+            ("FOREACH sys.for keep=i rows=1..2.5; END;", "FOREACH sys.for の rows= の終わりには整数を書きます（実数になっています）"),
+            ("FOREACH sys.for keep=i rows=2..; END;", "rows= の終わりを省けるのは、行の数が決まっている仮想データセットだけです"),
             ("FOREACH sys.for keep=i where=(無い > 1) rows=1; END;", "FOREACH sys.for の where=: "),
         ] {
             let e = compile_for(&format!("STREAM d;\n  {src}\nRUN;"), 1).unwrap_err().to_string();
@@ -2525,21 +2534,23 @@ mod tests {
         compile_for("STREAM d;\n  FOREACH sys.for keep=値 where=(値 > 1) rows=1; END;\nRUN;", 1).unwrap();
         // 引数のある組み込み
         for (src, msg) in [
-            ("LOOKUP sys.dfor keep=日付;", "key= で引数「基準日」を渡してください"),
-            ("LOOKUP sys.dfor keep=日付 key=(売上 -> 基準日);", "型が違います"),
+            ("LOOKUP sys.dfor keep=date;", "key= で引数「start_date」を渡してください"),
+            ("LOOKUP sys.dfor keep=date key=(売上 -> start_date);", "型が違います"),
+            // 名前だけを書いて、キーに無ければ、書き方を知らせる
+            ("LOOKUP sys.dfor keep=date key=売上;", "「売上」というキーはありません（sys.dfor のキー: start_date）。key=(売上 -> start_date) のように"),
         ] {
             let e = compile_builtin(&format!("STREAM d;\n  {src}\nRUN;"), SysDs::Date, 1).unwrap_err().to_string();
             assert!(e.contains(msg), "{src}: {e}");
         }
-        // Parquet には rows= / firstrow= は書けない
-        let e = compile_src("STREAM d; LOOKUP m keep=名前 key=id firstrow=1; RUN;", &[&master()]).unwrap_err().to_string();
-        assert!(e.contains("LOOKUP m: firstrow= は仮想データセットにだけ書けます"), "{e}");
+        // Parquet には rows= / row= は書けない
+        let e = compile_src("STREAM d; LOOKUP m keep=名前 key=id row=1; RUN;", &[&master()]).unwrap_err().to_string();
+        assert!(e.contains("LOOKUP m: row= は仮想データセットにだけ書けます"), "{e}");
         let e = compile_src("STREAM d rows=1; RUN;", &[]).unwrap_err().to_string();
         assert!(e.contains("STREAM d: rows= は、仮想データセットにだけ書けます"), "{e}");
     }
 
     #[test]
-    fn vds_の引数は名前でも位置でも渡せる() {
+    fn vds_の引数は名前で渡す() {
         let def = crate::parser::parse_vds(
             "DATASET key=(店 str 基準日 date) keep=(日付 経過日数);\n  日付 = 基準日 + _STEP_;\n  経過日数 = _STEP_;\n  OUTPUT;\nEND;",
         )
@@ -2563,16 +2574,13 @@ mod tests {
         };
         // 名前で
         assert_eq!(args_of(&compile_with("(店 受付日 -> 基準日)").unwrap()), ["店", "受付日"]);
-        // 位置で（名前の一致しないものを、名前で渡されなかった引数に宣言の順で）
-        assert_eq!(args_of(&compile_with("(支店 受付日)").unwrap()), ["支店", "受付日"]);
-        // 名前と位置を混ぜる: 店 は名前で、受付日 は残りの 基準日 に
-        assert_eq!(args_of(&compile_with("(受付日 店)").unwrap()), ["店", "受付日"]);
+        assert_eq!(args_of(&compile_with("(受付日 -> 基準日 支店 -> 店)").unwrap()), ["支店", "受付日"]);
         // 型が合わなければエラー（支店 は文字列、基準日 は日付）
-        let e = compile_with("(受付日 支店)").unwrap_err().to_string();
+        let e = compile_with("(店 支店 -> 基準日)").unwrap_err().to_string();
         assert!(e.contains("型が違います"), "{e}");
-        // 渡す引数が残っていない
-        let e = compile_with("(店 受付日 支店)").unwrap_err().to_string();
-        assert!(e.contains("FOREACH 暦.期間: key= の「支店」を渡す引数がありません（暦.期間 の引数: 店 基準日）"), "{e}");
+        // キーに無い名前だけを書いたら、まだ渡していないキーで、書き方を知らせる
+        let e = compile_with("(店 受付日)").unwrap_err().to_string();
+        assert!(e.contains("FOREACH 暦.期間: 「受付日」というキーはありません（暦.期間 のキー: 店 基準日）。key=(受付日 -> 基準日) のように"), "{e}");
     }
 
     #[test]
@@ -2580,7 +2588,7 @@ mod tests {
         let src = "DATASET key=(基準日 date) keep=(年月 月初 経過);
   日付 = 基準日 + _STEP_;
   年月 = year(日付) * 100 + month(日付);
-  LOOKUP sys.dfor keep=(月 -> 月初) key=(日付 -> 基準日);
+  LOOKUP sys.dfor keep=(month_start -> 月初) key=(日付 -> start_date);
   経過 = _STEP_;
   IF 経過 >= 0 THEN OUTPUT;
 END;";
@@ -2795,14 +2803,14 @@ RUN;",
     #[test]
     fn 外周の仮想データセット() {
         // keep= を省略すると全列（sys.for は i の 1 つ）。作った行の列が PDV の最初の変数になる
-        let p = compile_outer("STREAM sys.for where=(i ^= 2) firstrow=2 rows=3; x = i * 2; RUN;", SysDs::For).unwrap();
+        let p = compile_outer("STREAM sys.for where=(i ^= 2) rows=2..4; x = i * 2; RUN;", SysDs::For).unwrap();
         let names: Vec<&str> = p.vars.iter().map(|v| v.name.as_str()).collect();
         assert_eq!(names, ["i", "x"]);
         let v = p.input_vcall.as_ref().unwrap();
-        assert_eq!(v.rows, Some(CExpr::Const(Value::Int(3))));
+        assert_eq!(v.rows_to, Some(CExpr::Const(Value::Int(4))));
         assert_eq!(v.firstrow, Some(CExpr::Const(Value::Int(2))));
         // key=(定数 -> 引数) は引数の値になる
-        let p = compile_outer("STREAM sys.dfor keep=日付 key=('2026-01-01'd -> 基準日) rows=3; RUN;", SysDs::Date).unwrap();
+        let p = compile_outer("STREAM sys.dfor keep=date key=('2026-01-01'd -> start_date) rows=3; RUN;", SysDs::Date).unwrap();
         let v = p.input_vcall.as_ref().unwrap();
         assert!(matches!(v.args[..], [CExpr::Const(Value::Date(_))]));
         assert!(v.key_slots.is_empty());
@@ -2815,16 +2823,16 @@ RUN;",
         assert!(e.contains("上限"), "{e}");
         let e = compile_outer("STREAM sys.for rows=n2; RUN;", SysDs::For).unwrap_err().to_string();
         assert!(e.contains("1行目: STREAM sys.for の rows=: "), "{e}");
-        let e = compile_outer("STREAM sys.dfor keep=日付 key=(1 -> 値) rows=3; RUN;", SysDs::Date).unwrap_err().to_string();
-        // 鍵が 1 つのシステム仮想データセットは、-> の右の名前が鍵の列の名前になる（型は確かめる）
-        assert!(e.contains("1行目: STREAM sys.dfor: key= の引数「値」（日付）に整数の定数は使えません"), "{e}");
-        let e = compile_outer("STREAM sys.dfor keep=日付 key=('a' -> 基準日) rows=3; RUN;", SysDs::Date).unwrap_err().to_string();
-        assert!(e.contains("key= の引数「基準日」（日付）に文字列の定数は使えません"), "{e}");
+        let e = compile_outer("STREAM sys.dfor keep=date key=(1 -> 値) rows=3; RUN;", SysDs::Date).unwrap_err().to_string();
+        // キーの名前は決まっている（好きな名前は付けられない）
+        assert!(e.contains("1行目: STREAM sys.dfor: 「値」というキーはありません（sys.dfor のキー: start_date）"), "{e}");
+        let e = compile_outer("STREAM sys.dfor keep=date key=('a' -> start_date) rows=3; RUN;", SysDs::Date).unwrap_err().to_string();
+        assert!(e.contains("key= の引数「start_date」（日付）に文字列の定数は使えません"), "{e}");
         // Parquet の STREAM には key= を書けない
         let e = compile_src("STREAM d key=id; RUN;", &[]).unwrap_err().to_string();
         assert!(e.contains("STREAM d: key= は、仮想データセットにだけ書けます"), "{e}");
         // 仮想データセットの LOOKUP / 内側 FOREACH の key= は引数なので、右側に定数を書ける
-        let p = compile_builtin("STREAM d; LOOKUP sys.dfor keep=日付 key=('2026-01-01'd -> 基準日); RUN;", SysDs::Date, 1).unwrap();
+        let p = compile_builtin("STREAM d; LOOKUP sys.dfor keep=date key=('2026-01-01'd -> start_date); RUN;", SysDs::Date, 1).unwrap();
         assert!(matches!(vcall_of(&p.stmts[0]).args[..], [CExpr::Const(Value::Date(_))]));
     }
 

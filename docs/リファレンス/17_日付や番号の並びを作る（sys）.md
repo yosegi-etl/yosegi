@@ -6,7 +6,7 @@
 |---|---|
 | 日付を 1 日ずつ・1 か月ずつ並べる | [`sys.dfor`](24_sysの一覧.md#sysdfor--sysdesc_dfor日付) |
 | 時刻を 1 時間ずつ・1 分ずつ並べる | [`sys.tfor`](24_sysの一覧.md#systfor--sysdesc_tfor時刻) |
-| 日付や時刻を、さかのぼって並べる | [`sys.desc_dfor`・`sys.desc_tfor`](24_sysの一覧.md#鍵の名前を決めるさかのぼるkey-の名前とdesc_) |
+| 日付や時刻を、さかのぼって並べる | [`sys.desc_dfor`・`sys.desc_tfor`](24_sysの一覧.md#さかのぼるdesc_) |
 | 1, 2, 3, … の連番を作る | [`sys.for`](24_sysの一覧.md#sysfor行番号) |
 | 起動するときに渡した値を受け取る | [`sys.args`](24_sysの一覧.md#sysargs起動時に渡した値) |
 | 環境変数を読む | [`sys.env`](24_sysの一覧.md#sysenv環境変数の一覧) |
@@ -35,8 +35,8 @@
 
 ```etl
 LIB 例 'データ';
-STREAM sys.dfor keep=日付 key=('2026-11-01'd -> 基準日) rows=5;
-   LOOKUP 例.売上 keep=数量 key=(日付 -> 売上日);
+STREAM sys.dfor keep=date key=('2026-11-01'd -> start_date) rows=5;
+   LOOKUP 例.売上 keep=数量 key=(date -> 売上日);
    数量 = coalesce(数量, 0);
    OUTPUT work.結果;
 RUN;
@@ -44,7 +44,7 @@ RUN;
 
 ```結果
 +------------+------+
-| 日付       | 数量 |
+| date       | 数量 |
 +------------+------+
 | 2026-11-01 | 0    |
 | 2026-11-02 | 0    |
@@ -59,8 +59,8 @@ RUN;
 | 書いたもの | 意味 |
 |---|---|
 | `sys.dfor` | 日付を作るデータセット |
-| `keep=日付` | 1 日ごとに作る（`keep=月` なら 1 か月ごと） |
-| `key=('2026-11-01'd -> 基準日)` | どの日から始めるか |
+| `keep=date` | 1 日ごとに作る（`keep=month_start` なら 1 か月ごと） |
+| `key=('2026-11-01'd -> start_date)` | どの日から始めるか |
 | `rows=5` | 5 行で止める |
 
 ### 行ごとに、日付を求める
@@ -70,7 +70,7 @@ RUN;
 ```etl
 LIB 例 'データ';
 STREAM 例.売上 keep=(明細ID 売上日) where=(明細ID <= 2);
-   FOREACH sys.dfor keep=日付 key=(売上日 -> 基準日) rows=2;
+   FOREACH sys.dfor keep=date key=(売上日 -> start_date) rows=2;
       OUTPUT work.結果;
    END;
 RUN;
@@ -78,7 +78,7 @@ RUN;
 
 ```結果
 +--------+------------+------------+
-| 明細ID | 売上日     | 日付       |
+| 明細ID | 売上日     | date       |
 +--------+------------+------------+
 | 1      | 2026-10-05 | 2026-10-05 |
 | 1      | 2026-10-05 | 2026-10-06 |
@@ -87,7 +87,7 @@ RUN;
 +--------+------------+------------+
 ```
 
-`key=(売上日 -> 基準日)` は、「今の行の `売上日` を、`基準日` として渡す」という意味です。
+`key=(売上日 -> start_date)` は、「今の行の `売上日` を、`start_date`（始めの日）として渡す」という意味です。
 
 ### 連番を作る
 
@@ -117,7 +117,7 @@ RUN;
 日付や番号には終わりが無いので、`rows=` を書かないとエラーになります。
 
 ```etl
-STREAM sys.dfor keep=日付 key=('2026-12-01'd -> 基準日);
+STREAM sys.dfor keep=date key=('2026-12-01'd -> start_date);
    OUTPUT work.結果;
 RUN;
 ```
@@ -135,16 +135,16 @@ RUN;
 ```etl
 LIB 例 'データ';
 STREAM 例.売上 keep=(明細ID 売上日);
-   FOREACH sys.dfor keep=日付 key=(売上日 -> 基準日) where=(日付 > 基準日 and weekday(日付) ^= 1 and weekday(日付) ^= 7) rows=3;
+   FOREACH sys.dfor keep=date key=(売上日 -> start_date) where=(date > start_date and weekday(date) ^= 1 and weekday(date) ^= 7) rows=3;
    END;
-   三営業日後 = 日付;
+   三営業日後 = date;
    OUTPUT work.結果;
 RUN;
 ```
 
 ```結果
 +--------+------------+------------+------------+
-| 明細ID | 売上日     | 日付       | 三営業日後 |
+| 明細ID | 売上日     | date       | 三営業日後 |
 +--------+------------+------------+------------+
 | 1      | 2026-10-05 | 2026-10-08 | 2026-10-08 |
 | 2      | 2026-10-20 | 2026-10-23 | 2026-10-23 |
@@ -155,19 +155,20 @@ RUN;
 ```
 
 - 条件に合った行だけを数えて、3 行受け取ったら止まります。`rows=` は、**条件に合った行の数**です。
-- `FOREACH` を抜けた後の `日付` には、最後に受け取った 3 つ目の日付が残っています。
+- `FOREACH` を抜けた後の `date` には、最後に受け取った 3 つ目の日付が残っています。
+- 「何営業日目か」の番号も欲しいときは、`keep=(date counter)` と書きます（下の「受け取った行の番号」）。
 - 祝日も除く書き方は、18.6 にあります。
 
 ### 1 行だけ欲しいときは LOOKUP
 
-`LOOKUP` は、条件に合う先頭の 1 行を取ります。`firstrow=3` と書くと、3 行目を取ります。上と同じ答えを、1 文で書けます。
+`LOOKUP` は、条件に合う先頭の 1 行を取ります。`row=3` と書くと、3 行目を取ります。上と同じ答えを、1 文で書けます。
 
 ```etl
 LIB 例 'データ';
 STREAM 例.売上 keep=(明細ID 売上日);
-   LOOKUP sys.dfor keep=(月 -> 月初日) key=(売上日 -> 基準日);
-   LOOKUP sys.dfor keep=(日付 -> 次の営業日) key=(売上日 -> 基準日) where=(日付 > 基準日 and weekday(日付) ^= 1 and weekday(日付) ^= 7);
-   LOOKUP sys.dfor keep=(日付 -> 三営業日後) key=(売上日 -> 基準日) where=(日付 > 基準日 and weekday(日付) ^= 1 and weekday(日付) ^= 7) firstrow=3;
+   LOOKUP sys.dfor keep=(month_start -> 月初日) key=(売上日 -> start_date);
+   LOOKUP sys.dfor keep=(date -> 次の営業日) key=(売上日 -> start_date) where=(date > start_date and weekday(date) ^= 1 and weekday(date) ^= 7);
+   LOOKUP sys.dfor keep=(date -> 三営業日後) key=(売上日 -> start_date) where=(date > start_date and weekday(date) ^= 1 and weekday(date) ^= 7) row=3;
    OUTPUT work.結果;
 RUN;
 ```
@@ -184,19 +185,62 @@ RUN;
 +--------+------------+------------+------------+------------+
 ```
 
+### 受け取った行の番号（counter）
+
+どの仮想データセットでも、`keep=` に `counter` を書くと、**受け取った行が何番目か**（1, 2, 3, …）が入ります。「n 営業日目」「n 回目の支払い」のような番号に使います。
+
+```etl
+/* 土日を除いて 4 日。除いた日は数えない */
+STREAM sys.dfor keep=(date counter -> 営業日目) key=('2026-12-25'd -> start_date) where=(weekday(date) ^= 1 and weekday(date) ^= 7) rows=4;
+   OUTPUT work.結果;
+RUN;
+```
+
+```結果
++------------+----------+
+| date       | 営業日目 |
++------------+----------+
+| 2026-12-25 | 1        |
+| 2026-12-28 | 2        |
+| 2026-12-29 | 3        |
+| 2026-12-30 | 4        |
++------------+----------+
+```
+
+- 数えるのは、`where=` に合った行です。`rows=` と同じ数え方なので、`rows=3..10` なら 3 から始まります。
+- `FOREACH` では、外側の行が替わるたびに、1 から数え直します。
+- `keep=` に書いたときだけ付きます（`keep=` を省いた `STREAM` では付きません）。
+- `sys.dfor`・`sys.tfor` では、細かさの列（`date` など）と一緒に書きます。`counter` だけでは、行の細かさが決まりません。
+- 自分で作った仮想データセット（18章）や Web API の定義（26章）に、`counter` という列があるときは、その列が優先です。
+- `where=` には書けません。絞った後に決まる番号だからです。Excel・CSV の `rownum=`（1.7）は、絞る前の「ファイルの何行目か」なので、`where=` に書けます。
+
+```etl
+STREAM sys.dfor keep=(date counter) key=('2026-12-25'd -> start_date) where=(counter <= 3) rows=10;
+   OUTPUT work.結果;
+RUN;
+```
+
+```結果
+エラー: 例.ysg: 1行目: STREAM sys.dfor: where= に、列「counter」は書けません（where= で絞った後に、受け取った行を数える番号だからです。受け取る範囲は、STREAM・FOREACH では rows=2..10、LOOKUP では row=3 のように決めます）
+```
+
 ### どの文に、何を書けるか
 
 | 文 | 書き方 |
 |---|---|
-| STREAM | `key=` / `where=` / `firstrow=` / `rows=` には定数だけ。`rows=` が必要（`sys.args`・`sys.env`・`sys.ds` は省ける） |
-| 内側の FOREACH | `key=` / `where=` / `firstrow=` / `rows=` に PDV の変数も使える。`rows=` が必要（`sys.args`・`sys.env`・`sys.ds` は省ける） |
-| LOOKUP | `key=` / `where=` / `firstrow=` を書ける。`where=` に合う `firstrow=` 行目（省略すると先頭）の**1行**を取る（`rows=` は書けない） |
+| STREAM | `key=` / `where=` / `rows=` には定数だけ。`rows=` が必要（`sys.args`・`sys.env`・`sys.ds` は省ける） |
+| 内側の FOREACH | `key=` / `where=` / `rows=` に PDV の変数も使える。`rows=` が必要（`sys.args`・`sys.env`・`sys.ds` は省ける） |
+| LOOKUP | `key=` / `where=` / `row=` を書ける。`where=` に合う `row=` 行目（省略すると先頭）の**1行**を取る（`rows=` は書けない） |
 
 - `key=` で鍵を渡します。鍵はすべて渡します（渡さないとエラー）。
 - `where=` は、作った行を絞る条件です。仮想データセットの列（鍵の列も）と、PDV の変数（内側だけ）を使えます。名前が両方にあるときは、仮想データセットの列を指します。
 - `rows=n` は、`where=` に合った行を n 行受け取ったら止める、という指定です（**行数**です）。
-- `firstrow=n` は、`where=` に合った行の n 行目から受け取る、という指定です。省略すると 1 です。
-- `rows=` / `firstrow=` には整数か変数の名前を書きます。式を書くときは `rows=(回数 + 1)` のように ( ) で囲みます。
+- `rows=2..10` は、`where=` に合った行の **2 行目から 10 行目まで**を受け取る、という指定です（両方の端を含みます。9 行）。
+    - 変数や式も書けます（`rows=開始..(開始 + 2)`）。`rows=2 .. 10` と、空白を入れてもかまいません。
+    - 終わりが始まりより前なら、0 行です。
+    - `rows=2..` と終わりを省くと、最後までです。書けるのは、行の数が決まっているもの（`sys.dir`・`sys.args` など）だけです。
+- `row=n` は、`LOOKUP` で、`where=` に合った行の n 行目を取る、という指定です。省略すると 1 です。`LOOKUP` にだけ書けます。
+- `rows=` / `row=` には整数か変数の名前を書きます。式を書くときは `rows=(回数 + 1)` のように ( ) で囲みます。
 - SAS の `obs=` は「何行目で止めるか」の意味なので、名前を変えています（`obs=` は書けません）。
 - 行はいつも増分の順です。日付・時刻をさかのぼるときは、名前が `desc_` で始まるものを使います（24章）。
 
@@ -206,12 +250,12 @@ RUN;
 
 | したいこと | 書き方 |
 |---|---|
-| 月初 | `LOOKUP sys.dfor keep=(月 -> 月初) key=(売上日 -> 基準日);` |
-| 週・四半期・年の最初の日 | `keep=` を `週`・`四半期`・`年` に変える |
+| 月初 | `LOOKUP sys.dfor keep=(month_start -> 月初) key=(売上日 -> start_date);` |
+| 週・四半期・年の最初の日 | `keep=` を `week_start`・`quarter_start`・`year_start` に変える |
 | 翌月の月初・前の月の月初 | `ADD_MONTHS(月初, 1)`・`ADD_MONTHS(月初, -1)` |
 | 月末 | `ADD_MONTHS(月初, 1) - 1`（翌月の月初の、前の日） |
 | n か月後の同じ日 | `ADD_MONTHS(契約日, 1)`（9.4） |
-| n 営業日後 | `LOOKUP sys.dfor … where=(…) firstrow=3;`（17.2。祝日も除くなら 18.6） |
+| n 営業日後 | `LOOKUP sys.dfor … where=(…) row=3;`（17.2。祝日も除くなら 18.6） |
 | 何か月分かの行に広げる | `FOREACH sys.dfor … rows=3;` |
 
 ### 月初・月末・翌月
@@ -219,7 +263,7 @@ RUN;
 ```etl
 LIB 例 'データ';
 STREAM 例.売上 keep=(明細ID 売上日);
-   LOOKUP sys.dfor keep=(月 -> 月初) key=(売上日 -> 基準日);
+   LOOKUP sys.dfor keep=(month_start -> 月初) key=(売上日 -> start_date);
    翌月初 = ADD_MONTHS(月初, 1);
    月末 = 翌月初 - 1;
    OUTPUT work.結果;
@@ -249,8 +293,8 @@ RUN;
 ```etl
 LIB 例 'データ';
 STREAM 例.売上 keep=(明細ID 売上日);
-   LOOKUP sys.dfor keep=(週 -> 週の始め) key=(売上日 -> 基準日);
-   LOOKUP sys.dfor keep=(四半期 -> 期の始め) key=(売上日 -> 基準日);
+   LOOKUP sys.dfor keep=(week_start -> 週の始め) key=(売上日 -> start_date);
+   LOOKUP sys.dfor keep=(quarter_start -> 期の始め) key=(売上日 -> start_date);
    期の終わり = ADD_MONTHS(期の始め, 3) - 1;
    OUTPUT work.結果;
 RUN;
@@ -277,7 +321,7 @@ RUN;
 ```etl
 STREAM sys.for keep=(i -> 番号) rows=4;
    売上日 = '2026-10-18'd + 番号;
-   LOOKUP sys.dfor keep=(月 -> 締め月) key=(売上日 -> 基準日);
+   LOOKUP sys.dfor keep=(month_start -> 締め月) key=(売上日 -> start_date);
    IF day(売上日) > 20 THEN 締め月 = ADD_MONTHS(締め月, 1);
    締め日 = 締め月 + 19;
    支払日 = ADD_MONTHS(締め月, 2) - 1;
@@ -305,7 +349,7 @@ RUN;
 ```etl
 LIB 例 'データ';
 STREAM 例.売上 keep=(明細ID 売上日 数量) where=(明細ID <= 2);
-   FOREACH sys.dfor keep=(月 -> 請求月) key=(売上日 -> 基準日) firstrow=2 rows=3;
+   FOREACH sys.dfor keep=(month_start -> 請求月) key=(売上日 -> start_date) rows=2..4;
       OUTPUT work.結果;
    END;
 RUN;
@@ -324,7 +368,7 @@ RUN;
 +--------+------------+------+------------+
 ```
 
-最初の行（`firstrow=1`）は売上日の月なので、`firstrow=2` で翌月から受け取っています。
+最初の行は売上日の月なので、`rows=2..4` で、2 行目（翌月）から 4 行目までを受け取っています。
 
 ### 今月からの分だけを読む
 
@@ -337,7 +381,7 @@ BIND date 今月;
 
 APPEND bind.今月;
    今日 = today();
-   LOOKUP sys.dfor keep=(月 -> value) key=(今日 -> 基準日);
+   LOOKUP sys.dfor keep=(month_start -> value) key=(今日 -> start_date);
    INSERT;
 RUN;
 
@@ -370,11 +414,11 @@ RUN;
 
 - エンジンがするのは、**増分**（0, 1, 2, …）を1ずつ数えて、定義を呼ぶことだけです。
 - 定義には `key=` の値（例: 基準日）と今の増分が渡されます。**その増分で何を返すか**（1日後・1か月後・1営業日後…）は**定義が決めます**。
-- 呼び出す側は、`where=` で行を絞り、`firstrow=` と `rows=` で何行目から何行受け取るかを決めます。
+- 呼び出す側は、`where=` で行を絞り、`rows=` で何行目から何行目まで受け取るかを決めます（`LOOKUP` は `row=` で何行目かを決めます）。
 
 ```text
 結果 = 定義を 増分 = 0, 1, 2, … の順に呼んで返った行のうち、
-       where= に合う行の、firstrow= 行目から rows= 行
+       where= に合う行のうち、rows=始まり..終わり の行
 ```
 
 - 行の順番は増分の順です（同じ増分の中では `OUTPUT;` の順）。重複は除きません。
@@ -404,10 +448,10 @@ WHERE 売上.明細ID <= 2;
 | SQL | この言語 |
 |---|---|
 | `generate_series(1, 10)` | `sys.for` に `rows=10`（24章） |
-| `generate_series(日付, …, '1 month')` | `sys.dfor keep=月`（24章。月の初めの日にそろう） |
-| `CROSS JOIN LATERAL 関数(列)` | 内側の `FOREACH 仮想データセット key=(列 -> 鍵の名前)` |
-| `LATERAL (… LIMIT 1)` | `LOOKUP 仮想データセット key=(列 -> 鍵の名前)` |
-| `WHERE` ／ `LIMIT n` ／ `OFFSET n` | `where=` ／ `rows=n` ／ `firstrow=(n + 1)`（17.2） |
+| `generate_series(日付, …, '1 month')` | `sys.dfor keep=month_start`（24章。月の初めの日にそろう） |
+| `CROSS JOIN LATERAL 関数(列)` | 内側の `FOREACH 仮想データセット key=(列 -> キーの名前)` |
+| `LATERAL (… LIMIT 1)` | `LOOKUP 仮想データセット key=(列 -> キーの名前)` |
+| `WHERE` ／ `LIMIT n` ／ `OFFSET n` | `where=` ／ `rows=n` ／ `rows=(n + 1)..終わり`（17.2） |
 | `information_schema.tables` ／ `information_schema.columns` | `sys.ds` ／ `sys.cols`（24章） |
 
 ### key= は「探す鍵」
@@ -415,22 +459,27 @@ WHERE 売上.明細ID <= 2;
 `key=` は、ふつうのデータセットと同じく、**情報を探すための鍵**です。
 
 - ふつうのデータセット（Parquet）では、`key=(顧客番号)` と書くと、顧客番号が同じ行を探して、その行の列を今の行の横に付けます。
-- 仮想データセットでも同じです。`key=(受付日 -> 基準日)` と書くと、今の行の `受付日` を鍵にして行を探し（作り）、その列を今の行の横に付けます。
+- 仮想データセットでも同じです。`key=(受付日 -> start_date)` と書くと、`start_date` の列が今の行の `受付日` と同じ行を探し（作り）、その列を今の行の横に付けます。
 
 違いは、探す先がファイルではなく、その場で作られることだけです。関数を呼んで表を受け取る、というより、**今の行の鍵の横に、列が足される**と考えると分かりやすくなります。
 
-鍵は、**列の名前と、その値の組**です。下の図なら、鍵は「`基準日` = 2026-12-24」です（`基準日` という名前の列に、今の行の `受付日` の値を当てて探します）。
+仮想データセットは、**キーの列も初めから持っている表**だと考えてください。`sys.dfor` なら、`start_date` と `date` の列がある表で、`start_date` が 2026-12-24 の行には、`date` が 2026-12-24、12-25、12-26、… と並んでいます。
+
+- キーの名前は、データセットごとに**決まっています**（`sys.dfor` は `start_date`、`sys.dir` は `dir`）。好きな名前は付けられません。後から読んだときに、何を渡しているのかが分かるようにするためです。
+- 渡す変数の名前が違うときは、`key=(受付日 -> start_date)` と、`->` の右にキーの名前を書きます。`key=受付日` のように、キーに無い名前だけを書くと、エラーです。
+- 変数の名前がキーと同じなら、`key=start_date` と書けます。
+- キーの列も、ほかの列と同じように `keep=` で受け取れます（`keep=(start_date date)`）。
 
 定義を書く側（18.1）では、この鍵を受け取る口を「引数」と呼びます。エラーの文にも「引数」と出ますが、同じものです。引数は、鍵の役目の一部です。
 
 ```text
-今の行                      sys.dfor が足す列（keep=日付）
-+------------+             +------------+
-| 受付日     |   key=  →   | 日付       |
-+------------+             +------------+
-| 2026-12-24 |             | 2026-12-24 |    増分 0
-| 2026-12-24 |             | 2026-12-25 |    増分 1
-| 2026-12-24 |             | 2026-12-26 |    増分 2
+今の行                      sys.dfor（key=(受付日 -> start_date) keep=date）
++------------+             +------------+------------+
+| 受付日     |      →      | start_date | date       |
++------------+             +------------+------------+
+| 2026-12-24 |             | 2026-12-24 | 2026-12-24 |    増分 0
+                           | 2026-12-24 | 2026-12-25 |    増分 1
+                           | 2026-12-24 | 2026-12-26 |    増分 2
 ```
 
 ### エディタで開いて確かめる
@@ -441,23 +490,22 @@ WHERE 売上.明細ID <= 2;
 2. 表の上に、鍵と行数を入れる欄が出ます。
 
    ```text
-   key  [ 2026/12/24 📅 ] -> [ 基準日 ]   keep [ 日付 ]
+   key  start_date [ 2026/12/24 📅 ]   keep [ date ]
    where [          ]   rows [ 100 ]
    ```
 
-   - `->` の左の欄は、鍵の値です。日付と日時は、カレンダーで選べます（初めは今日）。数値は、そのまま数字を入れます。文字列は、`'` を付けずにそのまま入れます。
-   - `->` の右の欄は、**鍵の名前**です。初めは、定義が決めた鍵の名前（`基準日`）が入っています。自分のスクリプトで使う変数の名前（`受付日` など）に書き換えられます。
-   - `keep` の欄は、日付・時刻では、細かさの列を 1 つ書きます（`日付`・`週`・`月` など。24章）。`sys.for` では、列の名前です。
+   - `key` の欄は、キーの名前（`start_date`）と、その値です。日付と日時は、カレンダーで選べます（初めは今日）。数値は、そのまま数字を入れます。文字列は、`'` を付けずにそのまま入れます。
+   - `keep` の欄は、日付・時刻では、細かさの列を 1 つ書きます（`date`・`week_start`・`month_start` など。24章）。`sys.for` では、列の名前です。
    - 上の段は、そのデータセットが受け取るもの（`key`・`keep`）、下の段は、どの仮想データセットにも共通のもの（`where`・`rows`）です。
    - `where` は、行を絞る条件です（空なら絞りません）。
    - `rows` は、受け取る行の数です。
-3. 欄の値を変えると、入れた key・where・rows の全部に合う行が出ます（一覧とカレンダーは選んだとき、文字の欄は Enter を押すか、ほかの欄に移ったとき）。鍵の名前の列の横に、仮想データセットの列が並んだ表です。
+3. 欄の値を変えると、入れた key・where・rows の全部に合う行が出ます（一覧とカレンダーは選んだとき、文字の欄は Enter を押すか、ほかの欄に移ったとき）。キーの列（`start_date`）と、選んだ列が並んだ表です。日付・時刻では、受け取った行の番号（`counter`。17.2）も並びます。
 
 この表は、スクリプトで次のように書いたときに、今の行の横に付く列と同じです（1行だけ欲しいときは `LOOKUP`）。
 
 ```text
 受付日 = '2026-12-24'd;
-FOREACH sys.dfor key=(受付日 -> 基準日) rows=100 keep=(日付);
+FOREACH sys.dfor key=(受付日 -> start_date) rows=100 keep=(start_date date counter);
 ```
 
 - 鍵の無いもの（`sys.for`・`sys.args`・`sys.env`・`sys.ds`・`sys.process`・`sys.disk`）は、鍵の欄が出ず、開くとすぐに表が出ます。`sys.for` だけは、列の名前を決める `keep` の欄も出ます（24章。空なら `i`）。
@@ -470,13 +518,13 @@ FOREACH sys.dfor key=(受付日 -> 基準日) rows=100 keep=(日付);
 ```etl
 LIB 例 'データ';
 STREAM 例.売上 keep=(明細ID 売上日);
-   LOOKUP sys.dfor keep=日付 key=(売上日 -> 基準日) rows=1;
+   LOOKUP sys.dfor keep=date key=(売上日 -> start_date) rows=1;
    OUTPUT work.結果;
 RUN;
 ```
 
 ```結果
-エラー: 例.ysg: 3行目: LOOKUP sys.dfor: 仮想データセットの LOOKUP には rows= は書けません（LOOKUP はいつも1行です。何行目かは firstrow= で選びます。複数行は FOREACH ... rows=n で回します）
+エラー: 例.ysg: 3行目: LOOKUP sys.dfor: 仮想データセットの LOOKUP には rows= は書けません（LOOKUP はいつも1行です。何行目かは row=3 のように書きます。複数行は FOREACH ... rows=n で回します）
 ```
 
 ### 打ち切り
@@ -486,13 +534,13 @@ RUN;
 ### NULL の扱い
 
 - `key=` の値が NULL なら、該当なし（0行）です。Parquet の `key=` と同じで、パンドラの箱には入れません。
-- `rows=` の値が NULL や負の数、`firstrow=` の値が NULL や 1 より小さいなら、0行にしてパンドラの箱に入れます（`rows=0` は、書いたとおりなので黙って0行です）。
+- `rows=` の値が NULL や負の数、範囲の始まりや `row=` の値が NULL や 1 より小さいなら、0行にしてパンドラの箱に入れます（`rows=0` は、書いたとおりなので黙って0行です）。
 
 ```etl
 LIB 例 'データ';
 STREAM 例.顧客 keep=(顧客ID 更新日);
    件数 = 0;
-   FOREACH sys.dfor keep=日付 key=(更新日 -> 基準日) rows=3;
+   FOREACH sys.dfor keep=date key=(更新日 -> start_date) rows=3;
       件数 ++;
    END;
    OUTPUT work.結果;
@@ -501,7 +549,7 @@ RUN;
 
 ```結果
 +--------+------------+------+------------+
-| 顧客ID | 更新日     | 件数 | 日付       |
+| 顧客ID | 更新日     | 件数 | date       |
 +--------+------------+------+------------+
 | C001   | 2025-04-01 | 3    | 2025-04-03 |
 | C001   | 2026-06-01 | 3    | 2026-06-03 |
@@ -511,14 +559,14 @@ RUN;
 +--------+------------+------+------------+
 ```
 
-### firstrow= の前の行
+### 飛ばした行
 
-`firstrow=` の前の行は、ふつうは作ってから捨てます（`where=` に合う行の何行目かは、作ってみないと分からないため）。捨てる行も、定義を呼んだ回数として上限に数えます。
+`rows=2..10` の 2 行目より前や、`row=` の前の行は、ふつうは作ってから捨てます（`where=` に合う行の何行目かは、作ってみないと分からないため）。捨てる行も、定義を呼んだ回数として上限に数えます。
 
-ただし、システム仮想データセットの `sys.for` と `sys.dfor` は1つの増分が必ず1行なので、`where=` が無ければ n 行目を直接作ります（捨てる行を作らず、上限にも数えません）。`[統計]` には、どちらの場合も「firstrow= で飛ばした行」の数が出ます。
+ただし、システム仮想データセットの `sys.for` と `sys.dfor` は1つの増分が必ず1行なので、`where=` が無ければ n 行目を直接作ります（捨てる行を作らず、上限にも数えません）。`[統計]` には、どちらの場合も「飛ばした行」の数が出ます。
 
 ```etl
-STREAM sys.for keep=i firstrow=1000000000 rows=2;
+STREAM sys.for keep=i rows=1000000000..1000000001;
    OUTPUT work.結果;
 RUN;
 ```

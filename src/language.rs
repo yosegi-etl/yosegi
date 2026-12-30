@@ -13,7 +13,7 @@ pub const KEYWORDS: &[&str] = &[
 /// 文のオプションの名前（keep= のように = を付けて書く。LIB の anonymous だけは = を付けない）
 pub const OPTIONS: &[&str] = &[
     // STREAM・LOOKUP・データセット
-    "keep", "drop", "where", "key", "sortkey", "in", "rows", "firstrow", "search", "filename", "rownum", "parallel",
+    "keep", "drop", "where", "key", "sortkey", "in", "rows", "row", "search", "filename", "rownum", "parallel",
     // RECALL
     "conflict",
     // LIVE
@@ -1079,7 +1079,7 @@ pub fn complete<'a>(src: &str, line: usize, col: usize, places: impl Into<Places
     let others: Vec<String> = datasets_in(&all_toks, &catalog).iter().map(|d| d.to_string()).filter(|d| !here.contains(d)).collect();
     for ds in here.iter().chain(others.iter()) {
         let order = if here.contains(ds) { stmt_col } else { name };
-        for (c, t) in catalog.columns(ds) {
+        for (c, t) in catalog.choosable_columns(ds) {
             let key = c.to_lowercase();
             if !usable(&t) {
                 continue;
@@ -1201,7 +1201,7 @@ pub fn hover<'a>(src: &str, line: usize, col: usize, places: impl Into<Places<'a
     // 列名: スクリプトで使っているデータセットのうち、その列があるもの
     let owners: Vec<String> = datasets_in(&all_toks, &catalog)
         .into_iter()
-        .filter_map(|ds| catalog.columns(ds).into_iter().find(|(c, _)| crate::names::same(c, word)).map(|(c, t)| format!("**{c}**: {t}（{ds} の列）")))
+        .filter_map(|ds| catalog.choosable_columns(ds).into_iter().find(|(c, _)| crate::names::same(c, word)).map(|(c, t)| format!("**{c}**: {t}（{ds} の列）")))
         .collect();
     if !owners.is_empty() {
         return at(owners.join("\n\n"));
@@ -1282,7 +1282,7 @@ pub fn members<'a>(src: &str, places: impl Into<Places<'a>>, lib: &str) -> Vec<S
 
 /// データセット（lib.member）の列の名前と型（ツリーでデータセットを開いたとき。読めなければ空）
 pub fn columns<'a>(src: &str, places: impl Into<Places<'a>>, dataset: &str) -> Vec<crate::catalog::ColumnInfo> {
-    catalog_for(&lex(src, src.len()).0, places.into()).columns(dataset)
+    catalog_for(&lex(src, src.len()).0, places.into()).choosable_columns(dataset)
 }
 
 /// システム仮想データセット（sys）の区分と、その名前（ツリーで、sys の下を区分で分ける）
@@ -1630,9 +1630,9 @@ mod tests {
     fn sys_steps_は_sys_の中身が入りうるステップ() {
         // この PC から読む sys.* が無ければ、どれも入らない（計算だけで作る sys.for・sys.dfor は数えない）
         assert!(sys_steps("STREAM work.a;\n   OUTPUT b;\nRUN;\n").is_empty());
-        assert!(sys_steps("STREAM sys.for keep=i rows=3;\n   LOOKUP sys.dfor key=(日 -> 基準日) keep=日付;\n   OUTPUT b;\nRUN;\nSTREAM @入力;\n   OUTPUT c;\nRUN;\n").is_empty());
+        assert!(sys_steps("STREAM sys.for keep=i rows=3;\n   LOOKUP sys.dfor key=(日 -> start_date) keep=date;\n   OUTPUT b;\nRUN;\nSTREAM @入力;\n   OUTPUT c;\nRUN;\n").is_empty());
         // この PC から読むものは、どれでも入る（大文字でも。内側の FOREACH・LOOKUP でも。sys に無い名前も）
-        let src = "STREAM SYS.args;\n   OUTPUT a;\nRUN;\nSTREAM work.b;\n   FOREACH sys.dir key=(場所 -> dir) keep=name;\n   END;\n   OUTPUT c;\nRUN;\nSTREAM work.b;\n   LOOKUP sys.file key=(場所 -> ログ) keep=line;\n   OUTPUT d;\nRUN;\nSTREAM work.b;\n   OUTPUT e;\nRUN;\nSTREAM sys.process;\n   OUTPUT f;\nRUN;\nSTREAM sys.disk;\n   OUTPUT g;\nRUN;\nSTREAM sys.ds;\n   OUTPUT h;\nRUN;\nSTREAM sys.無い;\n   OUTPUT i;\nRUN;\nSTREAM sys.for keep=i rows=1;\n   OUTPUT j;\nRUN;\n";
+        let src = "STREAM SYS.args;\n   OUTPUT a;\nRUN;\nSTREAM work.b;\n   FOREACH sys.dir key=(場所 -> dir) keep=name;\n   END;\n   OUTPUT c;\nRUN;\nSTREAM work.b;\n   LOOKUP sys.file key=(場所 -> file) keep=line;\n   OUTPUT d;\nRUN;\nSTREAM work.b;\n   OUTPUT e;\nRUN;\nSTREAM sys.process;\n   OUTPUT f;\nRUN;\nSTREAM sys.disk;\n   OUTPUT g;\nRUN;\nSTREAM sys.ds;\n   OUTPUT h;\nRUN;\nSTREAM sys.無い;\n   OUTPUT i;\nRUN;\nSTREAM sys.for keep=i rows=1;\n   OUTPUT j;\nRUN;\n";
         assert_eq!(sys_steps(src), [1, 2, 3, 5, 6, 7, 8]);
         // 読むステップ・その結果を読むステップ（LOOKUP でも）。関係ないステップは入らない
         let src = "STREAM work.元;\n   OUTPUT 数;\nRUN;\nSTREAM sys.env;\n   OUTPUT 環境;\nRUN;\nSTREAM work.数;\n   OUTPUT 数2;\nRUN;\nSTREAM work.数;\n   LOOKUP 環境 key=(name) keep=value;\n   OUTPUT 付き;\nRUN;\nSTREAM 付き;\n   OUTPUT 先;\nRUN;\n";
@@ -1968,7 +1968,7 @@ mod tests {
         // 行の数が決まっているものには、rows= を付けない
         assert!(dropped("", 1, "sys.args").starts_with("stream sys.args;"), "{}", dropped("", 1, "sys.args"));
         let day = dropped("", 1, "sys.dfor");
-        assert!(day.starts_with("stream sys.dfor keep=日付 key=('20") && day.contains("'d -> 基準日) rows=10;"), "{day}");
+        assert!(day.starts_with("stream sys.dfor keep=date key=('20") && day.contains("'d -> start_date) rows=10;"), "{day}");
         assert!(crate::parser::parse(&day.replace('|', "")).is_ok(), "{day}");
         assert!(crate::parser::parse(&dropped("", 1, "sys.tfor").replace('|', "")).is_ok());
         // - は名前の一部なので、そのまま書ける。引用符が要るのは、空白などを含む名前

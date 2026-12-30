@@ -99,7 +99,7 @@ pub fn lookup_form<'a>(src: &str, line: usize, dataset: &str, places: impl Into<
     let is_virtual = args.is_some();
     let args = args.unwrap_or_default();
     let columns: Vec<FormColumn> = catalog
-        .columns(dataset)
+        .choosable_columns(dataset)
         .into_iter()
         .map(|(name, ty)| {
             let arg = args.iter().find(|a| a.name == name);
@@ -252,6 +252,7 @@ fn variables_of<'t, 'a: 't>(stmts: impl Iterator<Item = &'t [Tok<'a>]>, catalog:
             let columns = dataset_of(stmt).map(|d| catalog.columns(&d)).unwrap_or_default();
             match pairs_of(stmt, "keep") {
                 Some(pairs) => {
+                    let columns = dataset_of(stmt).map(|d| catalog.choosable_columns(&d)).unwrap_or_default();
                     for (column, name) in pairs {
                         let ty = columns.iter().find(|(c, _)| same(c, &column)).map_or("", |(_, t)| t);
                         add(&name, ty);
@@ -514,12 +515,12 @@ mod tests {
 
     #[test]
     fn form_of_virtual() {
-        let src = "STREAM sys.dfor keep=日付 key=('2026-01-01'd -> 基準日) rows=3;\n\nRUN;\n";
+        let src = "STREAM sys.dfor keep=date key=('2026-01-01'd -> start_date) rows=3;\n\nRUN;\n";
         let f = form(src, 2, "sys.dfor");
         assert!(f.is_virtual);
         let arg = &f.columns[0];
         // 同じ名前は無いが、日付の変数が1つだけなのでそれを選ぶ
-        assert_eq!((arg.name.as_str(), arg.arg, arg.required, arg.variable.as_deref()), ("基準日", true, true, Some("日付")));
+        assert_eq!((arg.name.as_str(), arg.arg, arg.required, arg.variable.as_deref()), ("start_date", true, true, Some("date")));
         assert!(f.columns[1..].iter().all(|c| !c.arg));
     }
 
@@ -573,10 +574,10 @@ mod tests {
 
     #[test]
     fn text_of_foreach_and_arrows() {
-        let choice = LookupChoice { foreach: true, keys: pairs(&[("基準日", "日付")]), vars: pairs(&[("年月", "月"), ("四半期", "四半期")]), rows: Some("n + 1".into()), order: None, flag: Some("a".into()) };
-        let src = "STREAM sys.dfor keep=日付 key=('2026-01-01'd -> 基準日) rows=3;\n   n = 1;\nRUN;";
+        let choice = LookupChoice { foreach: true, keys: pairs(&[("start_date", "date")]), vars: pairs(&[("年月", "月"), ("四半期", "四半期")]), rows: Some("n + 1".into()), order: None, flag: Some("a".into()) };
+        let src = "STREAM sys.dfor keep=date key=('2026-01-01'd -> start_date) rows=3;\n   n = 1;\nRUN;";
         let out = inserted(src, 3, "sys.dfor", &choice);
-        assert!(out.contains("\n   foreach sys.dfor key=(日付 -> 基準日) keep=(年月 -> 月 四半期) rows=(n + 1);\n      |\n   end;\nRUN;"), "{out}");
+        assert!(out.contains("\n   foreach sys.dfor key=(date -> start_date) keep=(年月 -> 月 四半期) rows=(n + 1);\n      |\n   end;\nRUN;"), "{out}");
         assert!(crate::parser::parse(&out.replace('|', "")).is_ok(), "{out}");
     }
 }

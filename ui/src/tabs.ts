@@ -205,17 +205,10 @@ async function virtualForm(tab: DataTab, info: VirtualInfo, from: { source: stri
     input.spellcheck = false;
     input.placeholder = type === "文字列" ? tx("文字をそのまま（' は要りません）") : required ? tx("式（例: 1 や '2026-01-31'd）") : tx("空ならデフォルト値");
     input.title = tx(`key= の引数「{0}」に渡す値（{1}{2}）`, name, type, required ? "" : tx("。空ならデフォルト値"));
-    // キーの名前（スクリプトで key=(受付日 -> 基準日) と書くときの、左の変数の名前）。表では、この名前の列の横に、仮想データセットの列が並ぶ
-    const key = el("input");
-    key.className = "key-name";
-    // 初めは空にして、好きな名前を書ける所だと分かるように [任意変数] と薄く出す（空のままなら、引数の名前を使う）
-    key.spellcheck = false;
-    key.placeholder = tx("[任意変数]");
-    key.title = tx(`キーの名前（表の列の名前になります）。スクリプトでは key=(キーの名前 -> {0}) と書きます。空なら「{1}」`, name, name);
-    // スクリプトの key=(値 -> 名前) と同じ並び: 値、->、名前
-    const label = el("label", "", "pair");
-    label.append(input, el("span", "->", "arrow"), key);
-    return { type, key, input, label };
+    // キーの名前は決まっている（スクリプトでは key=(値 -> 名前) の右に書く名前）。表では、この名前の列になる
+    const label = el("label", name, "pair");
+    label.append(input);
+    return { type, input, label };
   });
   const rows = el("input");
   rows.type = "number";
@@ -229,7 +222,7 @@ async function virtualForm(tab: DataTab, info: VirtualInfo, from: { source: stri
   // where も、key・rows と同じ並びの1つ（スクリプトの key= where= rows= と同じ順）。変えると、全部に合う行を出す
   const where = el("input");
   where.spellcheck = false;
-  where.placeholder = tx("例: weekday(日付) = 2");
+  where.placeholder = tx("例: weekday(date) = 2");
   where.title = tx("where=（スクリプトと同じ動き: 条件に合う行を、rows の数だけ受け取ります）。空なら絞りません");
   const whereLabel = el("label", "where");
   whereLabel.className = "cond";
@@ -245,7 +238,7 @@ async function virtualForm(tab: DataTab, info: VirtualInfo, from: { source: stri
     keep.placeholder = info.keep ?? "";
   }
   keep.value = info.keep ?? "";
-  keep.title = tab.dataset.toLowerCase() === "sys.for" ? tx("keep=（列の名前。好きな名前を書けます。空白で区切って、いくつでも。空なら i）") : tx("keep=（細かさの列を 1 つ選びます）。値は、その区切りの始め（月 なら、月の 1 日）");
+  keep.title = tab.dataset.toLowerCase() === "sys.for" ? tx("keep=（列の名前。好きな名前を書けます。空白で区切って、いくつでも。空なら i）") : tx("keep=（細かさの列を 1 つ選びます）。値は、その区切りの始め（month_start なら、月の 1 日）");
   const keepLabel = el("label", "keep");
   keepLabel.append(keep);
   // 上の段は、このデータセットが自分で受け取るもの（key・keep の名前。利用者の指定で、key が先）。下の段は、どの仮想データセットにも共通のもの（where・rows）
@@ -266,10 +259,11 @@ async function virtualForm(tab: DataTab, info: VirtualInfo, from: { source: stri
         invoke<ResultTable>("view_virtual", {
           ...from,
           dataset: tab.dataset,
-          keys: inputs.map((i) => [i.key.value.trim(), keyExpression(i.type, i.input.value)]),
+          keys: inputs.map((i) => keyExpression(i.type, i.input.value)),
           rows: rows.value.trim() === "" ? null : Math.max(0, Math.floor(Number(rows.value))),
           condition,
-          keep: info.keep !== null ? keep.value.trim() : null,
+          // 日付・時刻は、選んだ細かさの列の横に、受け取った行の番号（counter）も並べる
+          keep: info.keep === null ? null : info.choices.length ? `${keep.value} counter` : keep.value.trim(),
         }),
       where.value.trim(),
     );

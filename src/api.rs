@@ -39,9 +39,49 @@ pub fn key_hosts(name: &str) -> Option<&'static [&'static str]> {
     KEYS.iter().find(|(n, _)| *n == name).map(|(_, hosts)| *hosts)
 }
 
+/// 相手（ホスト）に送ってよいキーの (名前, 入れる見出し)。画面で定義を作るときに、選べるものだけを出すため
+pub fn key_for(host: &str) -> Option<(&'static str, &'static str)> {
+    // 今あるキーは Google のものだけなので、見出しは 1 つ
+    KEYS.iter().find(|(_, hosts)| hosts.contains(&host)).map(|(name, _)| (*name, "X-goog-api-key"))
+}
+
 /// 使えるキーの名前（エラーの文に出す）
 pub fn key_names() -> String {
     KEYS.iter().map(|(n, _)| format!("\"{n}\"")).collect::<Vec<_>>().join(" / ")
+}
+
+/// 呼んでよい URL か確かめ、相手（ホスト）を返す。https だけ（この PC の中の相手だけは http でもよい）。
+/// 定義を読むときと、画面の「試しに呼ぶ」の両方で使う
+pub fn check_url(url: &str) -> std::result::Result<String, String> {
+    let parsed = reqwest::Url::parse(url).map_err(|_| "url = の値を、URL として読めません（例: url = \"https://example.com/v1/items\"）")?;
+    let host = parsed.host_str().unwrap_or("").to_lowercase();
+    let local = matches!(host.as_str(), "localhost" | "127.0.0.1");
+    if !(parsed.scheme() == "https" || (parsed.scheme() == "http" && local)) {
+        return Err("url = は https:// で始めます（暗号化しない通信は、この PC の中の相手 http://localhost・http://127.0.0.1 だけです）".into());
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("url = には、利用者名とパスワードを書きません（キーは key = に書きます）".into());
+    }
+    Ok(host)
+}
+
+/// キー name を、相手 host に送ってよいか
+pub fn check_key(name: &str, host: &str) -> std::result::Result<(), String> {
+    let Some(hosts) = key_hosts(name) else {
+        return Err(format!("key = に書けるのは {} です（「API キーの管理」に登録した名前。「{name}」があります）", key_names()));
+    };
+    if !hosts.contains(&host) {
+        return Err(format!("キー「{name}」を送れる相手は {} だけです（url = の相手は「{host}」）", hosts.join(" / ")));
+    }
+    Ok(())
+}
+
+/// キーを入れる見出しの名前として読めるか
+pub fn check_header(header: &str) -> std::result::Result<(), String> {
+    match reqwest::header::HeaderName::from_bytes(header.as_bytes()) {
+        Ok(_) => Ok(()),
+        Err(_) => Err("key_header = の値を、見出しの名前として読めません（例: key_header = \"X-goog-api-key\"）".into()),
+    }
 }
 
 /// 列の型（columns = の 2 つ目に書く名前）
@@ -76,6 +116,19 @@ impl ApiType {
         })
     }
 
+    /// 定義に書く名前（from_name の逆）
+    pub fn name(self) -> &'static str {
+        match self {
+            ApiType::Str => "string",
+            ApiType::Int => "int",
+            ApiType::Float => "float",
+            ApiType::Bool => "bool",
+            ApiType::Time => "datetime",
+            ApiType::Seconds => "seconds",
+            ApiType::List => "list",
+        }
+    }
+
     pub fn kind(self) -> Kind {
         match self {
             ApiType::Str | ApiType::List => Kind::Str,
@@ -87,7 +140,7 @@ impl ApiType {
     }
 
     /// 返事の値を、この型の値にする。読めなければ NULL
-    fn value(self, v: &Json) -> Value {
+    pub(crate) fn value(self, v: &Json) -> Value {
         match self {
             ApiType::Str => match v {
                 Json::String(s) => Value::Str(SmallStr::from(s.as_str())),
@@ -162,7 +215,7 @@ pub fn describe(def: &ApiDef) -> Vec<(String, String)> {
 }
 
 /// 返事の中の場所（a.b.0.c）をたどる。無ければ Null
-fn at<'a>(json: &'a Json, path: &str) -> &'a Json {
+pub(crate) fn at<'a>(json: &'a Json, path: &str) -> &'a Json {
     path.split('.').filter(|p| !p.is_empty()).fold(json, |v, part| match part.parse::<usize>() {
         Ok(i) if v.is_array() => &v[i],
         _ => &v[part],
@@ -256,7 +309,7 @@ impl ApiVds {
 }
 
 /// 登録してあるキー（名前は KEYS のもの。定義を読むときに確かめてある）
-fn key_of(name: &str) -> std::result::Result<String, String> {
+pub(crate) fn key_of(name: &str) -> std::result::Result<String, String> {
     match name {
         "youtube" => youtube_key(),
         _ => Err(format!("キー「{name}」には、まだ対応していません")),
@@ -286,12 +339,20 @@ fn youtube_key() -> Result<String, String> {
 
 /// 通信用の実行環境（行を作る所は同期の処理なので、ここに投げて、答えを待つ）
 static RUNTIME: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().expect("通信用の実行環境"));
-static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| reqwest::Client::builder().timeout(std::time::Duration::from_secs(30)).build().expect("通信の部品"));
+static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| client().build().expect("通信の部品"));
+/// キーを付けるときの通信。転送（リダイレクト）の先へは行かない（キーを、決まった相手のほかへ送らないため）
+static KEY_CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| client().redirect(reqwest::redirect::Policy::none()).build().expect("通信の部品"));
+
+/// 名乗り（User-Agent）の無い呼び方を断る API がある（GitHub など）ので、一般的な名前を付ける
+fn client() -> reqwest::ClientBuilder {
+    reqwest::Client::builder().timeout(std::time::Duration::from_secs(30)).user_agent("http-client/1.0")
+}
 
 /// url を、query と見出し（名前と値。API キー）を付けて GET で読み、状態の番号と本文を返す。
 /// つながらなければ、わけを返す（URL も見出しの値も入れない）
-fn fetch(url: &str, query: &[(String, String)], header: Option<(String, String)>) -> Result<(u16, String), String> {
-    let mut request = CLIENT.get(url).query(query);
+pub(crate) fn fetch(url: &str, query: &[(String, String)], header: Option<(String, String)>) -> Result<(u16, String), String> {
+    let client = if header.is_some() { &KEY_CLIENT } else { &CLIENT };
+    let mut request = client.get(url).query(query);
     if let Some((name, value)) = header {
         request = request.header(name, value);
     }

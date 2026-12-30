@@ -4,16 +4,16 @@
 //! エンジンは整数の増分（_STEP_ = 0, 1, 2, ...）を数えて定義を呼ぶだけで、その増分で何を返すかは定義が決める。
 //!
 //! ```text
-//! 結果 = 定義を 増分 = 0, 1, 2, … の順に呼んで返った行のうち、where= に合う行の、firstrow= 行目から rows= 行
+//! 結果 = 定義を 増分 = 0, 1, 2, … の順に呼んで返った行のうち、where= に合う行の、row= 行目から rows= 行
 //! ```
 //!
-//! このファイルは、どの仮想データセットにも共通の「呼び出しの決まり」（key=・where=・rows=・firstrow=・keep=・統計・キャッシュ）を受け持つ。
+//! このファイルは、どの仮想データセットにも共通の「呼び出しの決まり」（key=・where=・rows=・row=・keep=・統計・キャッシュ）を受け持つ。
 //! 行の作り方は種類ごとに分かれる: システム仮想データセットは src/sys_ds.rs、ユーザ仮想データセット（.vds）は定義の本体、文の埋め込みは src/embed.rs。
 //!
-//! - システム仮想データセット（`sys` ライブラリ）: `sys.dfor`（key=(基準日)。行の細かさは keep= の列で決まる: 1日・1週・1か月・四半期・1年ごと）、`sys.tfor`（key=(基準日時)。同じく 1秒・1分・1時間・1日ごと。基準日時をその幅の区切りにそろえてから進める）、さかのぼる `sys.desc_dfor`・`sys.desc_tfor`、`sys.for`（列の名前は keep= に書いた名前。値は行番号 = 増分 + 1）
+//! - システム仮想データセット（`sys` ライブラリ）: `sys.dfor`（key=(start_date)。行の細かさは keep= の列で決まる: 1日・1週・1か月・四半期・1年ごと）、`sys.tfor`（key=(start_datetime)。同じく 1秒・1分・1時間・1日ごと。基準日時をその幅の区切りにそろえてから進める）、さかのぼる `sys.desc_dfor`・`sys.desc_tfor`、`sys.for`（列の名前は keep= に書いた名前。値は行番号 = 増分 + 1）
 //! - 重複は除かない。行の順番は増分の順（同じ増分の中は OUTPUT; の順）
 //! - 作った行は1行ずつ渡す（全部作ってから渡さない）。rows= に届いたら、それ以上は作らない
-//! - firstrow= の前の行は作って捨てる。ただし1増分1行の組み込みで where= が無ければ、直接その行から作る
+//! - row= の前の行は作って捨てる。ただし1増分1行の組み込みで where= が無ければ、直接その行から作る
 //! - rows= に届く前に、定義を呼んだ回数が上限に届いたら、打ち切ってパンドラの箱に入れる
 //! - ユーザー定義（.vds）は、引数と増分ごとに作った行をキャッシュに覚えて使い回す（spec §3A.3。定義は決定的なので結果は同じ）
 
@@ -86,7 +86,7 @@ pub struct VStats {
     pub steps: u64,
     /// 定義が作った行数（where= で絞る前）
     pub generated: u64,
-    /// firstrow= で飛ばした行数（直接飛んだ分も含む）
+    /// row= で飛ばした行数（直接飛んだ分も含む）
     pub skipped: u64,
     /// where= に合って渡した行数（LOOKUP は 1 件まで）
     pub returned: u64,
@@ -124,6 +124,10 @@ fn plan_err(message: String) -> DataFusionError {
     DataFusionError::Plan(message)
 }
 
+/// どの仮想データセットの keep= にも書ける、受け取った行の番号の列（where= で絞った後の番号。row= で飛ばした行も数える）。
+/// keep= に書いたときだけ付く。定義に同じ名前の列があれば、そちらを使う
+pub const COUNTER: &str = "counter";
+
 /// 仮想データセットの列1つ
 #[derive(Debug, Clone)]
 pub struct VColumn {
@@ -131,7 +135,7 @@ pub struct VColumn {
     pub data_type: DataType,
 }
 
-/// 仮想データセットの実体。どれも、呼び出しの決まり（key=・where=・rows=・firstrow=・keep=）は同じで、行の作り方だけが違う
+/// 仮想データセットの実体。どれも、呼び出しの決まり（key=・where=・rows=・row=・keep=）は同じで、行の作り方だけが違う
 #[derive(Debug, Clone)]
 pub enum VSource {
     /// システム仮想データセット（sys ライブラリ。エンジンに組み込み。src/sys_ds.rs）
@@ -172,11 +176,15 @@ impl VSource {
         VSource::Sys(SysSource::plain(ds))
     }
 
-    /// 文 1 つ分の実体にする: 文の書き方（keep= の列の名前・key=(値 -> 名前) の名前・where= に書いた名前）を見せて、列や向きを決めてもらう。
+    /// 文 1 つ分の実体にする: 文の書き方（keep= の列の名前・where= に書いた名前）を見せて、列や向きを決めてもらう。
     /// どう受け取るかは種類ごと（システム仮想データセットは SysSource::with_statement）。受け取れない書き方は、わけを返す
-    pub fn for_statement(self, keep: &[String], key_names: &[String], where_columns: &[String]) -> std::result::Result<Self, String> {
+    pub fn for_statement(self, keep: &[String], where_columns: &[String]) -> std::result::Result<Self, String> {
         match self {
-            VSource::Sys(s) => Ok(VSource::Sys(s.with_statement(keep, key_names, where_columns)?)),
+            VSource::Sys(s) => {
+                // counter は、どの仮想データセットにもある列（sys.for の列の名前や、sys.cols のメタデータの名前にはしない）
+                let keep: Vec<String> = keep.iter().filter(|c| *c != COUNTER).cloned().collect();
+                Ok(VSource::Sys(s.with_statement(&keep, where_columns)?))
+            }
             other => Ok(other),
         }
     }
@@ -199,7 +207,7 @@ impl VSource {
         }
     }
 
-    /// 1つの増分が必ず1行か（where= が無ければ、firstrow= 行目を直接作れる。spec §3A.2）
+    /// 1つの増分が必ず1行か（where= が無ければ、row= 行目を直接作れる。spec §3A.2）
     fn one_row_per_step(&self) -> bool {
         match self {
             VSource::Sys(s) => s.ds.one_row_per_step(),
@@ -342,19 +350,21 @@ pub struct VCall {
     pub filter: Option<CExpr>,
     /// 統計表示用: where= の書き方
     pub filter_desc: Option<String>,
-    /// keep= の列（columns の番号）
+    /// keep= の列（columns の番号。columns の数と同じ番号は、受け取った行の番号 = COUNTER）
     pub var_cols: Vec<usize>,
     /// rows=（PDV に対して評価する整数）。None は LOOKUP（1行）
     pub rows: Option<CExpr>,
-    /// firstrow=（PDV に対して評価する整数）。None は 1
+    /// 何行目から受け取るか（LOOKUP の row=、FOREACH・STREAM の rows=始まり..終わり の始まり。PDV に対して評価する整数）。None は 1
     pub firstrow: Option<CExpr>,
+    /// 何行目まで受け取るか（rows=始まり..終わり の終わり）。None なら rows の数だけ
+    pub rows_to: Option<CExpr>,
 }
 
 impl VCall {
     /// 統計の表示（spec §7）。label は「STREAM 名前」「LOOKUP 名前」「FOREACH 名前」
     pub fn stats_line(&self, s: &VStats) -> crate::report::Stat {
         let filter = self.filter_desc.as_deref().unwrap_or("なし");
-        let skipped = if self.firstrow.is_some() { format!("firstrow= で飛ばした行 {} 行、", s.skipped) } else { String::new() };
+        let skipped = if self.firstrow.is_some() { format!("飛ばした行 {} 行、", s.skipped) } else { String::new() };
         // ユーザー定義はキャッシュに当たった割合も出す（spec §3A.3）
         let cache = match self.ds {
             VSource::User(_) => {
@@ -378,7 +388,7 @@ impl VCall {
         plan_err(format!("{}行目: {}: {message}", self.line, self.label))
     }
 
-    /// 引数の表示（例: 基準日 = 2026-12-19）。パンドラの箱の例に使う
+    /// 引数の表示（例: start_date = 2026-12-19）。パンドラの箱の例に使う
     fn args_desc(&self, args: &[Value]) -> String {
         if args.is_empty() {
             return "引数なし".into();
@@ -387,19 +397,19 @@ impl VCall {
         columns.iter().zip(args).map(|(c, v)| format!("{} = {}", c.name, show_value(v))).collect::<Vec<_>>().join(", ")
     }
 
-    /// 行数の指定（rows= / firstrow=）を評価する。NULL や範囲外ならパンドラの箱に入れて None（0 行）
+    /// 行数の指定（name は、後ろに「の値」を続けられる形）を評価する。NULL や範囲外ならパンドラの箱に入れて None（0 行）
     fn count(&self, e: &CExpr, name: &str, min: i64, pdv: &[Value], pandora: &mut Pandora) -> Result<Option<u64>> {
         match e.eval(pdv).map_err(|e| self.err(e.to_string()))? {
             Value::Int(n) if n >= min => Ok(Some(n as u64)),
             v => {
                 let what = if v.is_null() {
-                    format!("{name}= の値が NULL のため、0行としました")
+                    format!("{name}の値が NULL のため、0行としました")
                 } else if min == 0 {
-                    format!("{name}= の値が負の数のため、0行としました")
+                    format!("{name}の値が負の数のため、0行としました")
                 } else {
-                    format!("{name}= の値が {min} より小さいため、0行としました")
+                    format!("{name}の値が {min} より小さいため、0行としました")
                 };
-                pandora.add(self.line, &self.label, &what, || format!("{name} = {}", show_value(&v)));
+                pandora.add(self.line, &self.label, &what, || format!("{} = {}", name.replace('=', "").trim_end(), show_value(&v)));
                 Ok(None)
             }
         }
@@ -407,7 +417,7 @@ impl VCall {
 
     /// PDV の値で呼び出しを始める（行は VRows::next で1行ずつ作る）。
     /// key= の値が NULL なら該当なし（Parquet の key= と同じ）、rows= が 0 なら 0 行、
-    /// rows= が負・NULL、firstrow= が 1 より小さい・NULL なら 0 行でパンドラの箱
+    /// rows= が負・NULL、row= が 1 より小さい・NULL なら 0 行でパンドラの箱
     pub fn start(&self, pdv: &[Value], pandora: &mut Pandora) -> Result<VRows<'_>> {
         let mut rows = VRows {
             call: self,
@@ -433,14 +443,22 @@ impl VCall {
         }
         rows.rows = match &self.rows {
             None => 1,
-            Some(e) => match self.count(e, "rows", 0, pdv, pandora)? {
+            Some(e) => match self.count(e, "rows= ", 0, pdv, pandora)? {
                 Some(n) => n,
                 None => return Ok(rows),
             },
         };
         if let Some(e) = &self.firstrow {
-            match self.count(e, "firstrow", 1, pdv, pandora)? {
+            let name = if self.rows.is_none() { "row= " } else { "rows= の始まり" };
+            match self.count(e, name, 1, pdv, pandora)? {
                 Some(n) => rows.skip = n - 1,
+                None => return Ok(rows),
+            }
+        }
+        // 終わりが始まりより前なら 0 行（FOREACH i in (5 .. 1) と同じ。箱には入れない）
+        if let Some(e) = &self.rows_to {
+            match self.count(e, "rows= の終わり", 0, pdv, pandora)? {
+                Some(n) => rows.rows = n.saturating_sub(rows.skip),
                 None => return Ok(rows),
             }
         }
@@ -449,7 +467,7 @@ impl VCall {
             rows.env.resize(self.ds.columns().len(), Value::Null);
             rows.env.extend_from_slice(pdv);
         } else if self.ds.one_row_per_step() {
-            // 1つの増分が必ず1行なら、where= が無ければ firstrow= 行目を直接作る（spec §3A.2）
+            // 1つの増分が必ず1行なら、where= が無ければ row= 行目を直接作る（spec §3A.2）
             rows.step = rows.skip;
             rows.stats.skipped = rows.skip;
             rows.skip = 0;
@@ -469,7 +487,7 @@ impl VCall {
         Ok(out)
     }
 
-    /// PDV の値で呼び出し、where= に合う firstrow= 行目の1行（keep= の列）を返す（LOOKUP）
+    /// PDV の値で呼び出し、where= に合う row= 行目の1行（keep= の列）を返す（LOOKUP）
     pub fn first(&self, pdv: &[Value], limit: usize, cache: &mut VdsCache, stats: &mut VStats, pandora: &mut Pandora) -> Result<Option<Vec<Value>>> {
         let mut it = self.start(pdv, pandora)?;
         let r = it.next(limit, cache, pandora)?;
@@ -487,7 +505,7 @@ pub struct VRows<'a> {
     env: Vec<Value>,
     /// rows=（あと何行渡すか）
     rows: u64,
-    /// firstrow= の前で、あと何行捨てるか
+    /// row= の前で、あと何行捨てるか
     skip: u64,
     /// 次に定義を呼ぶ増分
     step: u64,
@@ -543,7 +561,9 @@ impl VRows<'_> {
             self.rows -= 1;
             self.done = self.rows == 0;
             self.stats.returned += 1;
-            return Ok(Some(call.var_cols.iter().map(|&c| row[c].clone()).collect()));
+            // 受け取った行の番号（where= に合った行を 1 から数える。row= で飛ばした行も数える）
+            let counter = || Value::Int((self.stats.skipped + self.stats.returned) as i64);
+            return Ok(Some(call.var_cols.iter().map(|&c| row.get(c).cloned().unwrap_or_else(counter)).collect()));
         }
         Ok(None)
     }
@@ -569,7 +589,7 @@ mod tests {
         Value::Int(v)
     }
 
-    /// sys.for の呼び出し（keep=i）。PDV のスロット 0 を rows=、1 を firstrow= に使う
+    /// sys.for の呼び出し（keep=i）。PDV のスロット 0 を rows=、1 を row= に使う
     fn for_call(firstrow: bool) -> VCall {
         VCall {
             ds: VSource::sys(SysDs::For),
@@ -582,6 +602,7 @@ mod tests {
             var_cols: vec![0],
             rows: Some(CExpr::Slot(0)),
             firstrow: firstrow.then_some(CExpr::Slot(1)),
+            rows_to: None,
         }
     }
 
@@ -686,8 +707,8 @@ mod tests {
             [
                 "3行目 FOREACH sys.for: rows= の値が NULL のため、0行としました（1 回。最初: rows = NULL）",
                 "3行目 FOREACH sys.for: rows= の値が負の数のため、0行としました（1 回。最初: rows = -1）",
-                "3行目 FOREACH sys.for: firstrow= の値が NULL のため、0行としました（1 回。最初: firstrow = NULL）",
-                "3行目 FOREACH sys.for: firstrow= の値が 1 より小さいため、0行としました（1 回。最初: firstrow = 0）",
+                "3行目 FOREACH sys.for: rows= の始まりの値が NULL のため、0行としました（1 回。最初: rows の始まり = NULL）",
+                "3行目 FOREACH sys.for: rows= の始まりの値が 1 より小さいため、0行としました（1 回。最初: rows の始まり = 0）",
             ]
         );
     }

@@ -17,6 +17,7 @@ import { createBindLog } from "./bindlog";
 import { createTree, isBuiltin } from "./tree";
 import { askExport, type ExportChoice, type ExportSource, type StepExport } from "./export";
 import { askCsvLibrary, askExcelLibrary, askOdbcLibrary, askParquetLibrary, askHiveLibrary, type Editing } from "./libdef";
+import { askApiDef } from "./apidef";
 import { createFlow, type FlowStep, type Progress } from "./flow";
 import { copyName, showMenu } from "./vds";
 import { datasetSummary, showProperties } from "./properties";
@@ -125,6 +126,14 @@ const results = createResults($("#steps"), $("#step-view"), () => panes.output.c
 
 // ---- 左のライブラリのツリー ----
 const tree = createTree($("#tree"), context, (d, v) => tabs.open(d, v), async (kind, name) => {
+  if (kind === "api") {
+    // Web API の定義: ファイルはウインドウが作る。新しいフォルダに作ったときだけ、その LIB の文を差し込む
+    const made = await askApiDef({ ...context(), root: declaredRoot ?? settings.folder });
+    if (!made) return;
+    if (made.statement) insertLibrary(await invoke<string>("with_library", { source: editor.getValue(), statement: made.statement }), made.statement);
+    tree.reload();
+    return;
+  }
   // インポート設定の追加: ウインドウで作ったライブラリの文を、今あるライブラリの文の次の行に差し込む（Ctrl+Z で戻せる）
   const libraries = await invoke<{ name: string }[]>("list_libraries", context()).catch((): { name: string }[] => []);
   const used = ["work", "bind", "sys", ...libraries.map((l) => l.name)];
@@ -140,7 +149,11 @@ const tree = createTree($("#tree"), context, (d, v) => tabs.open(d, v), async (k
   if (statement === null) return;
   const model = editor.getModel()!;
   const text = edit ? await invoke<string | null>("replace_library", { source: model.getValue(), name: edit.name, statement }) : await invoke<string>("with_library", { source: model.getValue(), statement });
-  if (text === null) return;
+  if (text !== null) insertLibrary(text, statement);
+}, (dataset) => void exportDataset(dataset));
+/** ライブラリの文を差し込んだスクリプトにして、その行を見せる（Ctrl+Z で戻せる） */
+function insertLibrary(text: string, statement: string) {
+  const model = editor.getModel()!;
   tabs.showScript();
   editor.pushUndoStop();
   editor.executeEdits("library", [{ range: model.getFullModelRange(), text }]);
@@ -149,7 +162,7 @@ const tree = createTree($("#tree"), context, (d, v) => tabs.open(d, v), async (k
   editor.setPosition({ lineNumber: Math.max(line, 1), column: 1 });
   editor.revealLine(Math.max(line, 1));
   editor.focus();
-}, (dataset) => void exportDataset(dataset));
+}
 /** データセットの右クリック →「エクスポート…」: 出力先を選んでもらい、書き出しのコードを差し込む（Ctrl+Z で戻せる） */
 async function exportDataset(dataset: string) {
   const model = editor.getModel()!;

@@ -241,7 +241,7 @@ RUN;"
 }
 
 /// 仮想データセット sys.for（spec §3A）: 行番号 1, 2, 3, … の行を作り、where= に合う行を rows= 行（PDV の変数を使える）、
-/// 内側 FOREACH で繰り返す。rows= が NULL なら 0 行（パンドラの箱）。LOOKUP は firstrow= 行目の1行。
+/// 内側 FOREACH で繰り返す。rows= が NULL なら 0 行（パンドラの箱）。LOOKUP は row= 行目の1行。
 #[tokio::test]
 async fn 仮想データセット_sys_for() {
     let tmp = WorkDir::create(None).unwrap();
@@ -258,7 +258,7 @@ async fn 仮想データセット_sys_for() {
     let src = format!(
         "LIB_W t '{dir}';
 STREAM t.in;
-  LOOKUP sys.for keep=(i -> 何番目) in=範囲内 firstrow=回数;
+  LOOKUP sys.for keep=(i -> 何番目) in=範囲内 row=回数;
   判定 = 範囲内;
   FOREACH sys.for keep=(i -> 番号) where=(i ^= 2) rows=回数;
     OUTPUT t.out;
@@ -269,8 +269,8 @@ RUN;"
     assert_eq!(
         result.pandora.lines(),
         [
-            "3行目 LOOKUP sys.for: firstrow= の値が 1 より小さいため、0行としました（1 回。最初: firstrow = 0）",
-            "3行目 LOOKUP sys.for: firstrow= の値が NULL のため、0行としました（1 回。最初: firstrow = NULL）",
+            "3行目 LOOKUP sys.for: row= の値が 1 より小さいため、0行としました（1 回。最初: row = 0）",
+            "3行目 LOOKUP sys.for: row= の値が NULL のため、0行としました（1 回。最初: row = NULL）",
             "5行目 FOREACH sys.for: rows= の値が NULL のため、0行としました（1 回。最初: rows = NULL）",
         ]
     );
@@ -279,7 +279,7 @@ RUN;"
         .await
         .unwrap();
     // A: 1,3,4（2 は除いて 3 行）／ B: 0 行 ／ C: rows= が NULL なので 0 行 ／ D: 1,3,4,5,6
-    // 何番目: firstrow= 行目の行番号（B は 0、C は NULL なので該当なし）
+    // 何番目: row= 行目の行番号（B は 0、C は NULL なので該当なし）
     let out = query_one(&ctx, "SELECT id, 何番目, 判定, 番号 FROM o").await;
     let expected = "\
 +----+--------+------+------+
@@ -346,7 +346,7 @@ RUN;"
     assert_eq!(sum, expected);
 
     // OUTPUT が無ければ画面表示用の結果
-    let result = run(&parse("STREAM sys.for keep=(i -> 番号) firstrow=7 rows=1; RUN;").unwrap(), &RunOptions::default())
+    let result = run(&parse("STREAM sys.for keep=(i -> 番号) rows=7..7; RUN;").unwrap(), &RunOptions::default())
         .await
         .unwrap();
     let shown = datafusion::arrow::util::pretty::pretty_format_batches(&probe(&result))
@@ -365,12 +365,12 @@ RUN;"
     assert!(e.contains("STREAM sys.for: 仮想データセットの STREAM には rows= が必要です"), "{e}");
 
     // rows= に届く前に定義を呼んだ回数が上限に届けば、打ち切ってパンドラの箱へ。
-    // where= が無ければ firstrow= の前は直接飛ぶ（上限に数えない）。where= があれば作って捨てる（上限に数える）
+    // where= が無ければ row= の前は直接飛ぶ（上限に数えない）。where= があれば作って捨てる（上限に数える）
     let opts = RunOptions { vds_row_limit: 3, ..RunOptions::default() };
     for (src, expected) in [
-        ("STREAM sys.for keep=(i -> 番号) firstrow=10 rows=5; RUN;", vec!["10", "11", "12"]),
+        ("STREAM sys.for keep=(i -> 番号) rows=10..14; RUN;", vec!["10", "11", "12"]),
         ("STREAM sys.for keep=(i -> 番号) where=(i ^= 2) rows=5; RUN;", vec!["1", "3"]),
-        ("STREAM sys.for keep=(i -> 番号) where=(i >= 1) firstrow=2 rows=5; RUN;", vec!["2", "3"]),
+        ("STREAM sys.for keep=(i -> 番号) where=(i >= 1) rows=2..6; RUN;", vec!["2", "3"]),
     ] {
         let result = run(&parse(src).unwrap(), &opts).await.unwrap();
         let shown = datafusion::arrow::util::pretty::pretty_format_batches(&probe(&result)).unwrap().to_string();
@@ -380,7 +380,7 @@ RUN;"
         assert!(result.pandora.lines()[0].contains("上限（3 回）に達したため"), "{src}");
     }
     // ちょうど rows= に届けば打ち切りではない
-    let result = run(&parse("STREAM sys.for keep=(i -> 番号) firstrow=10 rows=3; RUN;").unwrap(), &opts).await.unwrap();
+    let result = run(&parse("STREAM sys.for keep=(i -> 番号) rows=10..12; RUN;").unwrap(), &opts).await.unwrap();
     assert!(result.pandora.is_empty());
 }
 
@@ -451,11 +451,11 @@ RUN;";
     assert_eq!(shown, expected);
 }
 
-/// sys.dfor（リファレンス 17章）: 基準日の月から1か月ずつ、月初日にそろえた月の行を作る。
-/// where= が無ければ firstrow= の前は直接飛ぶ（作らない）。
+/// sys.dfor（リファレンス 17章）: 始めの日の月から1か月ずつ、月初日にそろえた月の行を作る。
+/// where= が無ければ row= の前は直接飛ぶ（作らない）。
 #[tokio::test]
 async fn sys_month() {
-    let src = "STREAM sys.dfor keep=(月 -> 月初日) key=('2026-01-31'd -> 基準日) firstrow=12 rows=3;\nRUN;";
+    let src = "STREAM sys.dfor keep=(month_start -> 月初日) key=('2026-01-31'd -> start_date) rows=12..14;\nRUN;";
     let result = run(&parse(src).unwrap(), &RunOptions::default()).await.unwrap();
     let shown = datafusion::arrow::util::pretty::pretty_format_batches(&probe(&result)).unwrap().to_string();
     let expected = "\
@@ -470,20 +470,20 @@ async fn sys_month() {
     let stats = result.stats.iter().find(|s| s.starts_with("STREAM sys.dfor")).unwrap();
     assert_eq!(
         stats,
-        "STREAM sys.dfor（仮想データセット）: 呼び出し 1 回、増分 3 回で作った行 3 行 → firstrow= で飛ばした行 11 行、where= に合って渡した行 3 行（1回あたり最大 3 行）／ where=: なし"
+        "STREAM sys.dfor（仮想データセット）: 呼び出し 1 回、増分 3 回で作った行 3 行 → 飛ばした行 11 行、where= に合って渡した行 3 行（1回あたり最大 3 行）／ where=: なし"
     );
 }
 
-/// sys.tfor（リファレンス 17章）: 行の細かさは keep= の列で決まり（時・分・秒）、基準日時をその幅の区切りにそろえて進める。
-/// 内側では PDV の日時を key= に渡せる。where= が無ければ firstrow= の前は直接飛ぶ
+/// sys.tfor（リファレンス 17章）: 行の細かさは keep= の列で決まり（hour_start・minute_start・second_start）、始めの日時をその幅の区切りにそろえて進める。
+/// 内側では PDV の日時を key= に渡せる。where= が無ければ row= の前は直接飛ぶ
 #[tokio::test]
 async fn 時_分_秒の組み込み() {
-    let src = "STREAM sys.tfor keep=(時 -> 日時) key=('2026-12-31 22:35:20'dt -> 基準日時) rows=3;
+    let src = "STREAM sys.tfor keep=(hour_start -> 日時) key=('2026-12-31 22:35:20'dt -> start_datetime) rows=3;
   件数 = 0;
-  FOREACH sys.tfor keep=(分 -> 分の枠) key=(日時 -> 基準日時) where=(分 >= 基準日時 + 1800) rows=2;
+  FOREACH sys.tfor keep=(minute_start -> 分の枠) key=(日時 -> start_datetime) where=(minute_start >= start_datetime + 1800) rows=2;
     件数 ++;
   END;
-  LOOKUP sys.tfor keep=(秒 -> 十秒後) key=(日時 -> 基準日時) firstrow=11;
+  LOOKUP sys.tfor keep=(second_start -> 十秒後) key=(日時 -> start_datetime) row=11;
 RUN;";
     let result = run(&parse(src).unwrap(), &RunOptions::default()).await.unwrap();
     let shown = datafusion::arrow::util::pretty::pretty_format_batches(&probe(&result)).unwrap().to_string();
@@ -499,15 +499,15 @@ RUN;";
     let stats = result.stats.iter().find(|s| s.starts_with("LOOKUP sys.tfor")).unwrap();
     assert_eq!(
         stats,
-        "LOOKUP sys.tfor（仮想データセット）: 呼び出し 3 回、増分 3 回で作った行 3 行 → firstrow= で飛ばした行 30 行、where= に合って渡した行 3 行（1回あたり最大 1 行）／ where=: なし"
+        "LOOKUP sys.tfor（仮想データセット）: 呼び出し 3 回、増分 3 回で作った行 3 行 → 飛ばした行 30 行、where= に合って渡した行 3 行（1回あたり最大 1 行）／ where=: なし"
     );
     // key= の型は日時
-    let e = run(&parse("STREAM sys.tfor keep=時 key=('2026-01-01'd -> 基準日時) rows=1; RUN;").unwrap(), &RunOptions::default())
+    let e = run(&parse("STREAM sys.tfor keep=hour_start key=('2026-01-01'd -> start_datetime) rows=1; RUN;").unwrap(), &RunOptions::default())
         .await
         .err()
         .unwrap()
         .to_string();
-    assert!(e.contains("基準日時"), "{e}");
+    assert!(e.contains("start_datetime"), "{e}");
 }
 
 /// 祝日の .vds（vds/ja_JP/祝日.vds。spec §3A.6）: 祝日なら祝日名、祝日でなければ NULL の1行を返す。
@@ -519,7 +519,7 @@ async fn 祝日の_vds() {
         "LIB_W 暦 '{dir}';
 STREAM sys.for keep=i rows=1;
   祝日数 = 0;
-  FOREACH sys.dfor keep=日付 key=('2026-01-01'd -> 基準日) where=(year(日付) = 2026) rows=365;
+  FOREACH sys.dfor keep=(date -> 日付) key=('2026-01-01'd -> start_date) where=(year(date) = 2026) rows=365;
     LOOKUP 暦.祝日 keep=祝日名 key=(日付 -> 日付);
     IF 祝日名 is not null THEN 祝日数 ++;
   END;
@@ -560,7 +560,7 @@ async fn 仮想データセットのキャッシュ() {
 STREAM sys.for keep=i rows=10;
   n = mod(i, 4);
   LOOKUP t.割 keep=値 key=(n -> n);
-  FOREACH t.割 keep=(値 -> 二つ目) key=(n -> n) firstrow=2 rows=1;
+  FOREACH t.割 keep=(値 -> 二つ目) key=(n -> n) rows=2..2;
   END;
 RUN;"
     );
@@ -589,6 +589,119 @@ RUN;"
 }
 
 /// sys.dfor（リファレンス 17章）: 受付日の曜日を LOOKUP し、受付日の翌日からの営業日（土日以外）を
+/// 日付・時刻の counter: where= で絞った後の番号。飛ばした行も数え、外側の行ごとに 1 から。where= には書けない
+#[tokio::test]
+async fn 日付と時刻の_counter() {
+    let table = |src: &'static str| async move {
+        let result = run(&parse(src).unwrap(), &RunOptions::default()).await.unwrap();
+        assert!(result.pandora.is_empty(), "{:?}", result.pandora.lines());
+        datafusion::arrow::util::pretty::pretty_format_batches(&probe(&result)).unwrap().to_string()
+    };
+    // 番号の列だけを取り出す（見出しの下の行の、最後の欄）
+    let last = |t: &str| t.lines().skip(3).filter(|l| l.starts_with('|')).map(|l| l.trim_end_matches('|').rsplit('|').next().unwrap().trim().to_string()).collect::<Vec<_>>();
+    // 土日を除く: 除いた行は数えない。12/25(金)・28・29・30
+    let t = table("STREAM sys.dfor keep=(date counter -> n) key=('2026-12-25'd -> start_date) where=(weekday(date) ^= 1 and weekday(date) ^= 7) rows=4; RUN;").await;
+    assert_eq!(last(&t), ["1", "2", "3", "4"], "{t}");
+    assert!(t.contains("2026-12-28 | 2"), "{t}");
+    // row=3 なら 3 から（where= があるときも、無くて直接飛ぶときも。さかのぼる向き・時刻も同じ）
+    for src in [
+        "STREAM sys.dfor keep=(date counter) key=('2026-12-25'd -> start_date) where=(weekday(date) ^= 1) rows=3..4; RUN;",
+        "STREAM sys.dfor keep=(month_start counter) key=('2026-12-25'd -> start_date) rows=3..4; RUN;",
+        "STREAM sys.desc_dfor keep=(date counter) key=('2026-12-25'd -> start_date) rows=3..4; RUN;",
+        "STREAM sys.tfor keep=(hour_start counter) key=('2026-12-25 10:00:00'dt -> start_datetime) rows=3..4; RUN;",
+        "STREAM sys.desc_tfor keep=(hour_start counter) key=('2026-12-25 10:00:00'dt -> start_datetime) where=(hour(hour_start) ^= 9) rows=3..4; RUN;",
+    ] {
+        let t = table(src).await;
+        assert_eq!(last(&t), ["3", "4"], "{src}\n{t}");
+    }
+    // 外側の行が替わるたびに 1 から（2 + 2 行を回しても、最後の番号は 2）。LOOKUP では row= と同じ
+    let t = table("STREAM sys.for keep=i rows=2; d = '2026-12-25'd; FOREACH sys.dfor keep=(date counter) key=(d -> start_date) rows=2; END; LOOKUP sys.dfor keep=(counter -> m date -> e) key=(d -> start_date) row=5; n = counter * 10 + m; RUN;").await;
+    assert_eq!(last(&t), ["25", "25"], "{t}");
+    // where= には書けない
+    for src in ["STREAM sys.dfor keep=(date counter) key=('2026-12-25'd -> start_date) where=(counter <= 3) rows=2; RUN;", "STREAM sys.tfor keep=hour_start key=('2026-12-25 10:00:00'dt -> start_datetime) where=(counter = 3) rows=2; RUN;"] {
+        let e = run(&parse(src).unwrap(), &RunOptions::default()).await.err().unwrap().to_string();
+        assert!(e.contains("where= に、列「counter」は書けません"), "{e}");
+    }
+    // 番号だけでは、細かさが決まらない
+    let e = run(&parse("STREAM sys.dfor keep=counter key=('2026-12-25'd -> start_date) rows=2; RUN;").unwrap(), &RunOptions::default()).await.err().unwrap().to_string();
+    assert!(e.contains("細かさの列を 1 つだけ"), "{e}");
+}
+
+/// rows=始まり..終わり: where= に合った行の、何行目から何行目まで。変数・式も書け、終わりが前なら 0 行。終わりを省けるのは、行の数が決まっているものだけ
+#[tokio::test]
+async fn 仮想データセットの_rows_の範囲() {
+    let go = |src: &'static str| async move {
+        let result = run_with_args(src).await;
+        let shown = datafusion::arrow::util::pretty::pretty_format_batches(&probe(&result)).unwrap().to_string();
+        let cells: Vec<String> = shown.lines().skip(1).filter(|l| l.starts_with('|')).map(|l| l.trim_matches('|').split('|').map(str::trim).collect::<Vec<_>>().join(",")).skip(1).collect();
+        (cells, result.pandora.lines())
+    };
+    async fn run_with_args(src: &str) -> RunResult {
+        let args = ["a", "b", "c", "d"].iter().map(|n| (n.to_string(), "x".to_string())).collect();
+        run(&parse(src).unwrap(), &RunOptions { args, ..RunOptions::default() }).await.unwrap_or_else(|e| panic!("{src}: {e}"))
+    }
+    let none: Vec<String> = Vec::new();
+    for (src, expected) in [
+        ("STREAM sys.for keep=(i counter) where=(mod(i, 5) = 0) rows=2..4; RUN;", vec!["10,2", "15,3", "20,4"]),
+        ("STREAM sys.for keep=i rows=3..3; RUN;", vec!["3"]),
+        ("STREAM sys.for keep=i rows=3..2; RUN;", vec![]),
+        // 行の数が決まっているもの: 終わりを省く・多めに書く
+        ("STREAM sys.args rows=3.. keep=name; RUN;", vec!["c", "d"]),
+        ("STREAM sys.args keep=name rows=3..100; RUN;", vec!["c", "d"]),
+        ("STREAM sys.args keep=name where=(name ^= 'b') rows=2..; RUN;", vec!["c", "d"]),
+        // 内側では変数と式も書ける（外側の行ごと: 1..3・2..4・3..5 の合計）
+        ("STREAM sys.for keep=i rows=3; 計 = 0; FOREACH sys.for keep=j rows=i..(i + 2); 計 += j; END; RUN;", vec!["1,3,6", "2,4,9", "3,5,12"]),
+    ] {
+        let (cells, notes) = go(src).await;
+        // 変数の並びは i・計・j
+        let expected: Vec<String> = expected.iter().map(|s| s.to_string()).collect();
+        let cells: Vec<String> = if src.contains("計") { cells.iter().map(|c| { let v: Vec<&str> = c.split(',').collect(); format!("{},{},{}", v[0], v[2], v[1]) }).collect() } else { cells };
+        assert_eq!((cells, notes), (expected, none.clone()), "{src}");
+    }
+    // 始まりが 1 より小さい・終わりが NULL なら 0 行にして知らせる
+    let (_, notes) = go("STREAM sys.for keep=i rows=1; a = 0; IF i = 2 THEN b = 1; FOREACH sys.for keep=j rows=a..3; END; FOREACH sys.for keep=k rows=1..b; END; RUN;").await;
+    assert_eq!(notes.len(), 2, "{notes:?}");
+    assert!(notes[0].contains("rows= の始まりの値が 1 より小さいため、0行としました") && notes[1].contains("rows= の終わりの値が NULL のため、0行としました"), "{notes:?}");
+}
+
+/// counter は、どの仮想データセットでも keep= に書ける（sys.for・行の数が決まっているもの・.vds）。書かなければ付かず、定義に同じ名前の列があればそちら
+#[tokio::test]
+async fn 仮想データセットの_counter() {
+    let tmp = WorkDir::create(None).unwrap();
+    let dir = tmp.path().to_str().unwrap().replace('\\', "/");
+    // 1 つの増分で 2 行返す定義と、自分の counter 列を持つ定義
+    std::fs::write(tmp.path().join("二行.vds"), "DATASET key=(n int) keep=(値);\n  値 = n + _STEP_;\n  OUTPUT;\n  値 = 0 - 値;\n  OUTPUT;\nEND;").unwrap();
+    std::fs::write(tmp.path().join("自前.vds"), "DATASET key=(n int) keep=(counter);\n  counter = n * 100 + _STEP_;\n  OUTPUT;\nEND;").unwrap();
+    let table = |body: &str| {
+        let src = format!("LIB_W t '{dir}';\n{body}");
+        async move {
+            let result = run(&parse(&src).unwrap(), &RunOptions::default()).await.unwrap_or_else(|e| panic!("{src}\n{e}"));
+            datafusion::arrow::util::pretty::pretty_format_batches(&probe(&result)).unwrap().to_string()
+        }
+    };
+    // 見出しと行の欄（空白を除いて , でつなぐ）
+    let cells = |t: &str| t.lines().filter(|l| l.starts_with('|')).map(|l| l.trim_matches('|').split('|').map(str::trim).collect::<Vec<_>>().join(",")).collect::<Vec<_>>();
+    // sys.for: i は作った行の番号、counter は絞った後の番号
+    let t = table("STREAM sys.for keep=(i counter) where=(mod(i, 5) = 0) rows=2..3; RUN;").await;
+    assert_eq!(cells(&t), ["i,counter", "10,2", "15,3"], "{t}");
+    let t = table("STREAM sys.for keep=(counter -> n) rows=2; RUN;").await;
+    assert_eq!(cells(&t), ["n", "1", "2"], "{t}");
+    // 1 つの増分で何行返しても、受け取った行を数える
+    let t = table("STREAM t.二行 keep=(値 counter) key=(7 -> n) where=(値 ^= 7) rows=3; RUN;").await;
+    assert_eq!(cells(&t), ["値,counter", "-7,1", "8,2", "-8,3"], "{t}");
+    // keep= を省けば付かない（行の数が決まっているもの）。書けば付く
+    let t = table("STREAM sys.dir key=('{dir}' -> dir) keep=(name counter) where=(index(name, '.vds') > 0); RUN;".replace("{dir}", &dir).as_str()).await;
+    assert_eq!(cells(&t), ["name,counter", "二行.vds,1", "自前.vds,2"], "{t}");
+    let t = table("STREAM sys.dir key=('{dir}' -> dir); RUN;".replace("{dir}", &dir).as_str()).await;
+    assert!(!t.contains("counter"), "{t}");
+    // 定義に同じ名前の列があれば、その列（where= にも書ける）
+    let t = table("STREAM t.自前 keep=counter key=(3 -> n) where=(counter > 300) rows=2; RUN;").await;
+    assert_eq!(cells(&t), ["counter", "301", "302"], "{t}");
+    // 無ければ、where= には書けない
+    let e = run(&parse("STREAM sys.for keep=i where=(counter > 3) rows=2; RUN;").unwrap(), &RunOptions::default()).await.err().unwrap().to_string();
+    assert!(e.contains("STREAM sys.for: where= に、列「counter」は書けません"), "{e}");
+}
+
 /// 内側 FOREACH で3つ数えて3営業日後を求める。次の営業日は LOOKUP の where= で引く。外周では where= で月初の日だけを選ぶ。
 #[tokio::test]
 async fn sys_day() {
@@ -607,9 +720,9 @@ async fn sys_day() {
         "LIB_W t '{dir}';
 STREAM t.in;
   曜日 = weekday(受付日);
-  LOOKUP sys.dfor keep=(日付 -> 次の営業日) key=(受付日 -> 基準日) where=(日付 > 基準日 and weekday(日付) ^= 1 and weekday(日付) ^= 7);
+  LOOKUP sys.dfor keep=(date -> 次の営業日) key=(受付日 -> start_date) where=(date > start_date and weekday(date) ^= 1 and weekday(date) ^= 7);
   営業日数 = 0;
-  FOREACH sys.dfor keep=日付 key=(受付日 -> 基準日) where=(日付 > 基準日 and weekday(日付) ^= 1 and weekday(日付) ^= 7) rows=3;
+  FOREACH sys.dfor keep=(date -> 日付) key=(受付日 -> start_date) where=(date > start_date and weekday(date) ^= 1 and weekday(date) ^= 7) rows=3;
     営業日数 ++;
   END;
   三営業日後 = 日付;
@@ -638,7 +751,7 @@ RUN;"
     // 外周: 2026-11-01 から、月を4つ（keep= の列が月ごとなので、行も1か月ごと）
     let result = run(
         &parse(
-            "STREAM sys.dfor keep=(月 -> 月初日) key=('2026-11-01'd -> 基準日) rows=4;
+            "STREAM sys.dfor keep=(month_start -> 月初日) key=('2026-11-01'd -> start_date) rows=4;
   月末日 = add_months(月初日, 1) - 1;
   日数 = 月末日 - 月初日 + 1;
 RUN;",
@@ -769,8 +882,8 @@ async fn 仮想データセットの統計と行数の上限() {
     let src = "STREAM sys.for keep=(i -> 回数) rows=4;
   FOREACH sys.for keep=(i -> 番号) where=(i ^= 2) rows=回数;
   END;
-  LOOKUP sys.for keep=(j -> 番号) where=(j ^= 1) firstrow=回数;
-  LOOKUP sys.for keep=(k -> k番目) firstrow=回数;
+  LOOKUP sys.for keep=(j -> 番号) where=(j ^= 1) row=回数;
+  LOOKUP sys.for keep=(k -> k番目) row=回数;
 RUN;";
     let result = run(&parse(src).unwrap(), &RunOptions::default()).await.unwrap();
     let vstats: Vec<&etl_engine::report::Stat> = result.stats.iter().filter(|s| s.contains("（仮想データセット）")).collect();
@@ -780,10 +893,10 @@ RUN;";
             "STREAM sys.for（仮想データセット）: 呼び出し 1 回、増分 4 回で作った行 4 行 → where= に合って渡した行 4 行（1回あたり最大 4 行）／ where=: なし",
             // 内側: 回数 = 1..4 のとき、i = 2 を除いて 1, 3, 4, 5 回呼ぶ（回数 = 1 のときは 1 で rows= に届く）
             "FOREACH sys.for（仮想データセット）: 呼び出し 4 回、増分 13 回で作った行 13 行 → where= に合って渡した行 10 行（1回あたり最大 4 行）／ where=: i ^= 2",
-            // where= があるので、firstrow= の前の行も作って捨てる（0 + 1 + 2 + 3 = 6 行）
-            "LOOKUP sys.for（仮想データセット）: 呼び出し 4 回、増分 14 回で作った行 14 行 → firstrow= で飛ばした行 6 行、where= に合って渡した行 4 行（1回あたり最大 1 行）／ where=: j ^= 1",
+            // where= があるので、row= の前の行も作って捨てる（0 + 1 + 2 + 3 = 6 行）
+            "LOOKUP sys.for（仮想データセット）: 呼び出し 4 回、増分 14 回で作った行 14 行 → 飛ばした行 6 行、where= に合って渡した行 4 行（1回あたり最大 1 行）／ where=: j ^= 1",
             // where= が無いので直接飛ぶ（作るのは1回に1行）
-            "LOOKUP sys.for（仮想データセット）: 呼び出し 4 回、増分 4 回で作った行 4 行 → firstrow= で飛ばした行 6 行、where= に合って渡した行 4 行（1回あたり最大 1 行）／ where=: なし",
+            "LOOKUP sys.for（仮想データセット）: 呼び出し 4 回、増分 4 回で作った行 4 行 → 飛ばした行 6 行、where= に合って渡した行 4 行（1回あたり最大 1 行）／ where=: なし",
         ]
     );
 
@@ -1062,13 +1175,13 @@ END;",
     )
     .await;
 
-    // 内側の FOREACH（key=受付日 は位置で引数 処理日 に渡る。経過日数 ^= 3 で絞る）と LOOKUP（先頭の1行）
+    // 内側の FOREACH（受付日 を引数 処理日 に渡す。経過日数 ^= 3 で絞る）と LOOKUP（先頭の1行）
     let src = format!(
         "LIB_W t '{dir}';
 STREAM t.in;
   LOOKUP t.期間 keep=曜日名 key=(受付日 -> 処理日);
   受付曜日 = 曜日名;
-  FOREACH t.期間 keep=(日付 曜日名 経過日数) key=受付日 where=(経過日数 ^= 3) rows=5;
+  FOREACH t.期間 keep=(日付 曜日名 経過日数) key=(受付日 -> 処理日) where=(経過日数 ^= 3) rows=5;
     OUTPUT t.out;
   END;
 RUN;"
@@ -2300,7 +2413,7 @@ STREAM t.売上 keep=(id -> 明細 商品 単価) where=(id <= 3);
   FOREACH t.商品 keep=(版 -> 版番号) key=商品;
     件数 ++;
   END;
-  LOOKUP sys.for keep=(i -> 番号2) firstrow=明細;
+  LOOKUP sys.for keep=(i -> 番号2) row=明細;
 RUN;"
     );
     let result = run(&parse(&src).unwrap(), &RunOptions::default()).await.unwrap();
@@ -2379,7 +2492,7 @@ RUN;"
 #[tokio::test]
 async fn エラー_var_の付け替え() {
     for (src, msg) in [
-        ("STREAM sys.for keep=(i -> 番号) rows=2;\n  LOOKUP sys.dfor key=('2026-01-01'd -> 基準日) keep=(年 -> x 月 -> x);\nRUN;", "LOOKUP の keep= で、変数「x」に2つの列を入れようとしています"),
+        ("STREAM sys.for keep=(i -> 番号) rows=2;\n  LOOKUP sys.dfor key=('2026-01-01'd -> start_date) keep=(year_start -> x month_start -> x);\nRUN;", "LOOKUP の keep= で、変数「x」に2つの列を入れようとしています"),
         ("STREAM sys.for keep=(i -> 番号) rows=2;\n  RECALL keep=(a -> b);\nRUN;", "RECALL の keep= には -> を書けません"),
         ("STREAM sys.for keep=(i -> 番号) rows=2;\n  LOOKUP sys.for keep=(i ->);\nRUN;", "keep= の「i ->」の後に、受け取る変数の名前が必要です"),
         ("STREAM sys.for keep=(i -> 番号) rows=2;\n  LOOKUP sys.for keep=(;\nRUN;", "keep=( に対応する ) がありません"),
@@ -3559,9 +3672,9 @@ async fn sys_file_と_sys_process_と_sys_disk() {
     std::fs::write(tmp.path().join("a.log"), "INFO 開始\nERROR 読めません\nINFO 終了\n").unwrap();
     std::fs::write(tmp.path().join("b.log"), "ERROR 1\r\nERROR 2\r\n").unwrap();
     let src = format!(
-        "/* 鍵の名前を付けて、keep= は書かない（全部の列） */
-STREAM sys.file key=('{dir}/a.log' -> ログ) where=(index(line, 'ERROR') > 0);
-   IF ログ = '{dir}/a.log' and line_no = 2 and line = 'ERROR 読めません' THEN OUTPUT work.エラー;
+        "/* keep= は書かない（全部の列） */
+STREAM sys.file key=('{dir}/a.log' -> file) where=(index(line, 'ERROR') > 0);
+   IF file = '{dir}/a.log' and line_no = 2 and line = 'ERROR 読めません' THEN OUTPUT work.エラー;
 RUN;
 /* フォルダの中のファイルごとに、行を数える（無いファイルは 0 行） */
 STREAM sys.dir key=('{dir}' -> dir) where=(not is_dir);
@@ -3676,7 +3789,7 @@ async fn csv_w_で書く() {
         }
     };
     let read = |name: &str| std::fs::read_to_string(format!("{dir}/{name}")).unwrap();
-    let rows = "STREAM sys.dfor keep=日付 key=('2026-12-24'd -> 基準日) rows=2;\n   金額 = day(日付) * 100;\n   率 = 金額 / 8;\n   名前 = '東京,\"本店\"';\n   済 = (金額 > 2400);\n   時 = dhms(日付, 9, 5, 0);\n   メモ = 'あり';\n   IF 済 THEN メモ = null;\n";
+    let rows = "STREAM sys.dfor keep=(date -> 日付) key=('2026-12-24'd -> start_date) rows=2;\n   金額 = day(日付) * 100;\n   率 = 金額 / 8;\n   名前 = '東京,\"本店\"';\n   済 = (金額 > 2400);\n   時 = dhms(日付, 9, 5, 0);\n   メモ = 'あり';\n   IF 済 THEN メモ = null;\n";
 
     // 書く列と並びは keep= で決まる（名前も変えられる）。文字列でない列は、決まった形で文字にして、箱で知らせる
     let (stats, boxed) = run_src(format!("CSV_W 帳票 '{dir}';\n{rows}   OUTPUT 帳票.月次 keep=(名前 日付 -> 売上日 金額 率 済 時 メモ);\nRUN;")).await.unwrap();

@@ -414,8 +414,10 @@ pub struct Stream {
     pub key: Vec<KeyPair>,
     /// rows=（仮想データセットでだけ使える。必須。spec §3A）
     pub rows: Option<Expr>,
-    /// firstrow=（仮想データセットでだけ使える。spec §3A）
+    /// row=（仮想データセットでだけ使える。spec §3A）
     pub firstrow: Option<Expr>,
+    /// rows=2..10 の終わり（10）。始まり（2）は firstrow に入れる
+    pub rows_to: Option<Expr>,
     /// version=（UPDATE で更新した Parquet の、どの版の姿を読むか。None なら最新。リファレンス 7章）
     pub version: Option<u32>,
     /// 文の行番号（エラー表示用）
@@ -1037,8 +1039,10 @@ pub struct Lookup {
     pub order: Vec<String>,
     /// rows=（仮想データセットの FOREACH で、where= に合った行をいくつ受け取るか。spec §3A）
     pub rows: Option<Expr>,
-    /// firstrow=（仮想データセットで、where= に合った行の何行目から受け取るか。spec §3A）
+    /// row=（仮想データセットで、where= に合った行の何行目から受け取るか。spec §3A）
     pub firstrow: Option<Expr>,
+    /// rows=2..10 の終わり（10）。始まり（2）は firstrow に入れる
+    pub rows_to: Option<Expr>,
     /// search=（key= にベクトルの列があるときの探し方。approx なら Some(true)、exact なら Some(false)。リファレンス 19.5）
     pub approx: Option<bool>,
     /// 文の行番号（エラー表示用）
@@ -2271,12 +2275,12 @@ impl Parser {
             (Vec::new(), Vec::new(), None, Vec::new(), None);
         let mut drop = Vec::new();
         let (mut parallel, mut rowgroup) = (false, false);
-        let (mut rows, mut firstrow) = (None, None);
+        let (mut rows, mut firstrow, mut rows_to) = (None, None, None);
         let mut version = None;
         for opt in self.parse_options()? {
             match opt.name.as_str() {
-                "rows" => rows = Some(self.row_value(opt)?),
-                "firstrow" => firstrow = Some(self.row_value(opt)?),
+                "rows" => (rows, firstrow, rows_to) = self.row_range(opt)?,
+                "row" => return Err(self.firstrow_only_lookup("STREAM", &opt)),
                 // version=版の番号 / version=last（UPDATE で更新した Parquet の、その版の時点の姿を読む。リファレンス 7章）
                 "version" => {
                     let at = opt.token.clone();
@@ -2329,7 +2333,7 @@ impl Parser {
             Some((l, _)) => Some(l),
             None => None,
         };
-        Ok(Stream { dataset, datasets, filename, rownum, parallel, rowgroup, var, var_names, drop, where_, key, rows, firstrow, version, line, append: false, end_line: self.tokens[self.pos - 1].line, body, live })
+        Ok(Stream { dataset, datasets, filename, rownum, parallel, rowgroup, var, var_names, drop, where_, key, rows, firstrow, rows_to, version, line, append: false, end_line: self.tokens[self.pos - 1].line, body, live })
     }
 
     /// ステップの頭の APPEND データセット;（行を足すステップ。「append = 1;」は、ステップの外には書けないので、迷わない）
@@ -2382,6 +2386,7 @@ impl Parser {
             key,
             rows: None,
             firstrow: None,
+            rows_to: None,
             version: None,
             line,
             append: true,
@@ -3071,6 +3076,7 @@ impl Parser {
             order: Vec::new(),
             rows: None,
             firstrow: None,
+            rows_to: None,
             approx: None,
             line: lookup_token.line,
         };
@@ -3092,8 +3098,12 @@ impl Parser {
                 "where" => lookup.where_ = opt.expr,
                 "in" => lookup.in_flag = Some(self.single_value(opt)?),
                 "key" => lookup.key = key_pairs(opt),
-                "rows" => lookup.rows = Some(self.row_value(opt)?),
-                "firstrow" => lookup.firstrow = Some(self.row_value(opt)?),
+                "rows" if stmt_name == "LOOKUP" && opt.range.is_some() => {
+                    return Err(self.error_at(&opt.token, "LOOKUP には rows= は書けません（LOOKUP はいつも1行です。何行目かは row=3 のように書きます。複数行は FOREACH ... rows=2..10 で回します）"));
+                }
+                "rows" => (lookup.rows, lookup.firstrow, lookup.rows_to) = self.row_range(opt)?,
+                "row" if stmt_name != "LOOKUP" => return Err(self.firstrow_only_lookup(stmt_name, &opt)),
+                "row" => lookup.firstrow = Some(self.row_value(opt)?),
                 "search" => {
                     lookup.approx = Some(match opt.values.as_slice() {
                         [v] if v.eq_ignore_ascii_case("approx") => true,
@@ -3552,27 +3562,39 @@ impl Parser {
                     ));
                 }
                 let expr = self.parse_unary()?; // ( 式 ) を読む
-                opts.push(Opt { name, token, values: Vec::new(), expr: Some(expr), pairs: None, renames: None });
+                opts.push(Opt { name, token, values: Vec::new(), expr: Some(expr), pairs: None, renames: None, range: None });
                 continue;
             }
-            if name == "rows" || name == "firstrow" || name == "version" {
-                // rows=n / firstrow=n: 整数・変数の名前・( 式 )（spec §3A）。version=n / version=last
+            if name == "rows" || name == "row" || name == "version" {
+                // rows=n / row=n: 整数・変数の名前・( 式 )（spec §3A）。version=n / version=last
                 if !matches!(self.peek().kind, TokenKind::Word(_) | TokenKind::Op('(')) {
                     let what = if name == "version" { "版の番号か last を" } else { "行の数を整数か変数の名前で" };
                     return Err(self.error_at(&token, format!("{name}= には、{what}書きます（例: {name}=3）")));
                 }
                 let expr = self.parse_unary()?;
-                opts.push(Opt { name, token, values: Vec::new(), expr: Some(expr), pairs: None, renames: None });
+                // rows=2..10（2 行目から 10 行目まで）／ rows=2..（最後まで。次のオプションの名前= か ; が来たら、終わりは無い）
+                let mut range = None;
+                if name == "rows" && self.peek().kind == TokenKind::DotDot {
+                    self.next();
+                    let open = match self.peek().kind {
+                        TokenKind::Word(_) => self.peek_at(1).kind == TokenKind::Eq,
+                        TokenKind::Op('(') => false,
+                        TokenKind::Semi => true,
+                        _ => return Err(self.error_at(&token, "rows= の .. の後には、終わりの行を整数か変数の名前で書きます（例: rows=2..10。最後までなら rows=2..）")),
+                    };
+                    range = Some(if open { None } else { Some(self.parse_unary()?) });
+                }
+                opts.push(Opt { name, token, values: Vec::new(), expr: Some(expr), pairs: None, renames: None, range });
                 continue;
             }
             if name == "key" && self.peek().kind == TokenKind::Op('(') {
                 let pairs = self.parse_key_pairs()?;
-                opts.push(Opt { name, token, values: Vec::new(), expr: None, pairs: Some(pairs), renames: None });
+                opts.push(Opt { name, token, values: Vec::new(), expr: None, pairs: Some(pairs), renames: None, range: None });
                 continue;
             }
             if (name == "keep" || AggFunc::from_name(&name).is_some()) && self.peek().kind == TokenKind::Op('(') {
                 let renames = self.parse_renames(&name)?;
-                opts.push(Opt { name, token, values: Vec::new(), expr: None, pairs: None, renames: Some(renames) });
+                opts.push(Opt { name, token, values: Vec::new(), expr: None, pairs: None, renames: Some(renames), range: None });
                 continue;
             }
             let values = match (&self.peek().kind, self.in_csv_file && CSV_FILE_OPTIONS.contains(&name.as_str())) {
@@ -3583,7 +3605,7 @@ impl Parser {
                 }
                 _ => self.parse_values(&name, &token)?,
             };
-            opts.push(Opt { name, token, values, expr: None, pairs: None, renames: None });
+            opts.push(Opt { name, token, values, expr: None, pairs: None, renames: None, range: None });
         }
         Ok(opts)
     }
@@ -3764,9 +3786,25 @@ impl Parser {
         Ok(opt.values.into_iter().next().unwrap())
     }
 
-    /// rows=n / firstrow=n の式（spec §3A）
+    /// rows=n / row=n の式（spec §3A）
     fn row_value(&self, opt: Opt) -> Result<Expr, ParseError> {
         opt.expr.ok_or_else(|| self.error_at(&opt.token, format!("{}= の値がありません", opt.name)))
+    }
+
+    /// rows= の値を (行数, 始まりの行, 終わりの行) にする: rows=10 なら行数だけ、rows=2..10 なら始まりと終わり、rows=2.. なら始まりだけ
+    #[allow(clippy::type_complexity)]
+    fn row_range(&self, mut opt: Opt) -> Result<(Option<Expr>, Option<Expr>, Option<Expr>), ParseError> {
+        let range = opt.range.take();
+        let value = self.row_value(opt)?;
+        Ok(match range {
+            None => (Some(value), None, None),
+            Some(to) => (None, Some(value), to),
+        })
+    }
+
+    /// row= を書けるのは LOOKUP だけ（STREAM・FOREACH は、rows= に範囲を書く）
+    fn firstrow_only_lookup(&self, stmt: &str, opt: &Opt) -> ParseError {
+        self.error_at(&opt.token, format!("row= を書けるのは LOOKUP だけです。{stmt} では、rows=10（10 行）や rows=2..10（2 行目から 10 行目まで）のように、rows= に書きます"))
     }
 
     fn unsupported_option(&self, stmt: &str, opt: &Opt) -> ParseError {
@@ -3861,6 +3899,8 @@ struct Opt {
     pairs: Option<Vec<KeyPair>>,
     /// keep=( ) の (列, 変数) の並び（keep=( ) と、集計の ( ) の形のときだけ Some。-> が無ければ None）
     renames: Option<Vec<(String, Option<String>)>>,
+    /// rows=2..10 の終わり（範囲の形のときだけ Some。始まりは expr。rows=2.. なら Some(None)）
+    range: Option<Option<Expr>>,
 }
 
 /// keep= オプションの値を (列の並び, PDV の変数名の並び) にする（keep=列 なら同じ名前、keep=( ) ならその付け替え）
@@ -4363,6 +4403,7 @@ mod tests {
                     version: None,
                     rows: None,
                     firstrow: None,
+                    rows_to: None,
                     line: 2, end_line: 4,
                     body: vec![Stmt::Lookup(Lookup {
                         dataset: s("顧客マスタ"),
@@ -4374,6 +4415,7 @@ mod tests {
                         order: vec![],
                         rows: None,
                         firstrow: None,
+                        rows_to: None,
                         approx: None,
                         line: 3,
                     })],
@@ -4701,9 +4743,30 @@ RUN;",
 
     #[test]
     fn rows_と_firstrow() {
-        let p = parse("STREAM sys.for keep=i firstrow=2 rows=n; LOOKUP sys.for keep=j firstrow=(i + 1); RUN;").unwrap();
-        assert_eq!(p.stream.firstrow, Some(Expr::Int(2)));
-        assert_eq!(p.stream.rows, Some(Expr::Var(s("n"))));
+        let p = parse("STREAM sys.for keep=i rows=n; LOOKUP sys.for keep=j row=(i + 1); RUN;").unwrap();
+        assert_eq!((&p.stream.rows, &p.stream.firstrow, &p.stream.rows_to), (&Some(Expr::Var(s("n"))), &None, &None));
+        // 範囲: 始まりと終わり（空白・変数・( 式 ) も書ける）。終わりを省けば最後まで
+        for (src, from, to) in [
+            ("rows=2..10", Expr::Int(2), Some(Expr::Int(10))),
+            ("rows=2 .. n keep=i", Expr::Int(2), Some(Expr::Var(s("n")))),
+            ("rows=(2)..(10) keep=i", Expr::Int(2), Some(Expr::Int(10))),
+            ("rows=n..", Expr::Var(s("n")), None),
+            ("rows=2.. keep=i", Expr::Int(2), None),
+        ] {
+            let p = parse(&format!("STREAM sys.for {src}; RUN;")).unwrap_or_else(|e| panic!("{src}: {e}"));
+            assert_eq!((p.stream.rows, p.stream.firstrow, p.stream.rows_to), (None, Some(from), to), "{src}");
+        }
+        // 始まりは省けない。row= は LOOKUP だけ、範囲は LOOKUP 以外だけ
+        for (src, msg) in [
+            ("STREAM sys.for rows=..10; RUN;", "rows= には、行の数を整数か変数の名前で"),
+            ("STREAM sys.for rows=2..=; RUN;", "rows= の .. の後には"),
+            ("STREAM sys.for row=2 rows=3; RUN;", "row= を書けるのは LOOKUP だけです。STREAM では、rows=10"),
+            ("STREAM a; FOREACH sys.for row=2 rows=3; END; RUN;", "row= を書けるのは LOOKUP だけです。FOREACH では、rows=10"),
+            ("STREAM a; LOOKUP sys.for keep=i rows=2..3; RUN;", "LOOKUP には rows= は書けません"),
+        ] {
+            let e = parse(src).unwrap_err().to_string();
+            assert!(e.contains(msg), "{src}: {e}");
+        }
         let Stmt::Lookup(l) = &p.stream.body[0] else { panic!("LOOKUP のはず") };
         assert!(matches!(l.firstrow, Some(Expr::Binary(..))));
         let e = parse("STREAM sys.for keep=i rows=; RUN;").unwrap_err().to_string();

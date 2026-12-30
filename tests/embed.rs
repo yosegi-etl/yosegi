@@ -119,6 +119,35 @@ RUN;"
     assert_eq!(rows(&table), ["|青|[0.0,1.0,0.0,0.0]|"], "{table}");
 }
 
+/// 受け取った行の番号（counter）: 1 回の呼び出しで 1 行なので、いつも 1。NULL の文は呼び出さないので NULL
+#[tokio::test(flavor = "multi_thread")]
+async fn 受け取った行の番号はいつも_1() {
+    let (table, types, _) = run("STREAM t.埋め込み keep=(vector counter) key=('青' -> text); OUTPUT t.o; RUN;").await.unwrap();
+    assert_eq!(rows(&table), ["|[0.0,1.0,0.0,0.0]|1|"], "{table}");
+    assert_eq!(types[1], DataType::Int64);
+
+    let (table, _, _) = run(&format!(
+        "{TEXTS}
+   LOOKUP t.埋め込み key=(文 -> text) keep=(vector -> v counter -> n);
+   OUTPUT t.o keep=(i n);
+RUN;"
+    ))
+    .await
+    .unwrap();
+    assert_eq!(rows(&table), ["|1|1|", "|2|1|", "|3|1|", "|4|1|", "|5||"], "{table}");
+
+    let (table, _, _) = run(&format!(
+        "{TEXTS}
+   FOREACH t.埋め込み key=(文 -> text) keep=(counter);
+      OUTPUT t.o keep=(i counter);
+   END;
+RUN;"
+    ))
+    .await
+    .unwrap();
+    assert_eq!(rows(&table), ["|1|1|", "|2|1|", "|3|1|", "|4|1|"], "{table}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn ベクトルに使えない書き方はエラー() {
     let cases = [

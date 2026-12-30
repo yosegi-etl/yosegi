@@ -189,7 +189,7 @@ details[open] > summary::before { transform: rotate(45deg); margin-bottom: 3px; 
 .libdef .field .hint.bad { color: #b00; }
 .lookup button.close, dialog.ask-line button.close, dialog.properties button.close { position: absolute; top: 6px; right: 8px; width: 28px; height: 28px; border: none; background: none; font-size: 20px; line-height: 1; color: #6b6190; cursor: pointer; border-radius: 4px; }
 .lookup button.close:hover, dialog.ask-line button.close:hover, dialog.properties button.close:hover { background: var(--wis-hover); color: #222; }
-.libdef .field[hidden] { display: none; }
+.libdef .field[hidden], .libdef .sample-head[hidden], .libdef .made[hidden] { display: none; }
 .libdef .sample-head > button { font: inherit; padding: 1px 12px; }
 .libdef.wide { width: 1240px; max-width: 96vw; }
 .libdef.wide .panes { grid-template-columns: 430px minmax(0, 1fr); height: min(540px, 66vh); flex: none; }
@@ -228,6 +228,38 @@ details[open] > summary::before { transform: rotate(45deg); margin-bottom: 3px; 
 .libdef .sample td.key { background: #fdf5e2; }
 .libdef .made { margin-top: 12px; font-size: 12px; color: #666; }
 .libdef .made .preview { margin-top: 3px; font-size: 13px; color: #222; white-space: pre-wrap; word-break: break-all; }
+/* 定義の文を開いたら、上の欄が縮む（下が切れないように） */
+.libdef.apidef .panes { height: auto; flex: 0 1 min(540px, 66vh); min-height: 160px; }
+.apidef .made, .apidef .foot { flex: none; }
+.apidef .params { grid-column: 1 / -1; display: grid; gap: 6px; }
+.apidef .param { display: grid; grid-template-columns: 110px 1fr 24px; gap: 4px 6px; padding: 5px 6px; border: 1px solid var(--wis-line); border-radius: 4px; background: #fff; }
+.apidef .param input[type="text"] { font: inherit; min-width: 0; box-sizing: border-box; width: 100%; }
+.apidef .param .how { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.apidef .param .how input[type="text"] { width: 120px; }
+.apidef .param .how [hidden] { display: none; }
+.apidef .param button { padding: 0; border: none; background: none; color: #6b6190; font-size: 16px; cursor: pointer; }
+.apidef .param button:hover { background: var(--wis-hover); }
+.apidef .left h3 { margin: 14px 0 4px; }
+.apidef .try { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; }
+.apidef .try button { padding: 3px 18px; }
+.apidef .sample td { padding: 2px 6px; }
+.apidef .sample td input[type="text"], .apidef .sample td select { font: inherit; box-sizing: border-box; }
+.apidef .sample td input[type="text"] { width: 170px; }
+.apidef .sample thead th { z-index: 1; }
+/* 参考の一覧に見せる: 枠は、マウスを置いたときと、直しているときだけ */
+.apidef .sample td input[type="text"], .apidef .sample td select { border: 1px solid transparent; border-radius: 3px; background: transparent; padding: 1px 3px; }
+.apidef .sample td select { appearance: none; }
+.apidef .sample td input[type="text"]:hover, .apidef .sample td select:hover, .apidef .sample td input[type="text"]:focus, .apidef .sample td select:focus { border-color: var(--split-hover); background: #fff; }
+.apidef .sample-head .count { margin-left: 0; }
+.apidef .sample-head .tip { margin-left: auto; }
+.apidef .save { flex: none; margin-top: 10px; font-size: 13px; }
+.apidef .save[hidden], .apidef .new-folder[hidden] { display: none; }
+.apidef .save-row, .apidef .new-folder { display: flex; align-items: center; gap: 8px; }
+.apidef .save input { font: inherit; width: 170px; }
+.apidef .save input.short { width: 130px; }
+.apidef .usage { margin-top: 5px; color: #666; font-size: 12px; user-select: text; }
+.apidef .made summary { cursor: pointer; }
+.apidef .made .preview { white-space: pre; }
 .vds .waiting { color: #777; padding: 40px 12px; text-align: center; }
 .vds .waiting[hidden], .vds .step[hidden] { display: none; }
 .vds .step { border: 1px solid var(--wis-line); border-radius: 6px; background: #fff; padding: 8px 10px; margin: 0 0 10px; }
@@ -450,7 +482,6 @@ input::placeholder { color: #bbb; }
 .virtual-params input.key-name { width: 110px; }
 .virtual-params input[type="date"] { width: 150px; }
 .virtual-params input[type="datetime-local"] { width: 230px; }
-.virtual-params .arrow { color: #777; font: 14px "BIZ UDGothic", "MS Gothic", monospace; }
 .virtual-params select { font: 14px "BIZ UDGothic", "MS Gothic", monospace; }
 .virtual-params label.rows input { width: 80px; }
 .where { display: flex; gap: 6px; padding: 3px 6px; background: var(--wis-head); border-bottom: 1px solid var(--wis-line); }
